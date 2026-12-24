@@ -215,13 +215,20 @@ impl ShellSession {
         let destination = source
             .saturating_add_signed(delta)
             .min(model.items.len().saturating_sub(1));
-        self.reorder_launcher_item(model.items[source].id.clone(), destination, platform);
+        self.reorder_launcher_item(
+            Event::Move {
+                id: model.items[source].id.clone(),
+                target: tundra_sdk::grid::Placement {
+                    neighbor: model.items[destination].id.clone(),
+                    after: source < destination,
+                },
+            },
+            platform,
+        );
     }
 
-    fn reorder_launcher_item(&mut self, id: String, destination: usize, platform: &dyn Platform) {
-        if let Some(Effect::SaveOrder(order)) =
-            self.launcher_action(Event::Move { id, destination })
-        {
+    fn reorder_launcher_item(&mut self, event: Event, platform: &dyn Platform) {
+        if let Some(Effect::SaveOrder(order)) = self.launcher_action(event) {
             self.save_launcher_order(order, platform);
         }
     }
@@ -349,12 +356,10 @@ impl ShellSession {
         let Some(index) = model.selected_index else {
             return;
         };
-        let row = index / layout.columns;
-        let last_row = model.items.len().saturating_sub(1) / layout.columns;
-        if (delta < 0 && row == 0) || (delta > 0 && row == last_row) {
-            return;
+        let next = layout.next_row(index, model.items.len(), delta);
+        if next != index {
+            self.select_launcher_index(next);
         }
-        self.select_launcher_delta(delta * layout.columns as isize);
     }
 
     pub(in crate::session) fn select_launcher_last(&mut self) {
@@ -908,10 +913,8 @@ impl ShellSession {
                     .get(index)
                     .filter(|item| item.capabilities.reorderable)
                 {
-                    self.pages.launcher.launcher_drag = Some(LauncherDragState {
-                        item_id: item.id.clone(),
-                        target: None,
-                    });
+                    self.pages.launcher.launcher_drag =
+                        Some(ui::components::GridDrag::new(item.id.clone()));
                 }
             }
             Some(ui::LauncherHitTarget::Toolbar(action)) => {
@@ -968,13 +971,7 @@ impl ShellSession {
         if delta == 0 || layout.visible_capacity == 0 {
             return;
         }
-        let max_start = layout
-            .scroll_content_len
-            .saturating_sub(layout.visible_capacity);
-        let start = layout
-            .visible_start
-            .saturating_add_signed(delta * layout.visible_capacity as isize)
-            .min(max_start);
+        let start = layout.page_start(delta);
         self.pages.launcher.launcher_viewport_offset = start;
         self.select_launcher_index(
             start.min(self.to_launcher_view_model().items.len().saturating_sub(1)),
@@ -1007,25 +1004,9 @@ impl ShellSession {
                 let Some(layout) = self.launcher_content_layout() else {
                     return false;
                 };
-                let Some(track) = layout.scrollbar else {
+                let Some(grab_offset) = layout.scrollbar_offset_at(mouse.coordinates()) else {
                     return false;
                 };
-                if !ScrollbarOrientation::VerticalRight.hit_test(track, mouse.coordinates()) {
-                    return false;
-                }
-                let (start, height) = ui::components::Scrollbar::new(
-                    layout.scroll_content_len,
-                    layout.visible_capacity,
-                    layout.visible_start,
-                )
-                .thumb_range(track);
-                let thumb = Rect::new(track.x, track.y.saturating_add(start), track.width, height);
-                let grab_offset =
-                    if ScrollbarOrientation::VerticalRight.hit_test(thumb, mouse.coordinates()) {
-                        mouse.coordinates().1.saturating_sub(thumb.y)
-                    } else {
-                        height / 2
-                    };
                 self.scrollbar_drag = Some(ScrollbarDragState::Launcher { grab_offset });
                 self.pages.launcher.launcher_drag = None;
                 self.interaction.button_capture = None;
@@ -1052,40 +1033,16 @@ impl ShellSession {
         let Some(layout) = self.launcher_content_layout() else {
             return;
         };
-        let Some(track) = layout.scrollbar else {
+        let Some(start) = layout.scroll_to(coordinates, grab_offset) else {
             self.scrollbar_drag = None;
             return;
         };
-        let (_, height) = ui::components::Scrollbar::new(
-            layout.scroll_content_len,
-            layout.visible_capacity,
-            layout.visible_start,
-        )
-        .thumb_range(track);
-        let requested = scrollbar_window_start(
-            coordinates.1,
-            grab_offset,
-            track.y,
-            track.height,
-            height,
-            layout.scroll_content_len,
-            layout.visible_capacity,
-        );
-        self.pages.launcher.launcher_viewport_offset = requested / layout.columns * layout.columns;
-        let count = self.to_launcher_view_model().items.len();
-        if count > 0 {
-            let last = self
-                .pages
-                .launcher
-                .launcher_viewport_offset
-                .saturating_add(layout.visible_capacity)
-                .saturating_sub(1)
-                .min(count - 1);
-            let index = self
-                .to_launcher_view_model()
-                .selected_index
-                .unwrap_or(0)
-                .clamp(self.pages.launcher.launcher_viewport_offset.min(last), last);
+        self.pages.launcher.launcher_viewport_offset = start;
+        let model = self.to_launcher_view_model();
+        if !model.items.is_empty() {
+            let index = layout
+                .selection_within(model.selected_index.unwrap_or(0), start)
+                .min(model.items.len() - 1);
             self.select_launcher_index(index);
         }
     }
@@ -1104,7 +1061,9 @@ impl ShellSession {
         let target =
             ui::launcher_layout(main, &model).large_icon_drop_target(coordinates.0, coordinates.1);
         if let Some(drag) = self.pages.launcher.launcher_drag.as_mut() {
-            drag.target = target;
+            drag.update(target, |index| {
+                model.items.get(index).map(|item| item.id.clone())
+            });
         }
     }
 
@@ -1116,9 +1075,6 @@ impl ShellSession {
         let Some(drag) = self.pages.launcher.launcher_drag.take() else {
             return;
         };
-        if drag.target.is_none() {
-            return;
-        }
         if !self.launcher_icons_reorderable() {
             return;
         }
@@ -1127,15 +1083,13 @@ impl ShellSession {
             return;
         };
         let model = self.to_launcher_view_model();
-        let Some(target) =
-            ui::launcher_layout(main, &model).large_icon_drop_target(coordinates.0, coordinates.1)
-        else {
-            return;
-        };
-        let Some(source) = model.items.iter().position(|item| item.id == drag.item_id) else {
-            return;
-        };
-        self.reorder_launcher_item(drag.item_id, target.destination(source), platform);
+        let target =
+            ui::launcher_layout(main, &model).large_icon_drop_target(coordinates.0, coordinates.1);
+        if let Some(event) = drag.finish(target, |index| {
+            model.items.get(index).map(|item| item.id.clone())
+        }) {
+            self.reorder_launcher_item(event, platform);
+        }
     }
 
     pub fn to_launcher_view_model(&self) -> ui::LauncherViewModel {
@@ -1157,12 +1111,9 @@ impl ShellSession {
             .map(|state| state.menu.clone());
         model.entry_editor = self.pages.launcher.entry_editor.clone();
         model.viewport_offset = self.pages.launcher.launcher_viewport_offset;
-        model.drop_target = self
-            .pages
-            .launcher
-            .launcher_drag
-            .as_ref()
-            .and_then(|drag| drag.target);
+        model.drop_target = self.pages.launcher.launcher_drag.as_ref().and_then(|drag| {
+            drag.indicator(|id| model.items.iter().position(|item| item.id == id))
+        });
         model.confirmation = self
             .pages
             .launcher

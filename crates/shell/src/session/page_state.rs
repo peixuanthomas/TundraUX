@@ -37,7 +37,7 @@ pub(super) struct HomePageState {
     pub(super) revision: u64,
     pub(super) order_user_id: Option<String>,
     pub(super) context_menu: Option<(String, ui::components::ContextMenu)>,
-    pub(super) drag: Option<HomeDragState>,
+    pub(super) drag: Option<ui::components::GridDrag>,
     pub(super) home_viewport_offset: usize,
 }
 impl HomePageState {
@@ -257,7 +257,7 @@ pub(super) struct LauncherPageState {
     pub(super) launcher_viewport_offset: usize,
     pub(super) launcher_confirm_selected: bool,
     pub(super) launcher_pending_confirmation: Option<LauncherPendingConfirmation>,
-    pub(super) launcher_drag: Option<LauncherDragState>,
+    pub(super) launcher_drag: Option<ui::components::GridDrag>,
     pub(super) launcher_refresh_request: Option<u64>,
     pub(super) launcher_run_settings: Option<LauncherRunSettingsState>,
 }

@@ -5,9 +5,9 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::components::{
-    Button, ComponentTone, DataTable, DialogLayout, FormLayout, PageAction, PageActionBar,
-    PageActionStatus, Scrollbar, ScrollbarOrientation, Surface, terminal_width,
-    truncate_to_terminal_width,
+    Button, ComponentTone, DataTable, DialogLayout, FormLayout, GridDensity, GridLayout,
+    PageAction, PageActionBar, PageActionStatus, Scrollbar, ScrollbarOrientation, Surface,
+    terminal_width, truncate_to_terminal_width,
 };
 use crate::{RenderContext, RuntimeAsciiAssets};
 
@@ -323,12 +323,7 @@ pub struct LauncherToolbarButtonLayout {
     pub area: Rect,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LauncherItemLayout {
-    pub index: usize,
-    pub area: Rect,
-    pub icon_area: Rect,
-}
+pub use crate::components::GridItemLayout as LauncherItemLayout;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LauncherConfirmationLayout {
@@ -359,15 +354,10 @@ pub struct LauncherLayout {
     pub panel: Rect,
     pub toolbar: Rect,
     pub content: Rect,
+    grid: GridLayout,
     pub footer: Rect,
     pub toolbar_buttons: Vec<LauncherToolbarButtonLayout>,
     pub action_bar: crate::components::PageActionBarLayout,
-    pub items: Vec<LauncherItemLayout>,
-    pub visible_start: usize,
-    pub visible_capacity: usize,
-    pub columns: usize,
-    pub scroll_content_len: usize,
-    pub scrollbar: Option<Rect>,
     pub drop_indicator: Option<Rect>,
     pub confirmation: Option<LauncherConfirmationLayout>,
     pub run_settings: Option<LauncherRunSettingsLayout>,
@@ -376,6 +366,14 @@ pub struct LauncherLayout {
     pub sort_headers: Vec<(usize, Rect)>,
     details: Rect,
     detail_widths: [u16; 4],
+}
+
+impl std::ops::Deref for LauncherLayout {
+    type Target = GridLayout;
+
+    fn deref(&self) -> &GridLayout {
+        &self.grid
+    }
 }
 
 impl LauncherLayout {
@@ -442,19 +440,14 @@ impl LauncherLayout {
         {
             return Some(LauncherHitTarget::Scrollbar);
         }
-        if let Some(item) = self.items.iter().find(|item| contains(item.area, x, y)) {
-            return Some(LauncherHitTarget::Item(item.index));
+        if let Some(index) = self.entry_at((x, y)) {
+            return Some(LauncherHitTarget::Item(index));
         }
         contains(self.content, x, y).then_some(LauncherHitTarget::EmptyContent)
     }
 
     pub fn large_icon_drop_target(&self, x: u16, y: u16) -> Option<LauncherDropTarget> {
-        crate::components::grid_drop_target(
-            self.content,
-            self.items.iter().map(|item| (item.index, item.area)),
-            self.scrollbar,
-            (x, y),
-        )
+        self.drop_target((x, y))
     }
 }
 
@@ -530,21 +523,50 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
             ),
         });
     }
-    let (items, visible_start, visible_capacity, scrollbar) = match model.view_mode {
-        LauncherViewMode::LargeIcons => launcher_grid_layout(content, model),
-        LauncherViewMode::Details => launcher_details_layout(content, model),
-    };
-    let columns = match model.view_mode {
-        LauncherViewMode::LargeIcons => usize::from(
-            (content
-                .width
-                .saturating_sub(u16::from(scrollbar.is_some()) * 2)
-                / GRID_TILE_MIN_WIDTH)
-                .max(1),
+    let (rows_area, density) = match model.view_mode {
+        LauncherViewMode::LargeIcons => (
+            content,
+            GridDensity::Fixed {
+                min_width: GRID_TILE_MIN_WIDTH,
+                row_height: GRID_TILE_HEIGHT,
+                gap: GRID_TILE_GAP,
+            },
         ),
-        LauncherViewMode::Details => 1,
+        LauncherViewMode::Details => (
+            Rect::new(
+                content.x,
+                content.y.saturating_add(u16::from(content.height > 0)),
+                content.width,
+                content.height.saturating_sub(1),
+            ),
+            GridDensity::Fixed {
+                min_width: u16::MAX,
+                row_height: 1,
+                gap: 0,
+            },
+        ),
     };
-    let scroll_content_len = model.items.len().div_ceil(columns).saturating_mul(columns);
+    let grid = GridLayout::measure(
+        rows_area,
+        density,
+        model.items.len(),
+        model.selected_index,
+        model.viewport_offset,
+        |index, area| match model.view_mode {
+            LauncherViewMode::LargeIcons => {
+                let label_rows =
+                    1 + u16::from(model.items[index].status != LauncherItemStatus::Ready);
+                Rect {
+                    height: area.height.saturating_sub(label_rows).min(4),
+                    ..area
+                }
+            }
+            LauncherViewMode::Details => Rect {
+                width: 3.min(area.width),
+                ..area
+            },
+        },
+    );
     let confirmation = model
         .confirmation
         .as_ref()
@@ -567,7 +589,7 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
     let details = Rect {
         width: content
             .width
-            .saturating_sub(u16::from(scrollbar.is_some()) * 2),
+            .saturating_sub(u16::from(grid.scrollbar.is_some()) * 2),
         ..content
     };
     let detail_widths = detail_widths(details.width);
@@ -583,7 +605,7 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
     };
     let drop_indicator = if model.view_mode == LauncherViewMode::LargeIcons {
         model.drop_target.and_then(|target| {
-            items
+            grid.items
                 .iter()
                 .find(|item| item.index == target.item_index)
                 .map(|item| target.indicator(item.area))
@@ -596,15 +618,10 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
         panel,
         toolbar,
         content,
+        grid,
         footer,
         toolbar_buttons,
         action_bar,
-        items,
-        visible_start,
-        visible_capacity,
-        columns,
-        scroll_content_len,
-        scrollbar,
         drop_indicator,
         confirmation,
         run_settings,
@@ -672,173 +689,6 @@ fn launcher_action_bar(model: &LauncherViewModel) -> PageActionBar {
     PageActionBar::new("launcher")
         .with_status(status)
         .with_actions(actions)
-}
-
-fn launcher_grid_layout(
-    content: Rect,
-    model: &LauncherViewModel,
-) -> (Vec<LauncherItemLayout>, usize, usize, Option<Rect>) {
-    let mut columns = usize::from((content.width / GRID_TILE_MIN_WIDTH).max(1));
-    let rows = usize::from((content.height / GRID_TILE_HEIGHT).max(1));
-    let needs_scrollbar =
-        model.items.len() > columns.saturating_mul(rows) && content.width > 0 && content.height > 0;
-    let grid_width = content.width.saturating_sub(u16::from(needs_scrollbar) * 2);
-    if needs_scrollbar {
-        columns = usize::from((grid_width / GRID_TILE_MIN_WIDTH).max(1));
-    }
-    let capacity = columns.saturating_mul(rows).max(1);
-    let start = visible_start(
-        model.items.len(),
-        model.selected_index,
-        model.viewport_offset,
-        capacity,
-        columns,
-    );
-    let column_width = if columns == 0 {
-        grid_width
-    } else {
-        grid_width / u16::try_from(columns).unwrap_or(u16::MAX).max(1)
-    };
-    let mut items = Vec::new();
-    for (slot, index) in (start..model.items.len()).take(capacity).enumerate() {
-        if grid_width == 0 || content.height == 0 {
-            break;
-        }
-        let column = slot % columns;
-        let row = slot / columns;
-        let x = content.x.saturating_add(
-            u16::try_from(column)
-                .unwrap_or(u16::MAX)
-                .saturating_mul(column_width),
-        );
-        let y = content.y.saturating_add(
-            u16::try_from(row)
-                .unwrap_or(u16::MAX)
-                .saturating_mul(GRID_TILE_HEIGHT),
-        );
-        let width = if column + 1 == columns {
-            grid_width.saturating_sub(x.saturating_sub(content.x))
-        } else {
-            column_width
-        };
-        let area = Rect::new(
-            x,
-            y,
-            width.saturating_sub(if columns > 1 { GRID_TILE_GAP } else { 0 }),
-            GRID_TILE_HEIGHT
-                .saturating_sub(GRID_TILE_GAP)
-                .min(content.bottom().saturating_sub(y)),
-        );
-        let label_rows = 1 + u16::from(model.items[index].status != LauncherItemStatus::Ready);
-        let icon_area = Rect::new(
-            area.x,
-            area.y,
-            area.width,
-            area.height.saturating_sub(label_rows).min(4),
-        );
-        items.push(LauncherItemLayout {
-            index,
-            area,
-            icon_area,
-        });
-    }
-    let scrollbar = needs_scrollbar.then(|| {
-        Rect::new(
-            content.right().saturating_sub(1),
-            content.y,
-            1,
-            content.height,
-        )
-    });
-    (items, start, capacity, scrollbar)
-}
-
-fn launcher_details_layout(
-    content: Rect,
-    model: &LauncherViewModel,
-) -> (Vec<LauncherItemLayout>, usize, usize, Option<Rect>) {
-    let rows_area = Rect::new(
-        content.x,
-        content.y.saturating_add(u16::from(content.height > 0)),
-        content.width,
-        content.height.saturating_sub(1),
-    );
-    let capacity = usize::from(rows_area.height).max(1);
-    let start = visible_start(
-        model.items.len(),
-        model.selected_index,
-        model.viewport_offset,
-        capacity,
-        1,
-    );
-    let needs_scrollbar = model.items.len() > capacity;
-    let row_width = rows_area
-        .width
-        .saturating_sub(u16::from(needs_scrollbar) * 2);
-    let items = (start..model.items.len())
-        .take(capacity)
-        .take(usize::from(rows_area.height))
-        .enumerate()
-        .map(|(slot, index)| {
-            let area = Rect::new(
-                rows_area.x,
-                rows_area
-                    .y
-                    .saturating_add(u16::try_from(slot).unwrap_or(u16::MAX)),
-                row_width,
-                1,
-            );
-            LauncherItemLayout {
-                index,
-                area,
-                icon_area: Rect::new(area.x, area.y, 3.min(area.width), area.height),
-            }
-        })
-        .collect();
-    let scrollbar = needs_scrollbar.then(|| {
-        Rect::new(
-            rows_area.right().saturating_sub(1),
-            rows_area.y,
-            1,
-            rows_area.height,
-        )
-    });
-    (items, start, capacity, scrollbar)
-}
-
-fn visible_start(
-    item_count: usize,
-    selected_index: Option<usize>,
-    requested: usize,
-    capacity: usize,
-    columns: usize,
-) -> usize {
-    if item_count == 0 || capacity == 0 {
-        return 0;
-    }
-    let columns = columns.max(1);
-    // Count the final partial row so the bottom scrollbar position can reveal
-    // the last entry without placing it outside the grid.
-    let max_start = item_count
-        .div_ceil(columns)
-        .saturating_mul(columns)
-        .saturating_sub(capacity);
-    let mut start = requested.min(max_start);
-    start -= start % columns;
-    if let Some(selected) = selected_index.filter(|selected| *selected < item_count) {
-        if selected < start {
-            start = selected - selected % columns;
-        } else if selected >= start.saturating_add(capacity) {
-            let selected_row = selected / columns;
-            let visible_rows = (capacity / columns).max(1);
-            start = selected_row
-                .saturating_sub(visible_rows.saturating_sub(1))
-                .saturating_mul(columns)
-                .min(max_start);
-            start -= start % columns;
-        }
-    }
-    start
 }
 
 fn launcher_confirmation_layout(

@@ -194,25 +194,9 @@ impl ShellSession {
                 let Some(layout) = self.home_content_layout() else {
                     return false;
                 };
-                let Some(track) = layout.scrollbar else {
+                let Some(grab_offset) = layout.scrollbar_offset_at(mouse.coordinates()) else {
                     return false;
                 };
-                if !ScrollbarOrientation::VerticalRight.hit_test(track, mouse.coordinates()) {
-                    return false;
-                }
-                let (start, height) = ui::components::Scrollbar::new(
-                    layout.scroll_content_len,
-                    layout.visible_capacity,
-                    layout.visible_start,
-                )
-                .thumb_range(track);
-                let thumb = Rect::new(track.x, track.y.saturating_add(start), track.width, height);
-                let grab_offset =
-                    if ScrollbarOrientation::VerticalRight.hit_test(thumb, mouse.coordinates()) {
-                        mouse.coordinates().1.saturating_sub(thumb.y)
-                    } else {
-                        height / 2
-                    };
                 self.scrollbar_drag = Some(ScrollbarDragState::Home { grab_offset });
                 self.interaction.button_capture = None;
                 self.drag_tracker = None;
@@ -238,32 +222,15 @@ impl ShellSession {
         let Some(layout) = self.home_content_layout() else {
             return;
         };
-        let Some(track) = layout.scrollbar else {
+        let Some(start) = layout.scroll_to(coordinates, grab_offset) else {
             self.scrollbar_drag = None;
             return;
         };
-        let (_, height) = ui::components::Scrollbar::new(
-            layout.scroll_content_len,
-            layout.visible_capacity,
-            layout.visible_start,
-        )
-        .thumb_range(track);
-        let requested = scrollbar_window_start(
-            coordinates.1,
-            grab_offset,
-            track.y,
-            track.height,
-            height,
-            layout.scroll_content_len,
-            layout.visible_capacity,
-        );
-        self.pages.home.home_viewport_offset = requested / layout.columns * layout.columns;
+        self.pages.home.home_viewport_offset = start;
         let grid = self.home_grid();
         let page = grid.page();
         if let Some(selected) = page.selected_index() {
-            let first = self.pages.home.home_viewport_offset;
-            let last = first.saturating_add(layout.visible_capacity.saturating_sub(1));
-            let index = selected.clamp(first, last);
+            let index = layout.selection_within(selected, start);
             if index != selected
                 && let Some(item) = page.items.get(index)
             {

@@ -17,6 +17,7 @@ mod dialog;
 mod empty_state;
 mod form_dialog;
 mod foundation;
+mod grid;
 mod grid_reorder;
 mod list;
 mod metric_card;
@@ -57,7 +58,9 @@ pub use foundation::{
     ComponentEvent, ComponentId, ComponentState, ComponentTone, InputEvent, Key, KeyInput,
     KeyModifiers, MouseButton, MouseInput, MouseKind, contains_point,
 };
-pub use grid_reorder::{GridDropSide, GridDropTarget};
+pub(crate) use grid::GridDensity;
+pub use grid::{GridItemLayout, GridLayout};
+pub use grid_reorder::{GridDrag, GridDropSide, GridDropTarget};
 pub(crate) use grid_reorder::{grid_drag_label, grid_drop_target, render_grid_drop_indicator};
 pub use list::{List, ListItem};
 pub use metric_card::MetricCard;

@@ -191,6 +191,12 @@ pub enum Edit<C = String> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placement {
+    pub neighbor: String,
+    pub after: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     Preferences {
         order: Vec<String>,
@@ -227,7 +233,7 @@ pub enum Event {
     },
     Move {
         id: String,
-        destination: usize,
+        target: Placement,
     },
     Edit {
         id: String,
@@ -320,11 +326,17 @@ impl Page<'_> {
         self.items.iter().position(|item| item.id == selected)
     }
 
-    pub fn moved(&self, id: &str, destination: usize) -> Option<Vec<String>> {
-        if !self.reorderable || destination >= self.items.len() {
+    pub fn moved(&self, id: &str, target: &Placement) -> Option<Vec<String>> {
+        if !self.reorderable {
             return None;
         }
         let source = self.items.iter().position(|entry| entry.id == id)?;
+        let neighbor = self
+            .items
+            .iter()
+            .position(|entry| entry.id == target.neighbor)?;
+        let boundary = neighbor + usize::from(target.after);
+        let destination = boundary - usize::from(source < boundary);
         if source == destination {
             return None;
         }

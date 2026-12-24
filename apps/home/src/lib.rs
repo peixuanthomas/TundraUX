@@ -130,8 +130,8 @@ impl App<GridTemplate> for Home {
                     .into_iter()
                     .collect();
             }
-            Event::Move { id, destination } => {
-                if let Some(order) = self.page().moved(&id, destination) {
+            Event::Move { id, target } => {
+                if let Some(order) = self.page().moved(&id, &target) {
                     return vec![Effect::SaveOrder(order)];
                 }
             }

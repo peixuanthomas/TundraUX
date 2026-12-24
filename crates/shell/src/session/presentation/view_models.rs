@@ -1048,7 +1048,14 @@ impl ShellSession {
         .with_viewport_offset(self.pages.home.home_viewport_offset);
         model.editing = self.pages.home.editing();
         model.edit_selected = self.pages.common.focused_component == ShellComponent::HomeEdit;
-        model.drop_target = self.pages.home.drag.as_ref().and_then(|drag| drag.target);
+        model.drop_target = self.pages.home.drag.as_ref().and_then(|drag| {
+            drag.indicator(|id| {
+                model
+                    .entries()
+                    .iter()
+                    .position(|entry| entry.icon_identity() == id)
+            })
+        });
         match self.home_mode {
             ShellHomeMode::Debug => model.with_debug_diagnostics(ui::DebugDiagnosticsViewModel {
                 tick_count: self.tick_count,

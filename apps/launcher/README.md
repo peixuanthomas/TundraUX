@@ -11,3 +11,5 @@ The App chooses menu actions, validates names and commands, and keeps the name, 
 Run `cargo test --locked -p app-launcher` without a terminal or Shell process.
 
 Launcher chooses which toolbar actions to show and enable for the current selection and account. The toolbar, [keyboard help](src/help.rs) and keyboard input use the same SDK grid action keys. Typing into Search still edits the query.
+
+Reordering identifies both the moved entry and its neighbor by ID. The icon grid and details list share the current entry when changing views.

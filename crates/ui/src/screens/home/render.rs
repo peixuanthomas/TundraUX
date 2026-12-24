@@ -7,8 +7,8 @@ use ratatui::widgets::{Paragraph, Wrap};
 
 use super::HomeViewModel;
 use crate::components::{
-    Button, GridDropTarget, PageAction, PageActionBar, PageActionBarLayout, Scrollbar, Surface,
-    grid_drag_label, grid_drop_target, render_grid_drop_indicator,
+    Button, GridDensity, GridLayout, PageAction, PageActionBar, PageActionBarLayout, Scrollbar,
+    Surface, grid_drag_label, render_grid_drop_indicator,
 };
 use crate::{RenderContext, TundraTheme};
 
@@ -19,46 +19,34 @@ const HOME_TILE_MIN_HEIGHT: u16 = 2;
 const HOME_TILE_GAP: u16 = 1;
 const HOME_CONTENT_MAX_WIDTH: u16 = 112;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HomeItemLayout {
-    pub index: usize,
-    pub area: Rect,
-    pub icon_area: Rect,
-}
+const HOME_DENSITY: GridDensity = GridDensity::Fit {
+    min_width: 24,
+    max_columns: 4,
+    min_height: HOME_TILE_MIN_HEIGHT,
+    max_height: HOME_TILE_MAX_HEIGHT,
+};
+
+pub use crate::components::GridItemLayout as HomeItemLayout;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HomeLayout {
     pub workspace: Rect,
     pub summary: Rect,
     pub action_bar: PageActionBarLayout,
-    pub content: Rect,
-    pub items: Vec<HomeItemLayout>,
-    pub scrollbar: Option<Rect>,
-    pub visible_start: usize,
-    pub visible_capacity: usize,
-    pub columns: usize,
-    /// Empty slots in the final grid row count toward scrollbar movement.
-    pub scroll_content_len: usize,
+    grid: GridLayout,
+}
+
+impl std::ops::Deref for HomeLayout {
+    type Target = GridLayout;
+
+    fn deref(&self) -> &GridLayout {
+        &self.grid
+    }
 }
 
 impl HomeLayout {
     pub fn edit_area(&self) -> Option<Rect> {
         self.action_bar.actions.first().map(|action| action.area)
-    }
-
-    pub fn drop_target(&self, coordinates: (u16, u16)) -> Option<GridDropTarget> {
-        grid_drop_target(
-            self.content,
-            self.items.iter().map(|item| (item.index, item.area)),
-            self.scrollbar,
-            coordinates,
-        )
-    }
-
-    pub fn entry_at(&self, coordinates: (u16, u16)) -> Option<usize> {
-        self.items
-            .iter()
-            .find_map(|item| rect_contains(item.area, coordinates).then_some(item.index))
     }
 }
 
@@ -244,6 +232,7 @@ fn centered_home_tile_text(text: &str, content_width: usize, style: Style) -> Li
 
 pub fn home_entry_tile_areas(main: Rect, entry_count: usize) -> Vec<Rect> {
     home_layout_for_entries(main, entry_count, 0, 0, None)
+        .grid
         .items
         .into_iter()
         .map(|item| item.area)
@@ -258,90 +247,20 @@ fn home_layout_for_entries(
     action_bar: Option<PageActionBar>,
 ) -> HomeLayout {
     let workspace = home_workspace_area(main, entry_count);
-    let grid_area = home_entry_grid_area(workspace);
-    let mut grid = grid_area;
-    let mut columns = home_entry_column_count(grid.width, entry_count);
-    // Prefer compact named actions to scrolling core tasks out of the first screen.
-    let minimum_height = if entry_count.div_ceil(columns) as u16
-        * HOME_TILE_MIN_HEIGHT.saturating_add(HOME_TILE_GAP)
-        > grid.height.saturating_add(HOME_TILE_GAP)
-    {
-        1
-    } else {
-        HOME_TILE_MIN_HEIGHT
-    };
-    let max_rows = usize::from(
-        (grid.height.saturating_add(HOME_TILE_GAP) / minimum_height.saturating_add(HOME_TILE_GAP))
-            .max(1),
-    );
-    let mut rows = entry_count.div_ceil(columns).min(max_rows).max(1);
-    let needs_scrollbar =
-        entry_count > columns.saturating_mul(rows) && grid.width > 0 && grid.height > 0;
-    let scrollbar =
-        needs_scrollbar.then(|| Rect::new(grid.right().saturating_sub(1), grid.y, 1, grid.height));
-    if needs_scrollbar {
-        grid.width = grid.width.saturating_sub(2);
-        columns = home_entry_column_count(grid.width, entry_count);
-        rows = entry_count.div_ceil(columns).min(max_rows).max(1);
-    }
-    let capacity = columns.saturating_mul(rows);
-    let scroll_content_len = entry_count.div_ceil(columns).saturating_mul(columns);
-    let max_start = scroll_content_len.saturating_sub(capacity);
-    let mut start = requested.min(max_start) / columns * columns;
-    if selected < start {
-        start = selected / columns * columns;
-    } else if selected < entry_count && selected >= start.saturating_add(capacity) {
-        start = (selected / columns).saturating_sub(rows - 1) * columns;
-    }
-    start = start.min(max_start);
-    let horizontal_gap = if columns > 1 { HOME_TILE_GAP } else { 0 };
-    let tile_width = grid
-        .width
-        .saturating_sub(horizontal_gap.saturating_mul((columns - 1) as u16))
-        / columns as u16;
-    let tile_height = (grid
-        .height
-        .saturating_sub(HOME_TILE_GAP.saturating_mul((rows - 1) as u16))
-        / rows as u16)
-        .min(HOME_TILE_MAX_HEIGHT);
-    let items = if grid.width == 0 || grid.height == 0 || tile_width == 0 || tile_height == 0 {
-        Vec::new()
-    } else {
-        (start..entry_count)
-            .take(capacity)
-            .enumerate()
-            .map(|(slot, index)| {
-                let area = Rect::new(
-                    grid.x.saturating_add(
-                        (slot % columns) as u16 * tile_width.saturating_add(horizontal_gap),
-                    ),
-                    grid.y.saturating_add(
-                        (slot / columns) as u16 * tile_height.saturating_add(HOME_TILE_GAP),
-                    ),
-                    tile_width,
-                    tile_height,
-                );
-                HomeItemLayout {
-                    index,
-                    area,
-                    icon_area: home_entry_icon_area(area),
-                }
-            })
-            .collect()
-    };
     HomeLayout {
         workspace,
         summary: home_summary_area(workspace),
         action_bar: action_bar
             .map(|bar| bar.layout(home_footer_area(workspace)))
             .unwrap_or_default(),
-        content: grid_area,
-        items,
-        scrollbar,
-        visible_start: start,
-        visible_capacity: capacity,
-        columns,
-        scroll_content_len,
+        grid: GridLayout::measure(
+            home_entry_grid_area(workspace),
+            HOME_DENSITY,
+            entry_count,
+            Some(selected),
+            requested,
+            |_, area| home_entry_icon_area(area),
+        ),
     }
 }
 
@@ -364,10 +283,7 @@ pub fn home_entry_index_at(
     entry_count: usize,
     coordinates: (u16, u16),
 ) -> Option<usize> {
-    home_entry_tile_areas(main, entry_count)
-        .into_iter()
-        .enumerate()
-        .find_map(|(index, area)| rect_contains(area, coordinates).then_some(index))
+    home_layout_for_entries(main, entry_count, 0, 0, None).entry_at(coordinates)
 }
 
 fn home_workspace_area(main: Rect, entry_count: usize) -> Rect {
@@ -376,7 +292,7 @@ fn home_workspace_area(main: Rect, entry_count: usize) -> Rect {
         .width
         .saturating_sub(inset * 2)
         .min(HOME_CONTENT_MAX_WIDTH);
-    let columns = home_entry_column_count(width, entry_count);
+    let columns = HOME_DENSITY.columns(width, entry_count);
     let rows = u16::try_from(entry_count.div_ceil(columns)).unwrap_or(u16::MAX);
     let tile_height = rows
         .saturating_mul(HOME_TILE_MAX_HEIGHT + HOME_TILE_GAP)
@@ -427,30 +343,6 @@ fn home_entry_grid_area(main: Rect) -> Rect {
         content.width,
         content.bottom().saturating_sub(y),
     )
-}
-
-fn home_entry_column_count(width: u16, entry_count: usize) -> usize {
-    let max_columns = if width >= 96 {
-        4
-    } else if width >= 72 {
-        3
-    } else if width >= 48 {
-        2
-    } else {
-        1
-    };
-
-    max_columns.min(entry_count.max(1))
-}
-
-fn rect_contains(rect: Rect, coordinates: (u16, u16)) -> bool {
-    let right = rect.x.saturating_add(rect.width);
-    let bottom = rect.y.saturating_add(rect.height);
-
-    coordinates.0 >= rect.x
-        && coordinates.0 < right
-        && coordinates.1 >= rect.y
-        && coordinates.1 < bottom
 }
 
 fn home_action_bar(home: &HomeViewModel) -> PageActionBar {

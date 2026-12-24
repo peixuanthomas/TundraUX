@@ -355,7 +355,10 @@ fn open_remove_and_reorder_recheck_visibility_and_permissions() {
     app.update(Event::Organize(true));
     let change = Event::Move {
         id: "custom".into(),
-        destination: 1,
+        target: tundra_sdk::grid::Placement {
+            neighbor: "builtin.settings".into(),
+            after: true,
+        },
     };
     assert_eq!(
         app.update(change.clone()),
