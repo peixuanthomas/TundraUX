@@ -25,11 +25,7 @@ pub const LOG_RULES: LogRules = LogRules {
         })
     },
     refresh_interval: live::REFRESH_INTERVAL,
-    newest_order: |timestamps| {
-        let mut order = (0..timestamps.len()).collect::<Vec<_>>();
-        live::newest_first(&mut order, |&index| timestamps[index]);
-        order
-    },
+    newest_first: live::newest_first,
     merge: live::merge_live_events,
     level: |level| LevelPresentation {
         label: live::level_label(level),

@@ -792,6 +792,10 @@ impl ListDetailController {
 }
 
 impl LastClick {
+    pub(super) fn matches_row(&self, id: Option<&str>) -> bool {
+        matches!(&self.hit.target, Target::Row(row) if Some(row.as_str()) == id)
+    }
+
     fn matches(&self, hit: Option<&Hit>, point: (u16, u16)) -> bool {
         hit == Some(&self.hit)
             && self.point.0.abs_diff(point.0) <= 1

@@ -837,7 +837,7 @@ fn ordinary_choice_search_filters_and_commits_the_original_value() {
         purpose: FormPurpose::Action(ManagementAction::default(), None),
     });
     state.open_management_choice_field(0);
-    state.search_management_choices("Gamma", false);
+    state.handle_management_paste("Gamma");
     let choice = state
         .to_management_view_model()
         .form

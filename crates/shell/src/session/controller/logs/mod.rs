@@ -773,20 +773,9 @@ impl ShellSession {
         let sort_key = self.logs_sort_key();
         self.pages.common.table_sorts.remove(&sort_key);
         let events = &mut self.pages.logs.logs_state.snapshot.result.events;
-        let timestamps = events
-            .iter()
-            .map(|event| event.timestamp.into())
-            .collect::<Vec<_>>();
-        let order = (LOG_RULES.newest_order)(&timestamps);
-        let mut original = std::mem::take(events)
-            .into_iter()
-            .map(Some)
-            .collect::<Vec<_>>();
-        events.extend(
-            order
-                .into_iter()
-                .map(|index| original[index].take().unwrap()),
-        );
+        events.sort_by(|left, right| {
+            (LOG_RULES.newest_first)(left.timestamp.into(), right.timestamp.into())
+        });
         self.update_log_records(0);
     }
     fn logs_follow_control(&mut self) {

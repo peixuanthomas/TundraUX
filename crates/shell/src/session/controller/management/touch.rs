@@ -155,9 +155,11 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn management_pointer_drag_active(&self) -> bool {
+        if self.active_screen() != ShellScreen::Management && !self.config_editor_form_visible() {
+            return false;
+        }
         let state = &self.pages.management.management_state;
-        (self.active_screen() == ShellScreen::Management || self.config_editor_form_visible())
-            && (state.scrollbar_grab.is_some() || state.form_interaction.is_dragging())
+        state.scrollbar_grab.is_some() || state.form_interaction.is_dragging()
     }
     pub(in crate::session) fn management_overlay_contains(&self, point: CellPosition) -> bool {
         (self.active_screen() == ShellScreen::Management || self.config_editor_form_visible())

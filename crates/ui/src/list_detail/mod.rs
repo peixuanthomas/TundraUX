@@ -5,7 +5,7 @@ mod input;
 mod layout;
 mod render;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::time::Duration;
 
 use ratatui::layout::Rect;
@@ -41,7 +41,7 @@ pub struct ListDetailController {
     active: String,
     filter: String,
     mode: bool,
-    batch_selected: bool,
+    batch: Option<BTreeSet<String>>,
     search: TextInput,
     order: Vec<usize>,
     positions: HashMap<String, usize>,
@@ -77,7 +77,7 @@ impl Default for ListDetailController {
             active: String::new(),
             filter: String::new(),
             mode: false,
-            batch_selected: false,
+            batch: None,
             search: TextInput::new("").with_horizontal_scroll(true),
             order: Vec::new(),
             positions: HashMap::new(),
@@ -171,15 +171,27 @@ impl ListDetailController {
             }
             self.cancel_pointer();
         }
-        if self.current != page.selection.current {
+        let current_changed = self.current != page.selection.current;
+        let mode = page.multi && page.selection.mode;
+        let batch = page.selection.batch.as_ref().filter(|_| page.multi);
+        let batch_changed = self.batch.as_ref() != batch;
+        if current_changed || self.mode != mode || batch_changed {
+            let click = self.click.take().filter(|click| {
+                current_changed && click.matches_row(page.selection.current.as_deref())
+            });
+            self.cancel_pointer();
+            self.click = click;
+            self.mode = mode;
+        }
+        if batch_changed {
+            self.batch = batch.cloned();
+        }
+        if current_changed {
             self.current.clone_from(&page.selection.current);
             self.summary_scroll = 0;
             self.reveal_current = true;
             self.close_details();
         }
-        self.mode = page.multi && page.selection.mode;
-        self.batch_selected = page.multi && page.selection.batch.is_some();
-
         if self.choice.as_ref() != page.choice {
             self.cancel_pointer();
             self.choice = page.choice.cloned();
@@ -211,7 +223,7 @@ impl ListDetailController {
             || self.pressed.is_some()
             || self.drag.is_some()
             || self.mode
-            || self.batch_selected
+            || self.batch.is_some()
             || self.focus == Focus::Search
             || !self.search.value().is_empty()
             || !self.filter.is_empty()
