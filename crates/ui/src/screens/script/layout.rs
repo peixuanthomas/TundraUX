@@ -1,8 +1,11 @@
 use super::*;
 use crate::components::{
-    PageAction, PageActionBar, Scrollbar, ScrollbarOrientation, contains_point, terminal_width,
+    ListViewport, PageAction, PageActionBar, Scrollbar, ScrollbarOrientation, contains_point,
+    terminal_width,
 };
 use crate::{EditorHitTarget, EditorLayout, EditorScrollbarLayout, right_aligned_actions};
+
+pub(super) const EXPRESSION_PREFIX: &str = "> ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScriptHitTarget {
@@ -25,12 +28,14 @@ pub struct ScriptLayout {
     pub panes: Vec<(ScriptPane, Rect)>,
     pub output_area: Rect,
     pub expression_input: Rect,
+    expression_edit_area: Option<Rect>,
     pub status: Rect,
     pub actions: Vec<(ScriptAction, Rect)>,
     pub(super) action_bar: crate::components::PageActionBarLayout,
     pub tabs: Vec<(ScriptPane, Rect)>,
     pub rows: Vec<(ScriptPane, usize, Rect)>,
     pub scrollbars: Vec<(ScriptPane, EditorScrollbarLayout)>,
+    list_scroll: [Option<Scrollbar>; ScriptPane::ALL.len()],
     pub breakpoint_lines: Vec<(usize, Rect)>,
     pub expression_lines: Vec<String>,
 }
@@ -41,6 +46,14 @@ impl ScriptLayout {
             .iter()
             .find(|(candidate, _)| *candidate == pane)
             .map_or(Rect::default(), |(_, area)| *area)
+    }
+
+    pub fn expression_edit_area(&self) -> Option<Rect> {
+        self.expression_edit_area
+    }
+
+    pub fn list_scroll(&self, pane: ScriptPane) -> Option<Scrollbar> {
+        self.list_scroll[pane.index()]
     }
 
     pub fn hit_test(&self, x: u16, y: u16) -> Option<ScriptHitTarget> {
@@ -60,7 +73,7 @@ impl ScriptLayout {
                 return Some(ScriptHitTarget::Tab(*pane));
             }
         }
-        if contains_point(self.expression_input, x, y) {
+        if self.expression_edit_area.is_some() && contains_point(self.expression_input, x, y) {
             return Some(ScriptHitTarget::ExpressionInput);
         }
         for (pane, scrollbar) in &self.scrollbars {
@@ -231,6 +244,7 @@ pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
     }
     let mut rows = Vec::new();
     let mut scrollbars = Vec::new();
+    let mut list_scroll = [None; ScriptPane::ALL.len()];
     let mut output_area = Rect::default();
     let mut expression_input = Rect::default();
     let mut expression_lines = Vec::new();
@@ -331,36 +345,24 @@ pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
             ScriptPane::Stack => model.state.stack.len(),
             ScriptPane::Breakpoints => model.state.breakpoints.len(),
             ScriptPane::Expression => expression_lines.len(),
-            ScriptPane::Output => model.output.as_ref().map_or(0, |output| {
-                output.scrollback_rows + usize::from(output.rows)
-            }),
-            ScriptPane::Source => 0,
+            ScriptPane::Source | ScriptPane::Output => 0,
         };
-        let requested_offset = if *pane == ScriptPane::Output {
-            model.output.as_ref().map_or(0, |output| {
-                output
-                    .scrollback_rows
-                    .saturating_sub(output.scrollback_offset)
-            })
-        } else {
-            model.scrolls[pane.index()]
-        };
-        let offset = requested_offset.min(content_len.saturating_sub(usize::from(inner.height)));
-        if *pane != ScriptPane::Output {
-            for relative in 0..usize::from(inner.height).min(content_len.saturating_sub(offset)) {
-                rows.push((
-                    *pane,
-                    offset + relative,
-                    Rect::new(
-                        inner.x,
-                        inner.y + relative as u16,
-                        inner.width.saturating_sub(1),
-                        1,
-                    ),
-                ));
-            }
+        let capacity = usize::from(inner.height);
+        let viewport = ListViewport::new(content_len, capacity, model.scrolls[pane.index()]);
+        for (relative, index) in viewport.range().enumerate() {
+            rows.push((
+                *pane,
+                index,
+                Rect::new(
+                    inner.x,
+                    inner.y + relative as u16,
+                    inner.width.saturating_sub(1),
+                    1,
+                ),
+            ));
         }
-        let scroll = Scrollbar::new(content_len, usize::from(inner.height), offset);
+        let scroll = Scrollbar::new(content_len, capacity, viewport.start());
+        list_scroll[pane.index()] = Some(scroll);
         let (start, length) = scroll.thumb_range(inner);
         if length > 0 && inner.width > 0 {
             let track = Rect::new(inner.right() - 1, inner.y, 1, inner.height);
@@ -403,12 +405,18 @@ pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
         panes,
         output_area,
         expression_input,
+        expression_edit_area: model
+            .actions
+            .expression
+            .enabled
+            .then(|| TextInput::borderless_edit_area(expression_input, EXPRESSION_PREFIX)),
         status,
         actions,
         action_bar,
         tabs,
         rows,
         scrollbars,
+        list_scroll,
         breakpoint_lines,
         expression_lines,
     }

@@ -286,6 +286,75 @@ fn compact_list_navigation_keeps_selection_visible_and_ignores_key_release() {
 }
 
 #[test]
+fn debugger_list_navigation_uses_the_visible_rows_and_stops_wheel_scroll_at_the_end() {
+    let mut state = session();
+    saved_script(&mut state);
+    pause(&mut state);
+    let count = 80_usize;
+    let variables = (0..count)
+        .map(|index| tundra_sdk::document::script::ScriptVariable {
+            name: format!("var{index}"),
+            value: index.to_string(),
+            children: vec![],
+        })
+        .collect();
+    deliver(
+        &mut state,
+        ScriptEventKind::Inspected {
+            variables,
+            stack: Vec::new(),
+        },
+    );
+    state.pages.editor.script.focus = Pane::Variables;
+    state.pages.editor.script.detail = Pane::Variables;
+    let platform = platform::mock::UnsupportedPlatform;
+    let visible_rows = |state: &ShellSession| {
+        state
+            .script_layout()
+            .rows
+            .into_iter()
+            .filter(|(pane, _, _)| *pane == Pane::Variables)
+            .collect::<Vec<_>>()
+    };
+
+    for size in [(108, 24), (180, 50)] {
+        state.terminal_size = size;
+        state.advance_script_details(ui::MotionFrame::default());
+        let rows = visible_rows(&state);
+        let capacity = rows.len();
+        let (_, _, row) = rows[0];
+        for _ in 0..count {
+            state.handle_script_pointer(
+                MouseInput::scroll(row.x, row.y, ScrollDirection::Down),
+                &platform,
+            );
+        }
+        let at_end = visible_rows(&state);
+        assert_eq!(at_end.last().unwrap().1, count - 1);
+        state.handle_script_pointer(
+            MouseInput::scroll(row.x, row.y, ScrollDirection::Up),
+            &platform,
+        );
+        assert_eq!(visible_rows(&state)[0].1, at_end[0].1.saturating_sub(3));
+
+        for (key, expected) in [
+            (InputKey::Home, 0),
+            (InputKey::PageDown, capacity),
+            (InputKey::End, count - 1),
+            (InputKey::PageUp, count - 1 - capacity),
+        ] {
+            assert!(state.handle_script_key(&KeyInput::new(key), &platform));
+            assert_eq!(state.pages.editor.script.selected_variable, expected);
+            assert!(
+                visible_rows(&state)
+                    .iter()
+                    .any(|(_, index, _)| *index == expected)
+            );
+        }
+    }
+}
+
+#[test]
 fn expression_tab_cycles_its_controls_and_returns_to_input_while_disabled_input_stays_still() {
     let mut state = session();
     saved_script(&mut state);
@@ -309,6 +378,39 @@ fn expression_tab_cycles_its_controls_and_returns_to_input_while_disabled_input_
     state.handle_script_key(&KeyInput::new(InputKey::Char('y')), &platform);
     assert!(state.script_paste("hidden paste".into()));
     assert_eq!(state.pages.editor.script.expression.value(), "valuex");
+    assert!(state.script_requests.is_empty());
+}
+
+#[test]
+fn expression_pointer_uses_the_printed_columns_and_respects_disabled_input() {
+    let mut state = session();
+    saved_script(&mut state);
+    pause(&mut state);
+    state.pages.editor.script.focus = Pane::Expression;
+    state.pages.editor.script.detail = Pane::Expression;
+    state.advance_script_details(ui::MotionFrame::default());
+    state.pages.editor.script.expression.set_value("界ab");
+    let platform = platform::mock::UnsupportedPlatform;
+    let click = |state: &mut ShellSession, column| {
+        let area = state.script_layout().expression_input;
+        assert!(area.width >= 7 && area.height == 1);
+        for mouse in [
+            MouseInput::down(area.x + column, area.y, PointerButton::Left),
+            MouseInput::up(area.x + column, area.y, PointerButton::Left),
+        ] {
+            assert!(state.handle_script_pointer(mouse, &platform));
+        }
+    };
+
+    click(&mut state, 2);
+    assert_eq!(state.pages.editor.script.expression.cursor(), 0);
+    click(&mut state, 4);
+    assert_eq!(state.pages.editor.script.expression.cursor(), 1);
+
+    deliver(&mut state, ScriptEventKind::Finished(0));
+    click(&mut state, 6);
+    assert_eq!(state.pages.editor.script.expression.cursor(), 1);
+    assert_eq!(state.pages.editor.script.expression.value(), "界ab");
     assert!(state.script_requests.is_empty());
 }
 
