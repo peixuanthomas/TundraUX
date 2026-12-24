@@ -82,6 +82,28 @@ fn fixture() -> Fixture {
 }
 
 #[test]
+fn language_change_cancels_a_press_and_leaves_other_templates_alone() {
+    let mut f = fixture();
+    let state = &mut f.state;
+    state.open_clock();
+    let (_, layout) = state.clock_layout_at(Instant::now());
+    let button = layout.new_button;
+    let press = |kind| InputEvent::Mouse(MouseInput::new(button.x, button.y, kind));
+    state.apply_input(press(ui::MouseEventKind::Down(PointerButton::Left)));
+    assert!(state.interaction.button_capture.is_some());
+    let dashboard = state.pages.system_status.clone();
+    let settings = state.pages.settings.clone();
+    let (catalog, loaded) = state.prepare_language("zh-CN").unwrap();
+    state.publish_language(catalog, loaded);
+    assert_eq!(state.language_code(), "zh-CN");
+    assert!(state.interaction.button_capture.is_none());
+    state.apply_input(press(ui::MouseEventKind::Up(PointerButton::Left)));
+    assert!(state.pages.clock.clock_create_state.is_none());
+    assert_eq!(state.pages.system_status, dashboard);
+    assert_eq!(state.pages.settings, settings);
+}
+
+#[test]
 fn clock_entry_capacity_measures_session_labels_and_restores_the_ambient_language() {
     let mut f = fixture();
     f.state.terminal_size = (108, 30);

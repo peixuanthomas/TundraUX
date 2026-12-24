@@ -11,6 +11,7 @@ pub(in crate::session) struct Display<'a> {
 
 pub(in crate::session) struct Binding {
     pub focus: ShellComponent,
+    reflow: fn(&mut ShellSession, Instant),
     pub view: fn(&ShellSession, Display<'_>) -> Box<dyn ui::ScreenContent>,
     pub key: fn(&ShellSession, &KeyInput) -> Route,
     pub pointer:
@@ -23,6 +24,22 @@ fn component(target: ShellComponent, command: ShellCommand) -> Route {
 }
 
 impl ShellSession {
+    // Shell and ordinary hosts use layer pages as return points without owning their controls.
+    fn owns_controls(&self, screen: ShellScreen) -> bool {
+        match screen {
+            ShellScreen::Home => self.owns_home(),
+            ShellScreen::FirstRunSetup => self.window_owner != window_launch::WindowOwner::Shell,
+            _ => true,
+        }
+    }
+
+    pub(in crate::session) fn reflow_page(&mut self, now: Instant) {
+        let screen = self.content_screen();
+        if self.owns_controls(screen) {
+            (screen.binding().reflow)(self, now);
+        }
+    }
+
     // A close probe must not create an App or revive a page that has already gone away.
     pub(in crate::session) fn page_app_close(&mut self, id: PageInstanceId) -> Option<Close> {
         let screen = self.pages.screens.get(&id)?;
@@ -63,6 +80,7 @@ macro_rules! template_bindings {
                     $(Self::$screen => &Binding { $($driver)* },)+
                     Self::ExitConfirm => &Binding {
                         focus: ShellComponent::ExitDialog,
+                        reflow: |_, _| {},
                         view: |state, _| Box::new(state.to_home_view_model()),
                         key: ShellSession::route_exit_confirm_key,
                         pointer: |_, _, _, _| None,
@@ -96,17 +114,13 @@ macro_rules! template_bindings {
 
         impl ShellSession {
             pub(in crate::session) fn bind_page(&mut self, id: PageInstanceId, screen: ShellScreen) {
-                use ShellScreen::*;
                 let pages = &mut self.ui.pages;
                 pages.screens.insert(id, screen);
                 pages.common.create(id);
                 pages.common.select(Some(id));
                 pages.common.focused_component = screen.binding().focus;
                 self.app.select_notification_page(id);
-                // An ordinary host only uses Home as the return point for window close.
-                if (screen == Home && !self.owns_home())
-                    || (screen == FirstRunSetup && self.ui.window_owner == window_launch::WindowOwner::Shell)
-                {
+                if !self.owns_controls(screen) {
                     return;
                 }
                 $(
@@ -145,6 +159,7 @@ macro_rules! template_bindings {
 template_bindings! {
     home: HomePageState => Home {
         focus: ShellComponent::Home,
+        reflow: |state, _| state.sync_home_viewport(),
         view: |state, _| Box::new(state.to_home_view_model()),
         key: ShellSession::route_home_key,
         pointer: |_, _, _, _| None,
@@ -152,6 +167,7 @@ template_bindings! {
     }
     setup: SetupPageState => FirstRunSetup {
         focus: ShellComponent::Wizard("Wizard"),
+        reflow: |state, _| state.ensure_touch_auth_focus_visible(),
         view: |state, _| Box::new(state.to_setup_view_model()),
         key: ShellSession::route_setup_key,
         pointer: |state, mouse, hit, _| Some(state.route_setup_mouse(mouse, hit)),
@@ -159,6 +175,7 @@ template_bindings! {
     }
     launcher: LauncherPageState => Launcher, Launcher {
         focus: ShellComponent::Launcher,
+        reflow: |state, _| state.sync_launcher_viewport(),
         view: |state, _| Box::new(state.to_launcher_view_model()),
         key: ShellSession::route_launcher_key,
         pointer: |state, mouse, _, now| Some(state.route_launcher_mouse(mouse, now)),
@@ -166,6 +183,7 @@ template_bindings! {
     }
     browser: BrowserPageState => Browser {
         focus: ShellComponent::Browser,
+        reflow: |_, _| {},
         view: |state, _| Box::new(state.pages.browser.view.clone()),
         key: |_, key| component(ShellComponent::Browser, ShellCommand::BrowserInput(InputEvent::Key(key.clone()))),
         pointer: |_, mouse, _, _| Some(component(ShellComponent::Browser, ShellCommand::BrowserInput(InputEvent::Mouse(mouse)))),
@@ -173,6 +191,7 @@ template_bindings! {
     }
     clock: ClockPageState => Clock {
         focus: ShellComponent::ClockNewButton,
+        reflow: ShellSession::sync_clock_window_at,
         view: |state, display| Box::new(state
             .to_clock_view_model_at(&state.app.snapshot().clock, display.now)
             .with_terminal_cell_aspect_ratio(display.aspect)),
@@ -182,6 +201,7 @@ template_bindings! {
     }
     settings: SettingsPageState => Settings {
         focus: ShellComponent::Settings,
+        reflow: |state, _| state.clamp_settings_scroll(),
         view: |state, _| Box::new(state.to_settings_view_model().expect("Settings requires an authenticated session")),
         key: |_, key| component(ShellComponent::Settings, ShellCommand::SettingsKey(key.clone())),
         pointer: |_, mouse, _, _| Some(component(ShellComponent::Settings, ShellCommand::SettingsPointer(mouse))),
@@ -189,6 +209,7 @@ template_bindings! {
     }
     system_status: SystemStatusPageState => SystemStatus {
         focus: ShellComponent::SystemStatus,
+        reflow: |state, _| state.clamp_system_status_dashboard_scroll(),
         view: |state, _| Box::new(state.to_system_status_view_model().expect("System Status requires an authenticated session")),
         key: ShellSession::route_system_status_key,
         pointer: |state, mouse, hit, now| Some(state.route_system_status_mouse(mouse, hit, now)),
@@ -196,6 +217,7 @@ template_bindings! {
     }
     command_line: CommandLinePageState => CommandLine {
         focus: ShellComponent::CommandLine,
+        reflow: |_, _| {},
         view: |_, display| Box::new(display.terminal.expect("terminal service for a terminal page").view_model()),
         key: |_, key| component(ShellComponent::CommandLine, ShellCommand::CommandLineKey(key.clone())),
         pointer: |_, _, _, _| Some(component(ShellComponent::CommandLine, ShellCommand::CaptureOverlayInput)),
@@ -204,6 +226,7 @@ template_bindings! {
     }
     explorer: ExplorerPageState => Explorer, Explorer {
         focus: ShellComponent::Explorer,
+        reflow: |_, _| {},
         view: |state, _| Box::new(state.to_explorer_layout_view_model()),
         key: ShellSession::route_explorer_key,
         pointer: |state, mouse, hit, now| Some(state.route_explorer_mouse(mouse, hit, now)),
@@ -211,6 +234,14 @@ template_bindings! {
     }
     editor: EditorPageState => Editor, Editor {
         focus: ShellComponent::Editor,
+        reflow: |state, _| {
+            if state.pages.editor.editor_soft_wrap {
+                state.reveal_source_caret();
+            }
+            if state.config_editor_active() {
+                state.resize_management_terminal();
+            }
+        },
         view: |state, _| if state.pages.editor.script_enabled() {
             Box::new(state.to_script_view_model())
         } else {
@@ -223,6 +254,7 @@ template_bindings! {
     }
     diagnostics: DiagnosticsPageState => Diagnostics | SystemStatus, Diagnostics {
         focus: ShellComponent::Diagnostics,
+        reflow: |_, _| {},
         view: |state, _| Box::new(state.to_diagnostics_view_model()),
         key: ShellSession::route_diagnostics_key,
         pointer: |state, mouse, hit, _| Some(state.route_diagnostics_mouse(mouse, hit)),
@@ -230,6 +262,7 @@ template_bindings! {
     }
     logs: LogsPageState => Logs | Editor {
         focus: ShellComponent::Logs,
+        reflow: |_, _| {},
         view: |state, _| Box::new(state.to_logs_display_model()),
         key: |_, key| component(ShellComponent::Logs, ShellCommand::LogsKey(key.clone())),
         pointer: |state, mouse, hit, _| {
@@ -240,6 +273,7 @@ template_bindings! {
     }
     management: ManagementPageState => Management | Editor {
         focus: ShellComponent::Management,
+        reflow: |state, _| state.resize_management_terminal(),
         view: |state, _| Box::new(state.to_management_view_model()),
         key: |_, key| component(ShellComponent::Management, ShellCommand::ManagementKey(key.clone())),
         pointer: |state, mouse, hit, _| {

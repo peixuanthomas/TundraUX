@@ -993,7 +993,7 @@ impl ShellSession {
         );
     }
 
-    fn sync_launcher_viewport(&mut self) {
+    pub(in crate::session) fn sync_launcher_viewport(&mut self) {
         if let Some(layout) = self.launcher_content_layout() {
             self.pages.launcher.launcher_viewport_offset = layout.visible_start;
         }

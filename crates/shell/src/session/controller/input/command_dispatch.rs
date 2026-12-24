@@ -391,25 +391,9 @@ impl ShellSession {
             ShellCommand::Tick => self.poll_background_at(platform, received_at).0,
             ShellCommand::RefreshHitMap { width, height } => {
                 self.terminal_size = (width, height);
-                if self.active_screen() == ShellScreen::Editor && self.pages.editor.editor_soft_wrap
-                {
-                    self.reveal_source_caret();
-                }
-                self.resize_management_terminal();
-                if self.active_screen() == ShellScreen::Clock {
-                    self.sync_clock_window_at(received_at);
-                }
-                if self.active_screen() == ShellScreen::SystemStatus {
-                    self.clamp_system_status_dashboard_scroll();
-                }
-                if self.active_screen() == ShellScreen::Settings {
-                    self.clamp_settings_scroll();
-                }
                 self.notification_pointer_capture = None;
                 self.last_resize_event = Some(format!("{width}x{height}"));
-                if self.active_screen() == ShellScreen::FirstRunSetup {
-                    self.ensure_touch_auth_focus_visible();
-                }
+                self.reflow_page(received_at);
                 self.refresh_hit_map();
                 ShellAction::Redraw
             }

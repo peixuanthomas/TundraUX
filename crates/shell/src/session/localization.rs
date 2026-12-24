@@ -142,12 +142,9 @@ impl ShellSession {
                 .update(tundra_sdk::wizard::Event::LanguageChanged(code));
         }
         let _language = i18n::enter_snapshot(self.language.clone());
-        self.notification_pointer_capture = None;
-        self.scrollbar_drag = None;
+        self.cancel_pointer_gestures_for_modal();
         self.scroll_notification_message(0, false);
-        self.clamp_settings_scroll();
-        self.clamp_system_status_dashboard_scroll();
-        self.ensure_touch_auth_focus_visible();
+        self.reflow_page(Instant::now());
         if self
             .app
             .editor_state()
