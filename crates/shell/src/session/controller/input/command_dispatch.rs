@@ -1577,51 +1577,8 @@ impl ShellSession {
                 self.set_system_status_tab(tab);
                 ShellAction::Redraw
             }
-            ShellCommand::SystemStatusPrevious => {
-                self.pages.system_status.system_status_selected_row = self
-                    .pages
-                    .system_status
-                    .system_status_selected_row
-                    .saturating_sub(1);
-                ShellAction::Redraw
-            }
-            ShellCommand::SystemStatusNext => {
-                let count = self
-                    .to_system_status_view_model()
-                    .map(|m| m.item_count())
-                    .unwrap_or(0);
-                self.pages.system_status.system_status_selected_row =
-                    (self.pages.system_status.system_status_selected_row + 1)
-                        .min(count.saturating_sub(1));
-                ShellAction::Redraw
-            }
-            ShellCommand::SystemStatusPageUp => {
-                self.pages.system_status.system_status_selected_row = self
-                    .pages
-                    .system_status
-                    .system_status_selected_row
-                    .saturating_sub(10);
-                ShellAction::Redraw
-            }
-            ShellCommand::SystemStatusPageDown => {
-                let count = self
-                    .to_system_status_view_model()
-                    .map(|m| m.item_count())
-                    .unwrap_or(0);
-                self.pages.system_status.system_status_selected_row =
-                    (self.pages.system_status.system_status_selected_row + 10)
-                        .min(count.saturating_sub(1));
-                ShellAction::Redraw
-            }
-            ShellCommand::SystemStatusFirst => {
-                self.pages.system_status.system_status_selected_row = 0;
-                ShellAction::Redraw
-            }
-            ShellCommand::SystemStatusLast => {
-                self.pages.system_status.system_status_selected_row = self
-                    .to_system_status_view_model()
-                    .map(|m| m.item_count().saturating_sub(1))
-                    .unwrap_or(0);
+            ShellCommand::SystemStatusNavigate(command) => {
+                self.navigate_system_status(command);
                 ShellAction::Redraw
             }
             ShellCommand::SortTable(column) => {
@@ -1641,7 +1598,11 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::SystemStatusScroll(delta) => {
-                self.scroll_system_status(delta);
+                self.scroll_system_status(delta, false);
+                ShellAction::Redraw
+            }
+            ShellCommand::SystemStatusPageScroll(delta) => {
+                self.scroll_system_status(delta, true);
                 ShellAction::Redraw
             }
             ShellCommand::SystemStatusRefresh => {

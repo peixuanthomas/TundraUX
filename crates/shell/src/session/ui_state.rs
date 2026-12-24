@@ -169,8 +169,7 @@ pub(super) struct SystemStatusWidgetDragState {
     pub(super) kind: storage::SystemStatusWidgetKind,
     pub(super) profile: storage::DashboardProfile,
     pub(super) origin: storage::SystemStatusDashboardConfig,
-    pub(super) grab_column: u16,
-    pub(super) grab_row: u16,
+    pub(super) grab: ui::DashboardGrab,
 }
 
 pub(super) use crate::process_host::registry::editor_files::Reload as EditorReloadPolicy;

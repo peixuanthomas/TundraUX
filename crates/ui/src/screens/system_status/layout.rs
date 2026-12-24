@@ -1,5 +1,5 @@
 use super::model::*;
-use crate::components::{Dialog, DialogAction, DialogLayout, ScrollbarOrientation};
+use crate::components::{Dialog, DialogAction, DialogLayout, ListViewport, ScrollbarOrientation};
 use crate::screens::shell::{line_in_rect, rect_contains, usize_to_u16};
 use crate::{
     DiagnosticsContentLayout, DiagnosticsHitTarget, DiagnosticsRepairDialogLayout,
@@ -320,21 +320,9 @@ pub fn system_status_layout(main: Rect, model: &SystemStatusViewModel) -> System
     };
     let visible_capacity =
         usize::from(table_inner.height.saturating_sub(u16::from(item_count > 0)));
-    let maximum_start = item_count.saturating_sub(visible_capacity);
-    let requested_start = model.scroll_offset.min(maximum_start);
-    let visible_start = if visible_capacity == 0 {
-        requested_start
-    } else if model.selected_row < requested_start {
-        model.selected_row.min(maximum_start)
-    } else if model.selected_row >= requested_start.saturating_add(visible_capacity) {
-        model
-            .selected_row
-            .saturating_add(1)
-            .saturating_sub(visible_capacity)
-            .min(maximum_start)
-    } else {
-        requested_start
-    };
+    let visible_start = ListViewport::new(item_count, visible_capacity, model.scroll_offset)
+        .reveal(model.selected_row.min(item_count.saturating_sub(1)))
+        .start();
     let detail_has_scroll = item_count > visible_capacity
         && !matches!(
             model.route,

@@ -657,3 +657,71 @@ fn picker_search_preserves_original_row_ids_and_empty_results_block_the_dashboar
         None
     );
 }
+#[test]
+fn dashboard_focus_and_drag_follow_the_measured_profile() {
+    let m = model();
+    let area = Rect::new(0, 0, 180, 45);
+    let layout = system_status_layout(area, &m);
+    let cpu = SystemStatusWidgetKind::Cpu;
+    let memory = SystemStatusWidgetKind::Memory;
+    assert_eq!(layout.widget_neighbor(&m, Some(cpu), 0, 1), Some(memory));
+    let card = layout.widgets.iter().find(|card| card.kind == cpu).unwrap();
+    let point = (card.area.x, card.area.y);
+    assert_eq!(
+        system_status_hit_test(&layout, point),
+        Some(SystemStatusHitTarget::Widget(cpu))
+    );
+    let grab = layout.grab_widget(cpu, point).unwrap();
+    assert_eq!(
+        layout.widget_drop(grab, point),
+        Some((card.logical_column as u8, card.logical_row))
+    );
+    let narrow = system_status_layout(Rect::new(0, 0, 64, 18), &m);
+    assert_ne!(layout.profile, narrow.profile);
+    assert_eq!(narrow.widget_drop(grab, point), None);
+    assert_eq!(narrow.widget_neighbor(&m, Some(cpu), 1, 0), Some(memory));
+}
+
+#[test]
+fn detail_navigation_and_scrollbar_use_the_rendered_row_capacity() {
+    use ui::components::ListNavigation;
+    let mut m = model();
+    m.route = SystemStatusRoute::Detail(SystemStatusDetail::Processes);
+    let mut processes = widget(
+        SystemStatusWidgetKind::TopProcesses,
+        SystemStatusWidgetSize::Large,
+        0,
+        0,
+    );
+    processes.compact_rows = (0..60)
+        .map(|row| {
+            vec![
+                row.to_string(),
+                format!("任务e\u{301} {row}"),
+                "1%".into(),
+                "20 B".into(),
+            ]
+        })
+        .collect();
+    m.dashboard.wide_widgets.push(processes);
+    for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+        let layout = system_status_layout(full_main(width, height), &m);
+        let capacity = layout.visible_capacity;
+        let bar = layout.scrollbar_layout(&m).unwrap();
+        assert_eq!(layout.rows.len(), capacity);
+        assert_eq!(
+            layout.navigate_detail(&m, ListNavigation::PageDown),
+            capacity
+        );
+        assert_eq!(bar.viewport_len, capacity);
+        let bottom = (bar.track.x, bar.track.bottom() - 1);
+        let offset = bar.offset_at(bottom, bar.thumb.height - 1);
+        assert_eq!(
+            layout.scroll_position(&m, offset),
+            SystemStatusScrollPosition::Detail {
+                offset: 60 - capacity,
+                focused: 60 - capacity,
+            }
+        );
+    }
+}

@@ -187,6 +187,11 @@ impl ShellSession {
             );
         }
         if let ui::SystemStatusRoute::Detail(_) = self.pages.system_status.system_status_route {
+            if !diagnostics_active
+                && let Some(movement) = ui::components::ListNavigation::from_key(key)
+            {
+                return (target, ShellCommand::SystemStatusNavigate(movement));
+            }
             let command = match &key.key {
                 InputKey::Escape => ShellCommand::SystemStatusBack,
                 InputKey::Char('c' | 'C')
@@ -221,12 +226,6 @@ impl ShellSession {
                 InputKey::PageDown if diagnostics_active => ShellCommand::DiagnosticsPageDown,
                 InputKey::Home if diagnostics_active => ShellCommand::DiagnosticsFirst,
                 InputKey::End if diagnostics_active => ShellCommand::DiagnosticsLast,
-                InputKey::Up => ShellCommand::SystemStatusPrevious,
-                InputKey::Down => ShellCommand::SystemStatusNext,
-                InputKey::PageUp => ShellCommand::SystemStatusPageUp,
-                InputKey::PageDown => ShellCommand::SystemStatusPageDown,
-                InputKey::Home => ShellCommand::SystemStatusFirst,
-                InputKey::End => ShellCommand::SystemStatusLast,
                 InputKey::Char('x' | 'X')
                     if diagnostics_active && !self.pages.diagnostics.jobs.busy() =>
                 {
@@ -302,25 +301,8 @@ impl ShellSession {
                     ShellCommand::SystemStatusOpenSizePicker
                 }
                 _ if action == Some("remove") => ShellCommand::SystemStatusRemoveWidget,
-                InputKey::Left if key.modifiers.shift => {
-                    ShellCommand::SystemStatusMoveWidget(-1, 0)
-                }
-                InputKey::Right if key.modifiers.shift => {
-                    ShellCommand::SystemStatusMoveWidget(1, 0)
-                }
-                InputKey::Up if key.modifiers.shift => ShellCommand::SystemStatusMoveWidget(0, -1),
-                InputKey::Down if key.modifiers.shift => ShellCommand::SystemStatusMoveWidget(0, 1),
-                InputKey::BackTab => ShellCommand::SystemStatusFocusPrevious,
-                InputKey::Tab if key.modifiers.shift => ShellCommand::SystemStatusFocusPrevious,
-                InputKey::Tab => ShellCommand::SystemStatusFocusNext,
                 _ if action == Some("open") => ShellCommand::SystemStatusActivateFocus,
-                InputKey::Left => ShellCommand::SystemStatusSelectWidgetDirection(-1, 0),
-                InputKey::Right => ShellCommand::SystemStatusSelectWidgetDirection(1, 0),
-                InputKey::Up => ShellCommand::SystemStatusSelectWidgetDirection(0, -1),
-                InputKey::Down => ShellCommand::SystemStatusSelectWidgetDirection(0, 1),
-                InputKey::PageUp => ShellCommand::SystemStatusScroll(-2),
-                InputKey::PageDown => ShellCommand::SystemStatusScroll(2),
-                _ => ShellCommand::Noop,
+                _ => dashboard_navigation_command(key, true),
             };
             return (target, command);
         }
@@ -337,16 +319,7 @@ impl ShellSession {
             _ if action == Some("edit") => ShellCommand::SystemStatusBeginEdit,
             _ if action == Some("diagnostics") => ShellCommand::SystemStatusDiagnostics,
             _ if action == Some("open") => ShellCommand::SystemStatusActivateFocus,
-            InputKey::BackTab => ShellCommand::SystemStatusFocusPrevious,
-            InputKey::Tab if key.modifiers.shift => ShellCommand::SystemStatusFocusPrevious,
-            InputKey::Tab => ShellCommand::SystemStatusFocusNext,
-            InputKey::Left => ShellCommand::SystemStatusSelectWidgetDirection(-1, 0),
-            InputKey::Right => ShellCommand::SystemStatusSelectWidgetDirection(1, 0),
-            InputKey::Up => ShellCommand::SystemStatusSelectWidgetDirection(0, -1),
-            InputKey::Down => ShellCommand::SystemStatusSelectWidgetDirection(0, 1),
-            InputKey::PageUp => ShellCommand::SystemStatusScroll(-2),
-            InputKey::PageDown => ShellCommand::SystemStatusScroll(2),
-            _ => ShellCommand::Noop,
+            _ => dashboard_navigation_command(key, false),
         };
         (target, command)
     }
@@ -588,5 +561,21 @@ impl ShellSession {
             target
         };
         (routed, command)
+    }
+}
+
+fn dashboard_navigation_command(key: &KeyInput, editing: bool) -> ShellCommand {
+    use ui::DashboardNavigation;
+    match DashboardNavigation::from_key(key, editing) {
+        Some(DashboardNavigation::Focus(-1)) => ShellCommand::SystemStatusFocusPrevious,
+        Some(DashboardNavigation::Focus(_)) => ShellCommand::SystemStatusFocusNext,
+        Some(DashboardNavigation::Neighbor(column, row)) => {
+            ShellCommand::SystemStatusSelectWidgetDirection(column, row)
+        }
+        Some(DashboardNavigation::Arrange(column, row)) => {
+            ShellCommand::SystemStatusMoveWidget(column, row)
+        }
+        Some(DashboardNavigation::Page(delta)) => ShellCommand::SystemStatusPageScroll(delta),
+        None => ShellCommand::Noop,
     }
 }
