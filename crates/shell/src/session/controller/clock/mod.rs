@@ -44,7 +44,7 @@ impl ShellSession {
         self.pages.clock.clock_entry_window_start = 0;
         self.pages.clock.clock_create_state = None;
         self.clock_persist_pending = false;
-        self.clock_reminders.update(Event::RemindersSaved);
+        self.update_clock_reminders(Event::RemindersSaved);
         self.clock_profile_pending_sync = None;
 
         if SessionServicesClient::current().is_some() {
@@ -88,15 +88,14 @@ impl ShellSession {
         self.sync_clock_selection_at(now);
         let ordinary_due = self.handle_clock_due_events(due);
         if let Some(summary) = ordinary_due {
-            self.clock_reminders
-                .update(Event::RememberReminder(summary));
+            self.update_clock_reminders(Event::RememberReminder(summary));
         }
 
         if let Err(error) = self.persist_clock_scheduler_at(&snapshot, now) {
             self.clock_persist_pending = true;
             self.report_clock_storage_error(error);
         } else {
-            self.clock_reminders.update(Event::RemindersSaved);
+            self.update_clock_reminders(Event::RemindersSaved);
             self.resolve_notification_alert(CLOCK_STORAGE_ALERT_KEY);
         }
     }
@@ -153,8 +152,7 @@ impl ShellSession {
         message: impl Into<i18n::LocalizedText>,
     ) {
         if let Some(Effect::ReminderSaveError(message)) = self
-            .clock_reminders
-            .update(Event::ReminderSaveFailed(message.into()))
+            .update_clock_reminders(Event::ReminderSaveFailed(message.into()))
             .into_iter()
             .next()
         {
@@ -182,7 +180,7 @@ impl ShellSession {
             match &result {
                 Ok(()) => {
                     state.clock_persist_pending = false;
-                    state.clock_reminders.update(Event::RemindersSaved);
+                    state.update_clock_reminders(Event::RemindersSaved);
                     state.resolve_notification_alert(CLOCK_STORAGE_ALERT_KEY);
                 }
                 Err(error) => state.report_clock_storage_error(error.clone()),
@@ -245,15 +243,14 @@ impl ShellSession {
             None
         };
         if let Some(summary) = ordinary_due {
-            self.clock_reminders
-                .update(Event::RememberReminder(summary));
+            self.update_clock_reminders(Event::RememberReminder(summary));
         }
         let changed = changed || has_due || self.clock_persist_pending;
         if has_due || self.clock_persist_pending {
             match self.persist_clock_scheduler_at(snapshot, now) {
                 Ok(()) => {
                     self.clock_persist_pending = false;
-                    self.clock_reminders.update(Event::RemindersSaved);
+                    self.update_clock_reminders(Event::RemindersSaved);
                     self.resolve_notification_alert(CLOCK_STORAGE_ALERT_KEY);
                 }
                 Err(error) => {
@@ -263,6 +260,15 @@ impl ShellSession {
             }
         }
         changed
+    }
+
+    pub(in crate::session) fn update_clock_reminders(&mut self, event: Event) -> Vec<Effect> {
+        if matches!(event, Event::RemindersSaved) && self.clock_reminders.is_none() {
+            return Vec::new();
+        }
+        self.clock_reminders
+            .get_or_insert_with(new_clock)
+            .update(event)
     }
 
     pub(in crate::session) fn handle_clock_due_events(
@@ -282,7 +288,7 @@ impl ShellSession {
                 snoozed: false,
             })
             .collect();
-        let effects = self.clock_reminders.update(Event::Due(entries));
+        let effects = self.update_clock_reminders(Event::Due(entries));
         self.show_clock_reminders(effects)
     }
 

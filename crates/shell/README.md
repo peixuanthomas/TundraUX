@@ -110,7 +110,7 @@ The task history service passes source names to the active management page's ref
 Log services submit field values and service links to the Logs application, use its registered rules for live batches and labels, and restore the viewport using UI's selected and visible event IDs.
 Scheduled-task forms send field values and path and preview results to the application-owned SDK draft. The host retains the worker, permission checks and original native task target.
 The embedded prompt reads its translations from the registry and uses the Command Line application's SDK rules for shutdown and restart. Shell validates native options and handles the workspace request.
-The reminder scheduler reports persisted changes and storage errors to a Clock instance that lives with the session and supplies notices even when the Clock window is closed.
+The reminder scheduler starts a Clock instance on the first reminder or storage failure. It supplies notices across retries even when the Clock window is closed.
 The browser runtime adapter uses registered SDK rules to apply navigation updates, schedule engine work and track transfers. It owns the browser process, file delivery and worker cancellation.
 
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.

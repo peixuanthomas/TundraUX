@@ -1333,6 +1333,7 @@ fn unrelated_app_hosts_do_not_construct_clock_logs_or_dashboard() {
     state.window_owner = WindowOwner::App(WindowApplication::Editor);
     state.apply_system_status_snapshot(system_status_metric_snapshot(10));
     assert!(state.pages.clock.clock_app.is_none());
+    assert!(state.clock_reminders.is_none());
     assert!(state.pages.logs.logs_app.get().is_none());
     assert!(state.pages.system_status.dashboard_app.get().is_none());
     assert!(state.system_status_monitor.is_none());
