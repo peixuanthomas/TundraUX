@@ -555,7 +555,7 @@ fn unavailable_launcher_cards_stay_gray_when_selected() {
 
 #[test]
 fn grid_actions_keep_the_supplied_enabled_state() {
-    use tundra_sdk::grid::{Action, Back, Entry, Page};
+    use tundra_sdk::grid::{Action, Back, Entry, Labels, Page};
     let _messages = crate::role_messages::english();
     let items = [Entry {
         id: "tool".into(),
@@ -566,6 +566,10 @@ fn grid_actions_keep_the_supplied_enabled_state() {
             id: "launcher",
             title: "Launcher".into(),
             items: &items,
+            shortcuts: &[],
+            label_source: |_| Labels::Catalog(grid_labels()),
+            account_name: None,
+            view_mode: LauncherViewMode::Details,
             toolbar: vec![(Action::Open, false), (Action::RunSettings, true)],
             form: None,
             back: Back::Return,

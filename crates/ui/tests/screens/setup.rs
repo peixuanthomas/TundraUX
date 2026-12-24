@@ -91,11 +91,13 @@ fn wide_installed_language_names_use_scrollable_rows_at_minimum_size() {
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
     draw(&mut terminal, WINDOW, &model);
     let snapshot = capture.finish(terminal.backend().buffer());
-    let id = &model.page.fields[0].choices[selected].automation_id;
+    let id = model.page.fields[0].choices[selected]
+        .automation_id
+        .as_str();
     let language = snapshot
         .nodes
         .iter()
-        .find(|node| node.id.ends_with(&id))
+        .find(|node| node.id.ends_with(id))
         .unwrap();
     assert_eq!(
         language.name,
@@ -191,12 +193,14 @@ fn theme_and_footer_controls_fit_above_the_open_keyboard() {
     let capture = ui::automation::FrameCapture::begin(WINDOW, "setup");
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
     draw(&mut terminal, area, &model);
-    let id = &model.page.fields[1].choices[count - 1].automation_id;
+    let id = model.page.fields[1].choices[count - 1]
+        .automation_id
+        .as_str();
     let snapshot = capture.finish(terminal.backend().buffer());
     let selected = snapshot
         .nodes
         .iter()
-        .find(|node| node.id.ends_with(&id))
+        .find(|node| node.id.ends_with(id))
         .unwrap();
     assert!(selected.enabled && selected.focused && selected.selected);
     assert_eq!(
