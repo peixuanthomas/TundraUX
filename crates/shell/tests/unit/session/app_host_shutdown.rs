@@ -656,10 +656,7 @@ fn scrolling_explorer_clears_wide_characters_from_shorter_type_labels() {
     );
 
     for (offset, expected) in [(3, "PDF 文件"), (2, "XLSX 文件"), (1, "文件夹")] {
-        host.state.update_explorer_state(|explorer| {
-            explorer.viewport_offset = offset;
-            explorer.viewport_follows_focus = false;
-        });
+        host.state.pages.explorer.interaction.scroll_files(offset);
         host.redraw.request_input_redraw();
         let frame = host.frame(Instant::now()).unwrap().unwrap();
         let bounds = Rect::new(0, 0, host.size.width, host.size.height + 2);
