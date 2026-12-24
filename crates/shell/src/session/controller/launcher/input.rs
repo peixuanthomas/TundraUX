@@ -75,20 +75,19 @@ impl ShellSession {
                 _ => (target, ShellCommand::CaptureOverlayInput),
             };
         }
-        use crate::process_host::registry::Entry;
         use tundra_sdk::help::Key;
         let action = match key.key {
             InputKey::Char(c)
                 if (key.modifiers.is_control() || key.modifiers.super_key)
                     && !key.modifiers.alt =>
             {
-                Entry::Launcher.command(Key::Primary(c.to_ascii_lowercase()))
+                self.page_command(Key::Primary(c.to_ascii_lowercase()))
             }
-            InputKey::F(n) => Entry::Launcher.command(Key::function(n)),
-            InputKey::Insert => Entry::Launcher.command(Key::Insert),
-            InputKey::Delete => Entry::Launcher.command(Key::Delete),
-            InputKey::Enter => Entry::Launcher.command(Key::Enter),
-            _ => key.shortcut().and_then(|key| Entry::Launcher.command(key)),
+            InputKey::F(n) => self.page_command(Key::function(n)),
+            InputKey::Insert => self.page_command(Key::Insert),
+            InputKey::Delete => self.page_command(Key::Delete),
+            InputKey::Enter => self.page_command(Key::Enter),
+            _ => key.shortcut().and_then(|key| self.page_command(key)),
         };
         if key.phase == InputPhase::Press && !key.has_non_shift_modifier() {
             let command = match action {

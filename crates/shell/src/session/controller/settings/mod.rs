@@ -215,14 +215,13 @@ impl ShellSession {
             self.refresh_hit_map();
             return;
         }
-        use crate::process_host::registry::Entry;
         use tundra_sdk::help::Key;
         let action = match key.key {
-            InputKey::F(n) => Entry::Settings.command(Key::function(n)),
-            InputKey::Enter => Entry::Settings.command(Key::Enter),
-            InputKey::Up => Entry::Settings.command(Key::Up),
-            InputKey::Down => Entry::Settings.command(Key::Down),
-            _ => key.shortcut().and_then(|key| Entry::Settings.command(key)),
+            InputKey::F(n) => self.page_command(Key::function(n)),
+            InputKey::Enter => self.page_command(Key::Enter),
+            InputKey::Up => self.page_command(Key::Up),
+            InputKey::Down => self.page_command(Key::Down),
+            _ => key.shortcut().and_then(|key| self.page_command(key)),
         };
         let focus = self.pages.settings.settings_state.as_ref().unwrap().focus;
         if focus == ui::SettingsFocus::Categories

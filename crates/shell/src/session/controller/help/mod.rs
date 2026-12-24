@@ -32,37 +32,22 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn to_page_help_view_model(&self) -> ui::PageHelpViewModel {
-        use crate::process_host::registry::Entry;
         use ui::{PageHelpScreen, PageHelpViewModel, page_help};
 
-        let entry = match self.content_screen() {
-            ShellScreen::Home | ShellScreen::ExitConfirm => Entry::Home,
-            ShellScreen::FirstRunSetup => Entry::Setup,
-            ShellScreen::Explorer => Entry::Explorer,
-            ShellScreen::Launcher => Entry::Launcher,
-            ShellScreen::CommandLine => Entry::CommandLine,
+        match self.content_screen() {
             ShellScreen::Editor if self.pages.editor.editor_video.is_some() => {
                 return page_help(PageHelpScreen::Video);
             }
             ShellScreen::Editor if self.pages.editor.editor_pdf.is_some() => {
                 return page_help(PageHelpScreen::Pdf);
             }
-            ShellScreen::Editor if self.pages.editor.script_enabled() => Entry::ScriptEditor,
-            ShellScreen::Editor => Entry::Editor,
-            ShellScreen::Settings => Entry::Settings,
-            ShellScreen::Logs => Entry::Logs,
-            ShellScreen::Management => {
-                let Some(kind) = self.management_help_kind() else {
-                    return page_help(PageHelpScreen::Management);
-                };
-                Entry::Management(kind)
-            }
             ShellScreen::Diagnostics => return page_help(PageHelpScreen::Diagnostics),
-            ShellScreen::SystemStatus => Entry::SystemStatus,
-            ShellScreen::Browser => Entry::Browser,
-            ShellScreen::Clock => Entry::Clock,
-        };
-        match entry.registration().and_then(|app| app.help) {
+            _ => {}
+        }
+        match self
+            .page_application()
+            .and_then(|entry| entry.registration()?.help)
+        {
             Some(help) => PageHelpViewModel::application(help()),
             None => page_help(PageHelpScreen::Management),
         }

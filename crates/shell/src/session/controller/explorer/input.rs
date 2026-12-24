@@ -3,42 +3,46 @@ use crate::session::*;
 use ui::ExplorerFocus;
 use workspace_protocol::BackAction;
 
-pub(super) fn explorer_shortcuts(key: &KeyInput) -> impl Iterator<Item = &'static str> {
-    use crate::process_host::registry::Entry;
-    use tundra_sdk::help::Key;
-
-    let modifiers = key.modifiers;
-    let key = match key.key {
-        InputKey::Char(' ') | InputKey::Space
-            if (modifiers.control || modifiers.super_key)
-                && !modifiers.alt
-                && !modifiers.shift
-                && !modifiers.hyper
-                && !modifiers.meta =>
-        {
-            Some(Key::PrimarySpace)
-        }
-        InputKey::Char(c)
-            if (modifiers.control || modifiers.super_key)
-                && !modifiers.alt
-                && !modifiers.hyper
-                && !modifiers.meta =>
-        {
-            let c = c.to_ascii_lowercase();
-            Some(if modifiers.shift {
-                Key::PrimaryShift(c)
-            } else {
-                Key::Primary(c)
-            })
-        }
-        InputKey::Space if key.is_unmodified_action_key() => Some(Key::Space),
-        _ => key.shortcut(),
-    };
-    key.into_iter()
-        .flat_map(|key| Entry::Explorer.commands(key))
-}
-
 impl ShellSession {
+    pub(super) fn explorer_shortcuts(
+        &self,
+        key: &KeyInput,
+    ) -> impl Iterator<Item = &'static str> + use<> {
+        use tundra_sdk::help::Key;
+
+        let modifiers = key.modifiers;
+        let key = match key.key {
+            InputKey::Char(' ') | InputKey::Space
+                if (modifiers.control || modifiers.super_key)
+                    && !modifiers.alt
+                    && !modifiers.shift
+                    && !modifiers.hyper
+                    && !modifiers.meta =>
+            {
+                Some(Key::PrimarySpace)
+            }
+            InputKey::Char(c)
+                if (modifiers.control || modifiers.super_key)
+                    && !modifiers.alt
+                    && !modifiers.hyper
+                    && !modifiers.meta =>
+            {
+                let c = c.to_ascii_lowercase();
+                Some(if modifiers.shift {
+                    Key::PrimaryShift(c)
+                } else {
+                    Key::Primary(c)
+                })
+            }
+            InputKey::Space if key.is_unmodified_action_key() => Some(Key::Space),
+            _ => key.shortcut(),
+        };
+        let app = self.page_application();
+        key.zip(app)
+            .into_iter()
+            .flat_map(|(key, entry)| entry.commands(key))
+    }
+
     pub(in crate::session) fn explorer_back(
         &self,
     ) -> Option<(BackAction, (RoutedTarget, ShellCommand))> {
@@ -199,7 +203,9 @@ impl ShellSession {
             );
         }
         let confirm_picker = key.phase == InputPhase::Press
-            && explorer_shortcuts(key).any(|id| id == "confirm-picker");
+            && self
+                .explorer_shortcuts(key)
+                .any(|id| id == "confirm-picker");
         if confirm_picker
             && matches!(
                 self.pages.explorer.explorer_purpose,
@@ -215,7 +221,7 @@ impl ShellSession {
             ExplorerPurpose::EditorSaveAs { .. }
         ) && self.pages.explorer.explorer_input_mode == ExplorerInputMode::Browse
             && (matches!(focus, ExplorerFocus::SavePicker(_)) || confirm_picker)
-            && !explorer_shortcuts(key).any(|id| id == "address")
+            && !self.explorer_shortcuts(key).any(|id| id == "address")
         {
             return (
                 target,
@@ -298,7 +304,7 @@ impl ShellSession {
             );
         }
         if key.phase == InputPhase::Press {
-            for id in explorer_shortcuts(key) {
+            for id in self.explorer_shortcuts(key) {
                 let command = match id {
                     "address" => ShellCommand::BeginExplorerAddress,
                     "back" => ShellCommand::ExplorerOpenBack,
@@ -356,7 +362,7 @@ impl ShellSession {
             && let Some(ui::ExplorerOverlayViewModel::ContextMenu(menu)) =
                 self.to_explorer_layout_view_model().overlay
         {
-            for id in explorer_shortcuts(key) {
+            for id in self.explorer_shortcuts(key) {
                 if let Some(index) = menu
                     .items
                     .iter()

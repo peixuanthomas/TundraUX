@@ -65,13 +65,12 @@ impl ShellSession {
         }
 
         let home_action = {
-            use crate::process_host::registry::Entry;
             use tundra_sdk::help::Key;
             match key.key {
-                InputKey::F(n) => Entry::Home.command(Key::function(n)),
-                InputKey::Enter => Entry::Home.command(Key::Enter),
-                InputKey::Char(' ') => Entry::Home.command(Key::Space),
-                _ => key.shortcut().and_then(|key| Entry::Home.command(key)),
+                InputKey::F(n) => self.page_command(Key::function(n)),
+                InputKey::Enter => self.page_command(Key::Enter),
+                InputKey::Char(' ') => self.page_command(Key::Space),
+                _ => key.shortcut().and_then(|key| self.page_command(key)),
             }
         };
         match key.key {

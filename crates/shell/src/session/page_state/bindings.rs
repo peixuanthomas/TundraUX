@@ -1,4 +1,5 @@
 use super::*;
+use crate::process_host::registry::Entry;
 use tundra_sdk::{App, Close};
 
 type Route = (RoutedTarget, ShellCommand);
@@ -10,6 +11,7 @@ pub(in crate::session) struct Display<'a> {
 }
 
 pub(in crate::session) struct Binding {
+    application: fn(&ShellSession) -> Option<Entry>,
     pub focus: ShellComponent,
     reflow: fn(&mut ShellSession, Instant),
     pub view: fn(&ShellSession, Display<'_>) -> Box<dyn ui::ScreenContent>,
@@ -24,6 +26,17 @@ fn component(target: ShellComponent, command: ShellCommand) -> Route {
 }
 
 impl ShellSession {
+    pub(in crate::session) fn page_application(&self) -> Option<Entry> {
+        (self.content_screen().binding().application)(self)
+    }
+
+    pub(in crate::session) fn page_command(
+        &self,
+        key: tundra_sdk::help::Key,
+    ) -> Option<&'static str> {
+        self.page_application()?.command(key)
+    }
+
     // Shell and ordinary hosts use layer pages as return points without owning their controls.
     fn owns_controls(&self, screen: ShellScreen) -> bool {
         match screen {
@@ -79,6 +92,7 @@ macro_rules! template_bindings {
                 match self {
                     $(Self::$screen => &Binding { $($driver)* },)+
                     Self::ExitConfirm => &Binding {
+                        application: |_| Some(Entry::Home),
                         focus: ShellComponent::ExitDialog,
                         reflow: |_, _| {},
                         view: |state, _| Box::new(state.to_home_view_model()),
@@ -162,6 +176,7 @@ macro_rules! template_bindings {
 // Extra owners after | use the controls for embedded content, without starting another App.
 template_bindings! {
     home: HomePageState => Home {
+        application: |_| Some(Entry::Home),
         focus: ShellComponent::Home,
         reflow: |state, _| state.sync_home_viewport(),
         view: |state, _| Box::new(state.to_home_view_model()),
@@ -170,6 +185,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.home.get_mut(id)?.app.as_mut()?.request_close()),
     }
     setup: SetupPageState => FirstRunSetup {
+        application: |_| Some(Entry::Setup),
         focus: ShellComponent::Wizard("Wizard"),
         reflow: |state, _| state.ensure_touch_auth_focus_visible(),
         view: |state, _| Box::new(state.to_setup_view_model()),
@@ -178,6 +194,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.setup.get_mut(id)?.app.get_mut()?.request_close()),
     }
     launcher: LauncherPageState => Launcher, Launcher {
+        application: |_| Some(Entry::Launcher),
         focus: ShellComponent::Launcher,
         reflow: |state, _| state.sync_launcher_viewport(),
         view: |state, _| Box::new(state.to_launcher_view_model()),
@@ -186,6 +203,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.launcher.get_mut(id)?.app.as_mut()?.request_close()),
     }
     browser: BrowserPageState => Browser {
+        application: |_| Some(Entry::Browser),
         focus: ShellComponent::Browser,
         reflow: |_, _| {},
         view: |state, _| Box::new(state.pages.browser.view.clone()),
@@ -194,6 +212,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.browser.get_mut(id)?.app.as_mut()?.request_close()),
     }
     clock: ClockPageState => Clock {
+        application: |_| Some(Entry::Clock),
         focus: ShellComponent::ClockNewButton,
         reflow: ShellSession::sync_clock_window_at,
         view: |state, display| Box::new(state
@@ -204,6 +223,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.clock.get_mut(id)?.clock_app.as_mut()?.request_close()),
     }
     settings: SettingsPageState => Settings {
+        application: |_| Some(Entry::Settings),
         focus: ShellComponent::Settings,
         reflow: |state, _| state.clamp_settings_scroll(),
         view: |state, _| Box::new(state.to_settings_view_model().expect("Settings requires an authenticated session")),
@@ -212,6 +232,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.settings.get_mut(id)?.app.get_mut()?.request_close()),
     }
     system_status: SystemStatusPageState => SystemStatus {
+        application: |_| Some(Entry::SystemStatus),
         focus: ShellComponent::SystemStatus,
         reflow: |state, _| state.clamp_system_status_dashboard_scroll(),
         view: |state, _| Box::new(state.to_system_status_view_model().expect("System Status requires an authenticated session")),
@@ -220,6 +241,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.system_status.get_mut(id)?.dashboard_app.get_mut()?.request_close()),
     }
     command_line: CommandLinePageState => CommandLine {
+        application: |_| Some(Entry::CommandLine),
         focus: ShellComponent::CommandLine,
         reflow: |_, _| {},
         view: |_, display| Box::new(display.terminal.expect("terminal service for a terminal page").view_model()),
@@ -229,6 +251,7 @@ template_bindings! {
         close: |_, _| None,
     }
     explorer: ExplorerPageState => Explorer, Explorer {
+        application: |_| Some(Entry::Explorer),
         focus: ShellComponent::Explorer,
         reflow: |state, _| state.reflow_explorer_focus(),
         view: |state, _| Box::new(state.to_explorer_layout_view_model()),
@@ -237,6 +260,7 @@ template_bindings! {
         close: ShellSession::probe_file_close,
     }
     editor: EditorPageState => Editor, Editor {
+        application: |state| Some(if state.pages.editor.script_enabled() { Entry::ScriptEditor } else { Entry::Editor }),
         focus: ShellComponent::Editor,
         reflow: |state, _| {
             if state.pages.editor.editor_soft_wrap {
@@ -257,6 +281,7 @@ template_bindings! {
         close: |_, _| None,
     }
     diagnostics: DiagnosticsPageState => Diagnostics | SystemStatus, Diagnostics {
+        application: |_| None,
         focus: ShellComponent::Diagnostics,
         reflow: |_, _| {},
         view: |state, _| Box::new(state.to_diagnostics_view_model()),
@@ -265,6 +290,7 @@ template_bindings! {
         close: |_, _| None,
     }
     logs: LogsPageState => Logs | Editor {
+        application: |_| Some(Entry::Logs),
         focus: ShellComponent::Logs,
         reflow: |_, _| {},
         view: |state, _| Box::new(state.to_logs_display_model()),
@@ -276,6 +302,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.logs.get_mut(id)?.logs_app.get_mut()?.request_close()),
     }
     management: ManagementPageState => Management | Editor {
+        application: |state| state.management_help_kind().map(Entry::Management),
         focus: ShellComponent::Management,
         reflow: |state, _| state.resize_management_terminal(),
         view: |state, _| Box::new(state.to_management_view_model()),

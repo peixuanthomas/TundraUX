@@ -847,7 +847,6 @@ impl ShellSession {
             self.logs_handle_filter_key(key);
             return;
         }
-        use crate::process_host::registry::Entry;
         use tundra_sdk::help::Key;
         let shortcut = match key.key {
             InputKey::Enter => Some(Key::Enter),
@@ -856,7 +855,7 @@ impl ShellSession {
             InputKey::Right => Some(Key::Right),
             _ => key.shortcut(),
         };
-        let action = shortcut.and_then(|k| Entry::Logs.command(k));
+        let action = shortcut.and_then(|k| self.page_command(k));
         if let Some(selected) = self.pages.logs.logs_state.more_selected {
             if key.has_non_shift_modifier() {
                 return;

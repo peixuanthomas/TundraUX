@@ -12,7 +12,6 @@ impl ShellSession {
         if !key.phase.is_press_like() || view.page.saving {
             return (target, ShellCommand::Noop);
         }
-        use crate::process_host::registry::Entry;
         // Shift can remain down while moving through wizard choices.
         let shortcut = if key.modifiers.shift
             && !matches!(
@@ -29,7 +28,7 @@ impl ShellSession {
         let layout = ui::setup_layout(self.touch_main(), &view);
         let command = shortcut
             .and_then(|key| {
-                let command = Entry::Setup.command(key)?;
+                let command = self.page_command(key)?;
                 view.keyboard_action(command, key, pressing, &layout)
             })
             .map_or(ShellCommand::RecordInput, ShellCommand::WizardInput);

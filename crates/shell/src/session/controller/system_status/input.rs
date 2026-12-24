@@ -26,21 +26,18 @@ impl ShellSession {
                 ShellCommand::SystemStatusPickerInput(InputEvent::Key(key.clone())),
             );
         }
-        use crate::process_host::registry::Entry;
         use tundra_sdk::help::Key;
         let action = match key.key {
             InputKey::Char(c) if key.modifiers.is_control() => {
-                Entry::SystemStatus.command(Key::Ctrl(c.to_ascii_lowercase()))
+                self.page_command(Key::Ctrl(c.to_ascii_lowercase()))
             }
-            InputKey::F(n) => Entry::SystemStatus.command(Key::function(n)),
-            InputKey::Delete => Entry::SystemStatus.command(Key::Delete),
-            InputKey::Backspace => Entry::SystemStatus.command(Key::Backspace),
-            InputKey::Escape => Entry::SystemStatus.command(Key::Escape),
-            InputKey::Enter => Entry::SystemStatus.command(Key::Enter),
-            InputKey::Char(' ') => Entry::SystemStatus.command(Key::Space),
-            _ => key
-                .shortcut()
-                .and_then(|key| Entry::SystemStatus.command(key)),
+            InputKey::F(n) => self.page_command(Key::function(n)),
+            InputKey::Delete => self.page_command(Key::Delete),
+            InputKey::Backspace => self.page_command(Key::Backspace),
+            InputKey::Escape => self.page_command(Key::Escape),
+            InputKey::Enter => self.page_command(Key::Enter),
+            InputKey::Char(' ') => self.page_command(Key::Space),
+            _ => key.shortcut().and_then(|key| self.page_command(key)),
         };
         let save_shortcut = self.dashboard_model().editing
             && action == Some("save")

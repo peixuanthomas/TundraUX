@@ -135,7 +135,10 @@ impl ShellSession {
             }
             if key.phase == InputPhase::Press && key.is_unmodified_action_key() {
                 match key.key {
-                    _ if super::input::explorer_shortcuts(key).any(|id| id == "confirm-picker") => {
+                    _ if self
+                        .explorer_shortcuts(key)
+                        .any(|id| id == "confirm-picker") =>
+                    {
                         self.submit_editor_save_as_from_explorer(platform);
                         return;
                     }

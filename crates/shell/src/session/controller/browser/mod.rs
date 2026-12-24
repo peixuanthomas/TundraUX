@@ -60,9 +60,14 @@ impl ShellSession {
             false
         };
         let clipboard = self.text_clipboard();
+        let Some(entry) = self.page_application() else {
+            return;
+        };
         let page = &mut *self.pages.browser;
         let action = match event {
-            InputEvent::Key(key) if key.phase.is_press_like() => page.key(main, key, &clipboard),
+            InputEvent::Key(key) if key.phase.is_press_like() => {
+                page.key(main, key, entry, &clipboard)
+            }
             InputEvent::Mouse(mouse) => page.mouse(main, mouse, double_press, &clipboard),
             InputEvent::Paste(text) => {
                 page.paste(main, text);

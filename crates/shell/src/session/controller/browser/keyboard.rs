@@ -5,6 +5,7 @@ impl BrowserPageState {
         &mut self,
         area: Rect,
         key: KeyInput,
+        entry: crate::process_host::registry::Entry,
         clipboard: &dyn TextClipboard,
     ) -> Option<FileAction> {
         use Control::*;
@@ -34,13 +35,12 @@ impl BrowserPageState {
         let focus = v.focus;
         let local = matches!(focus, Address | Field | Url);
         if v.web() {
-            use crate::process_host::registry::Entry;
             use tundra_sdk::help::Key;
             let command = match key.key {
-                K::Char(ch) if ctrl => Entry::Browser.command(Key::Ctrl(ch.to_ascii_lowercase())),
-                K::Left if m.alt => Entry::Browser.command(Key::AltLeft),
-                K::Right if m.alt => Entry::Browser.command(Key::AltRight),
-                K::F(n) => Entry::Browser.command(Key::function(n)),
+                K::Char(ch) if ctrl => entry.command(Key::Ctrl(ch.to_ascii_lowercase())),
+                K::Left if m.alt => entry.command(Key::AltLeft),
+                K::Right if m.alt => entry.command(Key::AltRight),
+                K::F(n) => entry.command(Key::function(n)),
                 _ => None,
             };
             let c = match command {

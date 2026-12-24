@@ -19,13 +19,12 @@ impl ShellSession {
                 ShellCommand::ClockCreateFormInput(InputEvent::Key(key.clone())),
             );
         }
-        use crate::process_host::registry::Entry;
         use tundra_sdk::help::Key;
         let action = match key.key {
-            InputKey::F(n) => Entry::Clock.command(Key::function(n)),
-            InputKey::Up => Entry::Clock.command(Key::Up),
-            InputKey::Down => Entry::Clock.command(Key::Down),
-            _ => key.shortcut().and_then(|k| Entry::Clock.command(k)),
+            InputKey::F(n) => self.page_command(Key::function(n)),
+            InputKey::Up => self.page_command(Key::Up),
+            InputKey::Down => self.page_command(Key::Down),
+            _ => key.shortcut().and_then(|k| self.page_command(k)),
         };
         if key.has_non_shift_modifier()
             || (key.phase != InputPhase::Press

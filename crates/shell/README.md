@@ -183,7 +183,7 @@ AppHost prepares the visible icon pixels for Home and Launcher. Setup previews u
 
 AppHost prepares one [template layout](../ui/src/screens/shell/geometry.rs) for icon loading, hit regions, automation and rendering. A change of size, language or page invalidates that layout. A release must still point at the original content, even when a different tile occupies the same position with the same automation ID. Shell completes overlay transitions over frames from the desktop process.
 
-F1 reads localized descriptions from the active App. The registry caches action IDs and key bindings separately from translated labels. Documents and diagnostic views can supply their own bindings. Log and management detail keys use the visible height. Closing management details restores the original focus and releases the target of a paged lookup. The log viewer checks that a double-clicked record can still be opened.
+F1 and shortcut lookup use the same application registration from the current page binding. Embedded video, PDF and diagnostics keep their own help. The registry caches action IDs and key bindings separately from translated labels. Documents and diagnostic views can supply their own bindings. Log and management detail keys use the visible height. Closing management details restores the original focus and releases the target of a paged lookup. The log viewer checks that a double-clicked record can still be opened.
 
 Management tables use the UI list's range anchor to resolve Shift-clicks. Sorting and refresh preserve the anchor while its ID is present. A new view or filter resets it. The App receives the selected IDs and the host verifies native targets before executing actions.
 
