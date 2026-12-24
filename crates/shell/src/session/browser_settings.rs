@@ -107,7 +107,7 @@ impl ShellSession {
         let Some(settings) = page.browser else { return };
         let error = settings.error.clone().filter(|_| !settings.error_reported);
         let selection =
-            crate::process_host::registry::settings_forms::browser_selection(field, &page.groups);
+            (crate::process_host::registry::SETTINGS_FORMS.browser_selection)(field, &page.groups);
         if let Some(state) = &mut self.pages.settings.settings_state {
             state.selected_field = selection;
         }

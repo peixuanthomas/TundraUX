@@ -1,5 +1,11 @@
 //! Settings for a system-managed clock. The host supplies currently advertised actions.
-use tundra_sdk::{management::ManagementField as Field, settings::TimeSync};
+use tundra_sdk::{
+    management::ManagementField as Field,
+    settings::{
+        TimeSync,
+        system_time::{Change, ServerPicker, TimeRules},
+    },
+};
 
 pub const TIMEZONE: &str = "set_system_timezone";
 pub const AUTOMATIC: &str = "set_system_ntp";
@@ -12,11 +18,6 @@ pub fn form_help(action: &str, general: String, server_hint: String) -> String {
     } else {
         general
     }
-}
-
-pub enum ServerPicker {
-    Inspect(&'static str),
-    Choose(Vec<(String, String)>),
 }
 
 pub fn servers(fields: Option<&[Field]>) -> ServerPicker {
@@ -62,35 +63,37 @@ pub fn summary<'a>(
     }
 }
 
-pub enum Change {
-    Timezone(String),
-    ToggleAutomatic,
-    Server { id: String, value: String },
-}
-
-impl Change {
-    pub fn action(&self) -> &'static str {
-        match self {
-            Self::Timezone(_) => TIMEZONE,
-            Self::ToggleAutomatic => AUTOMATIC,
-            Self::Server { .. } => SERVERS,
-        }
-    }
-
-    pub fn value(self, current: &[Field]) -> Option<(String, String)> {
-        match self {
-            Self::Timezone(zone) => Some(("timezone".into(), zone)),
-            Self::ToggleAutomatic => {
-                let enabled = enabled(current).unwrap_or_default();
-                Some(("enabled".into(), (!enabled).to_string()))
-            }
-            Self::Server { id, value } => current
-                .iter()
-                .any(|field| field.id == id)
-                .then_some((id, value)),
-        }
+fn action(change: &Change) -> &'static str {
+    match change {
+        Change::Timezone(_) => TIMEZONE,
+        Change::ToggleAutomatic => AUTOMATIC,
+        Change::Server { .. } => SERVERS,
     }
 }
+
+fn value(change: Change, current: &[Field]) -> Option<(String, String)> {
+    match change {
+        Change::Timezone(zone) => Some(("timezone".into(), zone)),
+        Change::ToggleAutomatic => {
+            let enabled = enabled(current).unwrap_or_default();
+            Some(("enabled".into(), (!enabled).to_string()))
+        }
+        Change::Server { id, value } => current
+            .iter()
+            .any(|field| field.id == id)
+            .then_some((id, value)),
+    }
+}
+
+pub const RULES: TimeRules = TimeRules {
+    timezone_action: TIMEZONE,
+    servers_action: SERVERS,
+    form_help,
+    servers,
+    summary: |busy, loading, fields, unavailable| summary(busy, loading, fields, unavailable),
+    action,
+    value,
+};
 
 #[cfg(test)]
 mod tests {
@@ -170,27 +173,31 @@ mod tests {
     fn edits_target_only_the_selected_setting() {
         let current = [field("enabled", "true"), field("source_0", "old")];
         assert_eq!(
-            Change::ToggleAutomatic.value(&current),
+            value(Change::ToggleAutomatic, &current),
             Some(("enabled".into(), "false".into()))
         );
         assert_eq!(
-            Change::Timezone("UTC".into()).value(&current),
+            value(Change::Timezone("UTC".into()), &current),
             Some(("timezone".into(), "UTC".into()))
         );
         assert_eq!(
-            Change::Server {
-                id: "source_0".into(),
-                value: "".into()
-            }
-            .value(&current),
+            value(
+                Change::Server {
+                    id: "source_0".into(),
+                    value: "".into()
+                },
+                &current
+            ),
             Some(("source_0".into(), "".into()))
         );
         assert_eq!(
-            Change::Server {
-                id: "source_1".into(),
-                value: "unknown".into()
-            }
-            .value(&current),
+            value(
+                Change::Server {
+                    id: "source_1".into(),
+                    value: "unknown".into()
+                },
+                &current
+            ),
             None
         );
     }

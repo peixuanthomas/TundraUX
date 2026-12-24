@@ -25,7 +25,7 @@ fn filtered_settings_keep_the_source_index_for_numeric_and_disabled_options() {
     );
     assert_eq!(
         filtered[0].source_index,
-        Some(SCREEN_TIMEOUT_OPTIONS.len() - 1)
+        Some(SETTINGS_FORMS.timeout_options.len() - 1)
     );
     let all = settings_picker_options(&picker(ui::SettingsPickerKind::DefaultThemeIcons, ""), &[]);
     let filtered = settings_picker_options(

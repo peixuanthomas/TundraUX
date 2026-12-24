@@ -23,9 +23,11 @@ pub(crate) use app_logs::{live as log_live, query as log_query};
 pub(crate) use app_packages::operations as package_operations;
 pub(crate) use app_scheduled_tasks::draft as schedule_draft;
 pub(crate) use app_script_editor::runnable_path as runnable_script_path;
-pub(crate) use app_settings::{
-    forms as settings_forms, system_time as settings_time, update as settings_update,
-};
+pub(crate) const SETTINGS_FORMS: tundra_sdk::settings::forms::FormRules = app_settings::FORM_RULES;
+pub(crate) const SETTINGS_TIME: tundra_sdk::settings::system_time::TimeRules =
+    app_settings::TIME_RULES;
+pub(crate) const SETTINGS_UPDATE: tundra_sdk::settings::update::UpdateRules =
+    app_settings::UPDATE_RULES;
 pub(crate) use app_setup::{FIELD_KEYS as SETUP_FIELDS, activate as activate_setup_field};
 pub(crate) use app_system_status::{
     CheckSummary, diagnostics as status_diagnostics, layout as status_layout,

@@ -3,7 +3,9 @@ use tundra_sdk::{
     settings::{
         AutoAdminPolicy, BrowserField, DEFAULT_SCREEN_TIMEOUT_SECONDS, Field, Group,
         MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN, MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS, Picker,
-        StatusTextAlignment, normalize_editor_explorer_open_extension,
+        StatusTextAlignment,
+        forms::{FormRules, PickerAccess, Reset},
+        normalize_editor_explorer_open_extension,
     },
 };
 
@@ -115,34 +117,18 @@ pub fn validate_server(input: &str, limit: usize) -> Option<Text> {
     (input.len() > limit).then(|| msg!("app-settings-server-limit", limit = limit).into())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reset {
-    Settings,
-    UserData,
-}
-
-impl Reset {
-    pub fn confirmation(self) -> (Text, Text) {
-        match self {
-            Self::Settings => (
-                msg!("app-settings-reset-all").into(),
-                msg!("app-settings-reset-all-confirm").into(),
-            ),
-            Self::UserData => (
-                msg!("app-settings-reset-data").into(),
-                msg!("app-settings-reset-data-confirm").into(),
-            ),
-        }
+fn reset_confirmation(reset: Reset) -> (Text, Text) {
+    match reset {
+        Reset::Settings => (
+            msg!("app-settings-reset-all").into(),
+            msg!("app-settings-reset-all-confirm").into(),
+        ),
+        Reset::UserData => (
+            msg!("app-settings-reset-data").into(),
+            msg!("app-settings-reset-data-confirm").into(),
+        ),
     }
 }
-
-pub enum PickerAccess {
-    Personal,
-    Global,
-    Unavailable,
-    Error(Text),
-}
-
 pub fn picker_access(kind: Picker, default_theme: bool, true_color: bool) -> PickerAccess {
     match kind {
         Picker::Theme | Picker::DefaultThemeIcons if !default_theme => {
@@ -285,6 +271,28 @@ pub fn storage_key(field: Field) -> Option<&'static str> {
     })
 }
 
+pub const RULES: FormRules = FormRules {
+    timeout_options: SCREEN_TIMEOUT_OPTIONS,
+    top_bar_alignments: &TOP_BAR_ALIGNMENTS,
+    auto_admin_policies: &AUTO_ADMIN_POLICIES,
+    status_alignment_label,
+    timeout_index,
+    timeout_label,
+    color_error,
+    validate_color,
+    validate_weather,
+    weather_location,
+    weather_confirmation,
+    validate_extensions,
+    validate_server,
+    reset_confirmation,
+    picker_access,
+    browser_selection,
+    parse_extensions,
+    format_extensions,
+    storage_key,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,8 +400,8 @@ mod tests {
                 .with_language(code, || {
                     let (_, prompt) = weather_confirmation("  Dublin  ").unwrap();
                     assert!(prompt.render_current().contains("\"Dublin\""));
-                    let all = Reset::Settings.confirmation();
-                    let data = Reset::UserData.confirmation();
+                    let all = reset_confirmation(Reset::Settings);
+                    let data = reset_confirmation(Reset::UserData);
                     assert_ne!(all.1.render_current(), data.1.render_current());
                     assert_ne!(timeout_label(60), timeout_label(120));
                 })

@@ -216,7 +216,9 @@ impl ShellSession {
             approved_editor_closes: BTreeMap::new(),
             settings_update_request: None,
             settings_task_runtime: runtime_services.settings,
-            settings_update_state: SettingsUpdateState::default(),
+            settings_update_state: (crate::process_host::registry::SETTINGS_UPDATE.new_state)(
+                Default::default(),
+            ),
             update_apply_manifest: None,
             update_restart_requested: false,
 

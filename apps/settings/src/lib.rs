@@ -1,9 +1,11 @@
 #![doc = include_str!("../README.md")]
 
-pub mod forms;
+mod forms;
+pub use forms::RULES as FORM_RULES;
 mod help;
-pub mod system_time;
+mod system_time;
 pub use help::help;
+pub use system_time::RULES as TIME_RULES;
 
 use tundra_sdk::settings::*;
 use tundra_sdk::{App, ApplicationResources, Close, Instance, Launch, msg, web};
@@ -21,7 +23,8 @@ mod browser;
 mod devices;
 mod numbers;
 mod sections;
-pub mod update;
+mod update;
+pub use update::RULES as UPDATE_RULES;
 
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 struct Settings {

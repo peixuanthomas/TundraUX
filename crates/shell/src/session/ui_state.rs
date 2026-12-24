@@ -162,7 +162,7 @@ pub(super) struct SystemStatusAddPickerState {
     pub(super) anchor: Option<CellPosition>,
 }
 
-pub(super) use crate::process_host::registry::settings_update::State as SettingsUpdateState;
+pub(super) use tundra_sdk::settings::update::State as SettingsUpdateState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SystemStatusWidgetDragState {

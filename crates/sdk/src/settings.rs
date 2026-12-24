@@ -3,6 +3,10 @@ use std::sync::Arc;
 
 use crate::{Template, Text, install::UpdateGitRow, web};
 
+pub mod forms;
+pub mod system_time;
+pub mod update;
+
 pub const DEFAULT_SCREEN_TIMEOUT_SECONDS: u64 = 300;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

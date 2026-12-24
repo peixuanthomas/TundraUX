@@ -1,8 +1,6 @@
-use crate::process_host::registry::settings_forms::{
-    self, AUTO_ADMIN_POLICIES, SCREEN_TIMEOUT_OPTIONS, TOP_BAR_ALIGNMENTS,
-};
-use crate::process_host::registry::settings_time;
+use crate::process_host::registry::{SETTINGS_FORMS, SETTINGS_TIME, SETTINGS_UPDATE};
 use tundra_sdk::settings::Value as PreferenceValue;
+use tundra_sdk::settings::forms::Reset as SettingsReset;
 mod animation;
 mod applications;
 mod background;
@@ -81,10 +79,7 @@ impl ShellSession {
         };
 
         if self.settings_update_state.mode != config.linux_update_mode {
-            self.settings_update_state = SettingsUpdateState {
-                mode: config.linux_update_mode,
-                ..Default::default()
-            };
+            self.settings_update_state = (SETTINGS_UPDATE.new_state)(config.linux_update_mode);
         }
         self.replace_storage_config(config);
         self.app.dispatch_at(
@@ -183,11 +178,11 @@ impl ShellSession {
             match key.key {
                 InputKey::Escape => self.cancel_update_confirmation(),
                 InputKey::Left | InputKey::Right | InputKey::Tab | InputKey::BackTab => {
-                    self.settings_update_state.confirm_selected =
-                        !self.settings_update_state.confirm_selected;
+                    self.pages.settings.update_confirm_selected =
+                        !self.pages.settings.update_confirm_selected;
                 }
                 InputKey::Enter | InputKey::Char(' ') => {
-                    if self.settings_update_state.confirm_selected {
+                    if self.pages.settings.update_confirm_selected {
                         self.begin_confirmed_update();
                     } else {
                         self.cancel_update_confirmation();
@@ -740,10 +735,10 @@ impl ShellSession {
             ui::SettingsField::ResetAnimationSpeed => self.reset_settings_animation_speed(),
             ui::SettingsField::RestoreDefaults => self.request_settings_restore_defaults(),
             ui::SettingsField::ResetAllSettings => {
-                self.request_settings_reset(settings_forms::Reset::Settings)
+                self.request_settings_reset(SettingsReset::Settings)
             }
             ui::SettingsField::ResetUserData => {
-                self.request_settings_reset(settings_forms::Reset::UserData)
+                self.request_settings_reset(SettingsReset::UserData)
             }
             ui::SettingsField::UpdateMode => self.switch_update_mode(),
             ui::SettingsField::CheckUpdates => self.begin_update_check(),

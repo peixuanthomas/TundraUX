@@ -153,6 +153,7 @@ pub(super) struct SettingsPageState {
     pub(super) settings_state: Option<SettingsState>,
     pub(super) profile_draft_revision: Option<u64>,
     pub(super) update_history: ui::SettingsUpdateHistoryView,
+    pub(super) update_confirm_selected: bool,
 }
 
 impl SettingsPageState {

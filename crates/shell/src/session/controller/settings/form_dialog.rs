@@ -60,7 +60,7 @@ impl ShellSession {
             editor.input.set_focused(form.selected == 0);
         } else if !busy {
             let (value, editing, error, invalid) = if let Some(editor) = &mut state.color_editor {
-                let invalid = settings_forms::validate_color(&field.value);
+                let invalid = (SETTINGS_FORMS.validate_color)(&field.value);
                 (
                     &mut editor.value,
                     &mut editor.editing,
@@ -68,7 +68,7 @@ impl ShellSession {
                     invalid,
                 )
             } else if let Some(editor) = &mut state.weather_location_editor {
-                let invalid = settings_forms::validate_weather(&field.value);
+                let invalid = (SETTINGS_FORMS.validate_weather)(&field.value);
                 (
                     &mut editor.value,
                     &mut editor.editing,
@@ -76,7 +76,7 @@ impl ShellSession {
                     invalid,
                 )
             } else if let Some(editor) = &mut state.file_extensions_editor {
-                let invalid = settings_forms::validate_extensions(&field.value);
+                let invalid = (SETTINGS_FORMS.validate_extensions)(&field.value);
                 (
                     &mut editor.value,
                     &mut editor.editing,
@@ -86,7 +86,7 @@ impl ShellSession {
             } else {
                 let editor = state.time_sync_server_editor.as_mut().unwrap();
                 let invalid =
-                    settings_forms::validate_server(&field.value, time::MAX_TIME_SERVER_URL_LEN);
+                    (SETTINGS_FORMS.validate_server)(&field.value, time::MAX_TIME_SERVER_URL_LEN);
                 (
                     &mut editor.value,
                     &mut editor.editing,
