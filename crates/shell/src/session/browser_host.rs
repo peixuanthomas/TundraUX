@@ -87,7 +87,7 @@ impl<T: Send + 'static> Worker<T> {
 
 fn failed(feedback: &mut page_state::BrowserFeedback, error: impl ToString) {
     feedback.notice(
-        i18n::tr!("app-browser-failed", error = error.to_string()),
+        (BROWSER_RULES.engine.error_message)(error.to_string()).render_current(),
         true,
     );
 }

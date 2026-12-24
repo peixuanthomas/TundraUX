@@ -87,7 +87,8 @@ impl BrowserHost {
                 continue;
             };
             transfer.info.state = DownloadState::Failed;
-            transfer.failure = Some(i18n::tr!("app-browser-failed", error = error.to_string()));
+            transfer.failure =
+                Some((BROWSER_RULES.engine.error_message)(error.to_string()).render_current());
             failed_delivery = Some(error);
             // Chromium owns the staging file. Queue cleanup even if its pipe is busy.
             page.commands.push_back(Command::CancelDownload(id.clone()));

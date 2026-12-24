@@ -22,7 +22,9 @@ impl ShellSession {
             if error {
                 self.notify_page_error(text);
             } else if text.is_empty() {
-                self.notify_status(i18n::msg!("app-browser-name"));
+                self.notify_status(i18n::msg!(
+                    window_launch::WindowApplication::Browser.name_key()
+                ));
             } else {
                 self.notify_status(text);
             }

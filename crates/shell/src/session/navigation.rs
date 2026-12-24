@@ -372,7 +372,9 @@ impl ShellSession {
             ShellScreen::Diagnostics => i18n::msg!("shell-diagnostics"),
             ShellScreen::SystemStatus => i18n::msg!("shell-system-status"),
             ShellScreen::Settings => i18n::msg!("settings-ready"),
-            ShellScreen::Browser => i18n::msg!("app-browser-name"),
+            ShellScreen::Browser => {
+                i18n::msg!(window_launch::WindowApplication::Browser.name_key())
+            }
             ShellScreen::Clock => i18n::msg!("shell-clock"),
             _ => i18n::msg!("shell-ready"),
         };

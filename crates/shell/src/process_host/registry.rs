@@ -117,10 +117,12 @@ impl Entry {
         APPLICATIONS.iter().find(|app| app.entry == self)
     }
 
+    fn registered(self) -> &'static Application {
+        self.registration().expect("registered application")
+    }
+
     pub fn launch<T: RegisteredTemplate>(self) -> (Instance<T>, Vec<T::Effect>) {
-        self.registration()
-            .expect("registered application")
-            .launch(Launch::default())
+        self.registered().launch(Launch::default())
     }
 
     pub fn model<T: RegisteredTemplate>(self) -> Instance<T> {
@@ -128,9 +130,11 @@ impl Entry {
     }
 
     pub fn resources(self) -> tundra_sdk::ApplicationResources {
-        self.registration()
-            .expect("registered application")
-            .resources
+        self.registered().resources
+    }
+
+    pub fn name_key(self) -> &'static str {
+        self.registered().descriptor.name
     }
 
     pub fn commands(self, key: Key) -> impl Iterator<Item = &'static str> {
@@ -155,11 +159,7 @@ impl Entry {
         if let Self::Management(kind) = self {
             return kind.id();
         }
-        self.registration()
-            .expect("registered application")
-            .descriptor
-            .id
-            .trim_start_matches("builtin.")
+        self.registered().key()
     }
 
     pub fn is_layer(self) -> bool {

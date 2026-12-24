@@ -30,7 +30,7 @@ impl ShellSession {
             ShellComponent::ClockNewButton
         };
         self.sync_clock_selection();
-        self.notify_status(i18n::msg!("app-clock-name"));
+        self.notify_status(WindowLaunch::Clock.localized_title());
         self.refresh_hit_map();
     }
 

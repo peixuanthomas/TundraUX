@@ -264,7 +264,7 @@ impl ShellSession {
             return;
         }
         self.enter_new_page(ShellScreen::Logs);
-        self.notify_status(i18n::msg!("app-logs-name"));
+        self.notify_status(WindowLaunch::Logs.localized_title());
         let (app, effects) = WindowApplication::Logs.launch();
         self.pages.logs.logs_app = app.into();
         self.apply_log_effects(effects);
@@ -297,7 +297,7 @@ impl ShellSession {
         }
         self.enter_new_page(ShellScreen::Logs);
         self.pages.logs.logs_app = app.into();
-        self.notify_status(i18n::msg!("app-logs-name"));
+        self.notify_status(WindowLaunch::Logs.localized_title());
         self.apply_log_effects(effects);
         self.refresh_hit_map();
     }
