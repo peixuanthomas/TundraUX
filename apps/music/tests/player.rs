@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use tundra_sdk::media::{
     AudioError, Command, Control, Effect, Event, Mode, Picker, Snapshot, Status,
 };
-use tundra_sdk::{Close, Launch, Notification};
+use tundra_sdk::{App, Close, Launch, Notification};
 
 fn playing() -> Snapshot {
     Snapshot {

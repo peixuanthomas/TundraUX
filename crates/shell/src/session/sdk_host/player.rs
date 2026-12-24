@@ -4,7 +4,7 @@ use ui::player::PlayerController;
 use workspace_protocol::{MusicCommand, MusicPlayback};
 
 pub(super) struct PlayerHost {
-    pub app: Box<dyn App<PlayerTemplate>>,
+    pub app: tundra_sdk::Instance<PlayerTemplate>,
     pub view: PlayerController,
     watchdog: AppWatchdog,
     worker: Option<audio_runtime::Player>,
@@ -12,7 +12,7 @@ pub(super) struct PlayerHost {
 }
 
 impl PlayerHost {
-    pub(super) fn new(app: Box<dyn App<PlayerTemplate>>, watchdog: AppWatchdog) -> Self {
+    pub(super) fn new(app: tundra_sdk::Instance<PlayerTemplate>, watchdog: AppWatchdog) -> Self {
         Self {
             app,
             view: PlayerController::default(),

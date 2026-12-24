@@ -19,11 +19,11 @@ pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationR
     ),
 };
 
-pub fn create() -> Box<dyn App<PlayerTemplate>> {
-    Box::<Music>::default()
+pub fn create() -> tundra_sdk::Instance<PlayerTemplate> {
+    tundra_sdk::Instance::new(Music::default())
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, PartialEq, Eq)]
 struct Music {
     player: Player,
     request: RequestId,

@@ -463,7 +463,7 @@ mod tests {
     #[test]
     fn registered_list_handles_keys_pointer_and_language_changes_with_or_without_rows() {
         use ratatui::{Terminal, backend::TestBackend, layout::Rect};
-        use tundra_sdk::{Effect, Event, Launch, ServiceResult, SystemRequest};
+        use tundra_sdk::{App, Effect, Event, Launch, ServiceResult, SystemRequest};
         use ui::{
             InputEvent, Key, MouseButton, MouseEvent, RenderContext,
             list_detail::ListDetailController,
@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn package_keys_require_live_actions_and_a_completion_refreshes_the_same_view() {
-        use tundra_sdk::{Effect, Event, Launch, ServiceResult, SystemRequest};
+        use tundra_sdk::{App, Effect, Event, Launch, ServiceResult, SystemRequest};
         use ui::{InputEvent, Key, list_detail::ListDetailController};
         let mut app = crate::process_host::registry::packages();
         let mut controller = ListDetailController::new();

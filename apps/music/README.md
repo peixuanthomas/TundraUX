@@ -1,5 +1,7 @@
 # app-music
 
+The player factory returns an SDK instance. Its state contains playback data and request IDs. The host owns the audio worker and delivers its replies.
+
 Music is an independent [SDK](../../crates/sdk/README.md) application. It owns queue selection, output choices, playback commands, recovery messages and English and Chinese translations. Music supplies the audio extensions and requests multiple files or one folder. The host opens Explorer with that request and provides the player template and supervised audio worker.
 
 Launcher, a pinned shortcut and opening audio files all use the same Music window. Opening more files appends them to the queue and restores the window. While minimized, playback and the notification panel remain active. Stopping or closing removes the mini player.

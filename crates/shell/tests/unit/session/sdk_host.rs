@@ -31,6 +31,7 @@ fn package_shortcuts_restore_the_registered_app() {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
 struct Probe {
     seen: u64,
     close: Close,
@@ -159,7 +160,7 @@ fn key(layout: u64, serial: u64, key: InputKey) -> ShellToApp {
 fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
     let mut registration = SdkApp::Packages.registration();
     registration.factory = Factory::List(|| {
-        Box::new(Probe {
+        tundra_sdk::Instance::new(Probe {
             seen: 0,
             close: Close::Allow,
         })
@@ -203,7 +204,7 @@ fn service_timeout_keeps_the_window_interactive_until_a_confirmed_logout() {
 fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
     let mut registration = SdkApp::Packages.registration();
     registration.factory = Factory::List(|| {
-        Box::new(Probe {
+        tundra_sdk::Instance::new(Probe {
             seen: 0,
             close: Close::Cancel,
         })

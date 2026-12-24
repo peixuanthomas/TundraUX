@@ -1,5 +1,7 @@
 # shell
 
+List, player and document windows start an SDK instance and pass the initial effects to the template that owns the window.
+
 `shell` provides `tundra-shell` and coordinates the workspace. The guardian supervises Shell, SessionServices and one AppHost per managed window. Each AppHost runs the Shell code that binds an application to UI templates and renders the window. The Shell worker reads the terminal, composes those frames and writes the final display. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
 
 The [host state](src/host_state/) stores session data and the service handles for each window. It uses [session-core](../session-core/README.md) for instance storage and notifications. The [App and service guide](docs/applications.md) identifies where edits, file operations, launches and diagnostics are decided and performed.

@@ -7,7 +7,7 @@ use ui::player::{PlayerController, capacity as music_capacity};
 const AREA: Rect = Rect::new(1, 2, 106, 16);
 
 struct MusicView {
-    app: Box<dyn App<PlayerTemplate>>,
+    app: tundra_sdk::Instance<PlayerTemplate>,
     controls: PlayerController,
 }
 

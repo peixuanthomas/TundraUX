@@ -116,7 +116,7 @@ fn rearranging_the_same_page_keeps_the_target_and_service_outcome() {
             let [query] = start.as_slice() else {
                 panic!("expected one query")
             };
-            let list = answer_list(&mut *app, query, &[FIRST, SECOND]);
+            let list = answer_list(&mut app, query, &[FIRST, SECOND]);
             app.update(Event::Selection(Selection {
                 current: Some(SECOND.into()),
                 ..Default::default()
@@ -132,8 +132,8 @@ fn rearranging_the_same_page_keeps_the_target_and_service_outcome() {
                 view.command("Update").disabled,
                 Some("Pinned version".into())
             );
-            assert!(view.press(&mut *app, "Update").is_empty());
-            let writes = view.press(&mut *app, "Uninstall");
+            assert!(view.press(&mut app, "Update").is_empty());
+            let writes = view.press(&mut app, "Uninstall");
             let [Effect::Request(write, request)] = writes.as_slice() else {
                 panic!("expected one removal")
             };
@@ -151,7 +151,7 @@ fn rearranging_the_same_page_keeps_the_target_and_service_outcome() {
                     .disabled
                     .is_some()
             );
-            assert!(view.press(&mut *app, "Uninstall").is_empty());
+            assert!(view.press(&mut app, "Uninstall").is_empty());
 
             let effects = app.update(Event::Result(*write, result.clone()));
             let selected = match (result, effects.as_slice()) {
@@ -159,7 +159,7 @@ fn rearranging_the_same_page_keeps_the_target_and_service_outcome() {
                     ServiceResult::Completed(_),
                     [refresh, Effect::Notify(Notification::Success(_))],
                 ) => {
-                    answer_list(&mut *app, refresh, &[FIRST]);
+                    answer_list(&mut app, refresh, &[FIRST]);
                     FIRST
                 }
                 (ServiceResult::Cancelled, [Effect::Notify(Notification::Status(_))]) => SECOND,

@@ -24,6 +24,13 @@ where
 }
 
 impl<T: Template> Instance<T> {
+    /// Starts a fresh model and returns its initial effects to the template driver.
+    pub fn launch(create: fn() -> Self, launch: Launch) -> (Self, Vec<T::Effect>) {
+        let mut instance = create();
+        let effects = instance.start(launch);
+        (instance, effects)
+    }
+
     pub fn new(app: impl App<T> + Clone + Eq + Send + Sync + 'static) -> Self {
         Self(Box::new(app))
     }

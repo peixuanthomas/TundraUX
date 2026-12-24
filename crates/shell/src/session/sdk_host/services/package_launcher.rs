@@ -1,9 +1,9 @@
 use super::*;
 use platform::ManagedCommand;
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
-use tundra_sdk::{Effect, Launch, Selection};
+use tundra_sdk::{App, Effect, Launch, Selection};
 
-fn install(services: &mut Services, names: &[&str], allow: bool) -> Box<dyn tundra_sdk::App> {
+fn install(services: &mut Services, names: &[&str], allow: bool) -> tundra_sdk::Instance {
     use platform::management::{ManagementAction, ManagementRow};
     let snapshot = ManagementSnapshot {
         backend: "brew".into(),
@@ -170,7 +170,7 @@ esac
         );
         assert_eq!(app.page().choice.unwrap().items.len(), 3);
         let effects = app.update(Event::Choice(Some("formula:suite".into())));
-        assert!(lookup(services, &mut *app, effects).is_empty());
+        assert!(lookup(services, &mut app, effects).is_empty());
         let choices = app.page().choice.unwrap();
         assert_eq!(choices.items.len(), 2);
         let selected = choices
@@ -209,7 +209,7 @@ esac
                 ..Default::default()
             }));
             let request = app.update(Event::Command("add-to-launcher".into()));
-            let result = lookup(services, &mut *app, request);
+            let result = lookup(services, &mut app, request);
             let [
                 Effect::AddLauncherCommand {
                     name: prefill,

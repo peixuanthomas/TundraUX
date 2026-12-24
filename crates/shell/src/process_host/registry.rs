@@ -50,8 +50,8 @@ pub fn explorer_rules() -> &'static dyn tundra_sdk::files::BrowserRules {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Factory {
-    List(fn() -> Box<dyn tundra_sdk::App>),
-    Player(fn() -> Box<dyn tundra_sdk::App<tundra_sdk::media::PlayerTemplate>>),
+    List(fn() -> tundra_sdk::Instance),
+    Player(fn() -> tundra_sdk::Instance<tundra_sdk::media::PlayerTemplate>),
 }
 
 pub(crate) struct Registration {

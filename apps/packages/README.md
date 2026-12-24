@@ -1,5 +1,7 @@
 # app-packages
 
+The list factory returns an SDK instance. The host dispatches its first query once, after it attaches the registered services.
+
 The software packages app builds the categories, package records, details, actions and launcher choices from the native fields supplied through `tundra-sdk`. The host keeps native identities and rechecks targets, session permissions and supported operations before confirming and running changes.
 
 The category list and host adapter share [operation rules](src/operations.rs) for category IDs, available actions and confirmation labels. Launcher choices use the same target names as package confirmations. Whole-system upgrades keep their explicit wording.

@@ -103,16 +103,16 @@ fn empty_lists_keep_navigation_and_use_distinct_request_ids() {
             ("search".into(), Some(Shortcut::Function(6))),
         ]
     );
-    bind(&mut *app, installed, PackageList::default());
+    bind(&mut app, installed, PackageList::default());
     assert_eq!(app.page().selection, Selection::default());
     assert!(!app.page().loading);
     assert_eq!(
         app.page().empty,
         Some(msg!("app-packages-no-installed").into())
     );
-    assert!(!enabled(&*app, "remove"));
+    assert!(!enabled(&app, "remove"));
 
-    let (browse, _) = request(command(&mut *app, "search"));
+    let (browse, _) = request(command(&mut app, "search"));
     let effects = app.update(Event::Filter("绘图 editor".into()));
     assert!(effects.contains(&Effect::Cancel(browse)));
     let (search, effect) = request(effects);
@@ -135,7 +135,7 @@ fn empty_lists_keep_navigation_and_use_distinct_request_ids() {
     assert!(app.page().focus_search);
     assert!(app.page().rows.is_empty());
     assert!(app.page().loading);
-    bind(&mut *app, search, PackageList::default());
+    bind(&mut app, search, PackageList::default());
     assert_eq!(
         app.page().empty,
         Some(msg!("app-packages-no-matches").into())
@@ -146,9 +146,9 @@ fn empty_lists_keep_navigation_and_use_distinct_request_ids() {
 fn mixed_targets_and_empty_batches_cannot_submit_and_same_names_keep_distinct_ids() {
     let mut app = create();
     app.start(Launch::default());
-    let (list, _) = request(command(&mut *app, "search"));
+    let (list, _) = request(command(&mut app, "search"));
     bind(
-        &mut *app,
+        &mut app,
         list,
         fixture(&[(FORMULA, &[Install], false), (CASK, &[Remove], true)]),
     );
@@ -163,17 +163,17 @@ fn mixed_targets_and_empty_batches_cannot_submit_and_same_names_keep_distinct_id
             .role,
         Role::Danger
     );
-    assert!(enabled(&*app, "install"));
-    select(&mut *app, FORMULA, Some(&[]));
-    assert!(!enabled(&*app, "install"));
-    assert!(command(&mut *app, "install").is_empty());
-    select(&mut *app, CASK, Some(&[FORMULA, CASK]));
-    assert!(!enabled(&*app, "install"));
-    assert!(!enabled(&*app, "remove"));
-    assert!(command(&mut *app, "install").is_empty());
-    assert!(command(&mut *app, "remove").is_empty());
-    select(&mut *app, CASK, None);
-    let (_, effect) = request(command(&mut *app, "remove"));
+    assert!(enabled(&app, "install"));
+    select(&mut app, FORMULA, Some(&[]));
+    assert!(!enabled(&app, "install"));
+    assert!(command(&mut app, "install").is_empty());
+    select(&mut app, CASK, Some(&[FORMULA, CASK]));
+    assert!(!enabled(&app, "install"));
+    assert!(!enabled(&app, "remove"));
+    assert!(command(&mut app, "install").is_empty());
+    assert!(command(&mut app, "remove").is_empty());
+    select(&mut app, CASK, None);
+    let (_, effect) = request(command(&mut app, "remove"));
     assert_eq!(
         effect,
         SystemRequest::Execute {
@@ -189,17 +189,17 @@ fn batch_support_and_disabled_capabilities_apply_to_the_whole_selection() {
     for batch_supported in [false, true] {
         let mut app = create();
         app.start(Launch::default());
-        let (list, _) = request(command(&mut *app, "search"));
+        let (list, _) = request(command(&mut app, "search"));
         let mut data = fixture(&[(FORMULA, &[Install], false), (CASK, &[Install], false)]);
         let cask = &mut data.actions.get_mut(CASK).unwrap()[0];
         cask.batch = batch_supported;
         if batch_supported {
             cask.disabled = Some("Pinned in this fixture".into());
         }
-        bind(&mut *app, list, data);
-        select(&mut *app, FORMULA, Some(&[FORMULA, CASK]));
-        assert!(!enabled(&*app, "install"));
-        assert!(command(&mut *app, "install").is_empty());
+        bind(&mut app, list, data);
+        select(&mut app, FORMULA, Some(&[FORMULA, CASK]));
+        assert!(!enabled(&app, "install"));
+        assert!(command(&mut app, "install").is_empty());
     }
 }
 
@@ -214,15 +214,15 @@ fn denied_cancelled_and_failed_writes_retain_selection_and_never_offer_a_recent_
         app.start(Launch {
             can_add_to_launcher: true,
         });
-        let (list, _) = request(command(&mut *app, "search"));
+        let (list, _) = request(command(&mut app, "search"));
         bind(
-            &mut *app,
+            &mut app,
             list,
             fixture(&[(FORMULA, &[Install], false), (CASK, &[Install], false)]),
         );
-        select(&mut *app, FORMULA, Some(&[FORMULA, CASK]));
+        select(&mut app, FORMULA, Some(&[FORMULA, CASK]));
         let selection = app.page().selection;
-        let (write, effect) = request(command(&mut *app, "install"));
+        let (write, effect) = request(command(&mut app, "install"));
         assert_eq!(
             effect,
             SystemRequest::Execute {
@@ -232,7 +232,7 @@ fn denied_cancelled_and_failed_writes_retain_selection_and_never_offer_a_recent_
             }
         );
         assert_eq!(app.request_close(), Close::Wait);
-        assert!(command(&mut *app, "install").is_empty());
+        assert!(command(&mut app, "install").is_empty());
         assert!(
             app.update(Event::Result(
                 write,
@@ -245,8 +245,8 @@ fn denied_cancelled_and_failed_writes_retain_selection_and_never_offer_a_recent_
         assert!(matches!(effects.as_slice(), [Effect::Notify(_)]));
         assert_eq!(app.request_close(), Close::Allow);
         assert_eq!(app.page().selection, selection);
-        assert!(enabled(&*app, "install"));
-        assert!(!enabled(&*app, "add-recent-to-launcher"));
+        assert!(enabled(&app, "install"));
+        assert!(!enabled(&app, "add-recent-to-launcher"));
         assert!(
             app.update(Event::Result(
                 write,
@@ -266,9 +266,9 @@ fn success_and_unknown_refresh_and_preserve_remaining_ids() {
         let mut app = create();
         let (list, _) = request(app.start(Launch::default()));
         let entries = [(FORMULA, &[Remove][..], true), (CASK, &[Remove][..], true)];
-        bind(&mut *app, list, fixture(&entries));
-        select(&mut *app, FORMULA, Some(&[FORMULA, CASK]));
-        let (write, _) = request(command(&mut *app, "remove"));
+        bind(&mut app, list, fixture(&entries));
+        select(&mut app, FORMULA, Some(&[FORMULA, CASK]));
+        let (write, _) = request(command(&mut app, "remove"));
         let previous = app.page().revision;
         let (refresh, effect) = request(app.update(Event::Result(write, result)));
         assert_eq!(
@@ -279,8 +279,8 @@ fn success_and_unknown_refresh_and_preserve_remaining_ids() {
             }
         );
         assert_eq!(app.page().rows.len(), 2);
-        assert!(!enabled(&*app, "remove"));
-        bind(&mut *app, refresh, fixture(&entries[1..]));
+        assert!(!enabled(&app, "remove"));
+        bind(&mut app, refresh, fixture(&entries[1..]));
         let page = app.page();
         assert!(page.revision > previous);
         assert_eq!(page.selection.current.as_deref(), Some(CASK));
@@ -292,25 +292,21 @@ fn success_and_unknown_refresh_and_preserve_remaining_ids() {
 fn upgrade_all_requires_unfiltered_updates_and_no_active_batch() {
     let mut app = create();
     let (installed, _) = request(app.start(Launch::default()));
-    bind(
-        &mut *app,
-        installed,
-        fixture(&[(FORMULA, &[Upgrade], true)]),
-    );
-    assert!(command(&mut *app, "upgrade-all").is_empty());
-    let (updates, _) = request(command(&mut *app, "updates"));
+    bind(&mut app, installed, fixture(&[(FORMULA, &[Upgrade], true)]));
+    assert!(command(&mut app, "upgrade-all").is_empty());
+    let (updates, _) = request(command(&mut app, "updates"));
     let data = fixture(&[(FORMULA, &[Upgrade], true)]);
-    bind(&mut *app, updates, data.clone());
-    assert!(enabled(&*app, "upgrade-all"));
-    select(&mut *app, FORMULA, Some(&[]));
-    assert!(command(&mut *app, "upgrade-all").is_empty());
-    select(&mut *app, FORMULA, None);
+    bind(&mut app, updates, data.clone());
+    assert!(enabled(&app, "upgrade-all"));
+    select(&mut app, FORMULA, Some(&[]));
+    assert!(command(&mut app, "upgrade-all").is_empty());
+    select(&mut app, FORMULA, None);
     let (filtered, _) = request(app.update(Event::Filter("demo".into())));
-    bind(&mut *app, filtered, data.clone());
-    assert!(command(&mut *app, "upgrade-all").is_empty());
+    bind(&mut app, filtered, data.clone());
+    assert!(command(&mut app, "upgrade-all").is_empty());
     let (unfiltered, _) = request(app.update(Event::Filter(String::new())));
-    bind(&mut *app, unfiltered, data);
-    let (_, effect) = request(command(&mut *app, "upgrade-all"));
+    bind(&mut app, unfiltered, data);
+    let (_, effect) = request(command(&mut app, "upgrade-all"));
     assert_eq!(
         effect,
         SystemRequest::Execute {
@@ -326,7 +322,7 @@ fn details_are_bound_to_the_live_request_and_failure_keeps_the_list() {
     let mut app = create();
     let (list, _) = request(app.start(Launch::default()));
     let data = fixture(&[(FORMULA, &[Remove], true), (CASK, &[Remove], true)]);
-    bind(&mut *app, list, data.clone());
+    bind(&mut app, list, data.clone());
     let (old, effect) = request(app.update(Event::Details(FORMULA.into())));
     assert_eq!(
         effect,
@@ -369,7 +365,7 @@ fn details_are_bound_to_the_live_request_and_failure_keeps_the_list() {
     assert_eq!(app.page().rows[1].cells, data.rows[1].cells);
     assert_eq!(app.page().rows[1].summary, detail.summary);
     assert_eq!(app.page().rows[1].details, detail.details);
-    assert!(enabled(&*app, "remove"));
+    assert!(enabled(&app, "remove"));
 }
 
 #[test]
@@ -378,14 +374,14 @@ fn successful_install_supports_package_and_command_choices_before_list_refresh_f
     app.start(Launch {
         can_add_to_launcher: true,
     });
-    let (list, _) = request(command(&mut *app, "search"));
+    let (list, _) = request(command(&mut app, "search"));
     bind(
-        &mut *app,
+        &mut app,
         list,
         fixture(&[(FORMULA, &[Install], false), (CASK, &[Install], false)]),
     );
-    select(&mut *app, CASK, Some(&[FORMULA, CASK]));
-    let (write, _) = request(command(&mut *app, "install"));
+    select(&mut app, CASK, Some(&[FORMULA, CASK]));
+    let (write, _) = request(command(&mut app, "install"));
     let (refresh, _) = request(app.update(Event::Result(
         write,
         ServiceResult::Completed("installed".into()),
@@ -397,7 +393,7 @@ fn successful_install_supports_package_and_command_choices_before_list_refresh_f
             .any(|command| command.id == "add-recent-to-launcher" && command.completion_action)
     );
     let effects = RESOURCES
-        .with_language("zh-CN", || command(&mut *app, "add-recent-to-launcher"))
+        .with_language("zh-CN", || command(&mut app, "add-recent-to-launcher"))
         .unwrap();
     assert!(effects.is_empty());
     let items = &app.page().choice.unwrap().items;
@@ -440,17 +436,17 @@ fn installed_launcher_targets_require_permission_and_allow_a_blank_or_prefilled_
         let (list, _) = request(app.start(Launch {
             can_add_to_launcher: allowed,
         }));
-        bind(&mut *app, list, fixture(&[(FORMULA, &[Remove], true)]));
-        assert_eq!(enabled(&*app, "add-to-launcher"), allowed);
+        bind(&mut app, list, fixture(&[(FORMULA, &[Remove], true)]));
+        assert_eq!(enabled(&app, "add-to-launcher"), allowed);
         if !allowed {
-            assert!(command(&mut *app, "add-to-launcher").is_empty());
+            assert!(command(&mut app, "add-to-launcher").is_empty());
             continue;
         }
         for (commands, expected) in [
             (vec![], ""),
             (vec!["/usr/bin/demo".into()], "/usr/bin/demo"),
         ] {
-            let (lookup, effect) = request(command(&mut *app, "add-to-launcher"));
+            let (lookup, effect) = request(command(&mut app, "add-to-launcher"));
             assert_eq!(
                 effect,
                 SystemRequest::LauncherCommands {
@@ -469,8 +465,8 @@ fn installed_launcher_targets_require_permission_and_allow_a_blank_or_prefilled_
                 }]
             );
         }
-        let (lookup, _) = request(command(&mut *app, "add-to-launcher"));
-        assert!(command(&mut *app, "updates").contains(&Effect::Cancel(lookup)));
+        let (lookup, _) = request(command(&mut app, "add-to-launcher"));
+        assert!(command(&mut app, "updates").contains(&Effect::Cancel(lookup)));
         assert!(
             app.update(Event::Result(
                 lookup,
@@ -486,11 +482,11 @@ fn installed_launcher_targets_require_permission_and_allow_a_blank_or_prefilled_
 fn empty_updates_cannot_submit_a_global_operation() {
     let mut app = create();
     let (first, _) = request(app.start(Launch::default()));
-    bind(&mut *app, first, fixture(&[]));
-    let (updates, _) = request(command(&mut *app, "updates"));
-    bind(&mut *app, updates, fixture(&[]));
-    assert!(!enabled(&*app, "upgrade-all"));
-    assert!(command(&mut *app, "upgrade-all").is_empty());
+    bind(&mut app, first, fixture(&[]));
+    let (updates, _) = request(command(&mut app, "updates"));
+    bind(&mut app, updates, fixture(&[]));
+    assert!(!enabled(&app, "upgrade-all"));
+    assert!(command(&mut app, "upgrade-all").is_empty());
 }
 
 #[test]
@@ -512,7 +508,7 @@ fn native_fields_become_package_rows_with_distinct_homebrew_types() {
                     ("Source".into(), "core".into()),
                 ];
             }
-            bind(&mut *app, id, list);
+            bind(&mut app, id, list);
             let page = app.page();
             assert_eq!(page.columns, ["Package", "Installed", "Available", "Type"]);
             assert_eq!(page.rows[0].cells, ["Demo", "1", "2", "Formula"]);
@@ -549,11 +545,11 @@ fn maintenance_shortcut_follows_the_current_package_category() {
         let id = if category == "installed" {
             installed
         } else {
-            request(command(&mut *app, category)).0
+            request(command(&mut app, category)).0
         };
         let mut list = maintenance_list(&[]);
         list.global.push(capability(RefreshSources));
-        bind(&mut *app, id, list);
+        bind(&mut app, id, list);
         let page = app.page();
         let shortcuts = page
             .categories
@@ -575,15 +571,15 @@ fn maintenance_shortcut_follows_the_current_package_category() {
 fn sources_and_conflicts_preserve_the_target_and_open_only_reviewed_drafts() {
     let mut app = create();
     let (installed, _) = request(app.start(Launch::default()));
-    assert!(command(&mut *app, "sources").is_empty());
-    bind(&mut *app, installed, maintenance_list(&[]));
+    assert!(command(&mut app, "sources").is_empty());
+    bind(&mut app, installed, maintenance_list(&[]));
     assert_eq!(app.page().categories.len(), 6);
-    assert!(!enabled(&*app, "add-source"));
+    assert!(!enabled(&app, "add-source"));
     for (category, scope, operation, id) in [
         ("sources", Sources, DisableSource, "disable-source"),
         ("conflicts", Conflicts, CompareConfig, "compare-config"),
     ] {
-        let (list, query) = request(command(&mut *app, category));
+        let (list, query) = request(command(&mut app, category));
         assert_eq!(
             query,
             SystemRequest::List {
@@ -594,16 +590,16 @@ fn sources_and_conflicts_preserve_the_target_and_open_only_reviewed_drafts() {
         assert_eq!(app.page().categories.len(), 6);
         let target = "/etc/packages.list";
         bind(
-            &mut *app,
+            &mut app,
             list,
             maintenance_list(&[(target, &[operation], false)]),
         );
-        select(&mut *app, target, Some(&[]));
+        select(&mut app, target, Some(&[]));
         assert!(!app.page().multi && !app.page().selection.mode);
         assert!(app.update(Event::Details(target.into())).is_empty());
-        assert!(!enabled(&*app, "check-database"));
-        assert_eq!(enabled(&*app, "add-source"), scope == Sources);
-        let (request_id, execute) = request(command(&mut *app, id));
+        assert!(!enabled(&app, "check-database"));
+        assert_eq!(enabled(&app, "add-source"), scope == Sources);
+        let (request_id, execute) = request(command(&mut app, id));
         assert_eq!(
             execute,
             SystemRequest::Execute {
@@ -629,16 +625,16 @@ fn sources_and_conflicts_preserve_the_target_and_open_only_reviewed_drafts() {
 fn repair_actions_require_status_and_a_current_enabled_capability() {
     let mut app = create();
     let (installed, _) = request(app.start(Launch::default()));
-    bind(&mut *app, installed, maintenance_list(&[]));
-    assert!(command(&mut *app, "repair-dependencies").is_empty());
-    let (list, _) = request(command(&mut *app, "status"));
+    bind(&mut app, installed, maintenance_list(&[]));
+    assert!(command(&mut app, "repair-dependencies").is_empty());
+    let (list, _) = request(command(&mut app, "status"));
     let mut status = maintenance_list(&[]);
     status.global[2].disabled = Some("Unavailable".into());
-    bind(&mut *app, list, status);
-    assert!(command(&mut *app, "configure-pending").is_empty());
-    assert!(command(&mut *app, "add-source").is_empty());
-    assert!(enabled(&*app, "check-database"));
-    let (id, execute) = request(command(&mut *app, "repair-dependencies"));
+    bind(&mut app, list, status);
+    assert!(command(&mut app, "configure-pending").is_empty());
+    assert!(command(&mut app, "add-source").is_empty());
+    assert!(enabled(&app, "check-database"));
+    let (id, execute) = request(command(&mut app, "repair-dependencies"));
     assert_eq!(
         execute,
         SystemRequest::Execute {
@@ -647,9 +643,9 @@ fn repair_actions_require_status_and_a_current_enabled_capability() {
             targets: vec![]
         }
     );
-    assert!(!enabled(&*app, "check-database"));
+    assert!(!enabled(&app, "check-database"));
     app.update(Event::Result(id, ServiceResult::Cancelled));
-    assert!(enabled(&*app, "check-database"));
+    assert!(enabled(&app, "check-database"));
 }
 
 #[test]

@@ -105,8 +105,8 @@ const OPERATIONS: [Operation; 14] = [
     ),
 ];
 
-pub fn create() -> Box<dyn App> {
-    Box::new(Packages {
+pub fn create() -> tundra_sdk::Instance {
+    tundra_sdk::Instance::new(Packages {
         scope: Installed,
         filter: String::new(),
         list: PackageList::default(),
@@ -124,6 +124,7 @@ pub fn create() -> Box<dyn App> {
     })
 }
 
+#[derive(Clone, PartialEq, Eq)]
 struct Packages {
     scope: PackageScope,
     filter: String,

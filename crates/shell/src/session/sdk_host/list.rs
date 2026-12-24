@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) struct ListHost {
-    pub app: Box<dyn App>,
+    pub app: tundra_sdk::Instance,
     pub view: ListDetailController,
     pub services: Services,
     pub can_add_to_launcher: bool,

@@ -162,8 +162,9 @@ impl SdkHost {
                 let storage = StorageManager::from_layout(storage::StorageLayout::from_app_paths(
                     &platform.app_paths().map_err(io::Error::other)?,
                 ));
+                let (app, effects) = tundra_sdk::Instance::launch(create, launch);
                 let mut list = Box::new(ListHost {
-                    app: create(),
+                    app,
                     view: ListDetailController::new(),
                     services: Services::new(
                         &watchdog,
@@ -175,13 +176,12 @@ impl SdkHost {
                     ),
                     can_add_to_launcher,
                 });
-                let effects = list.app.start(launch);
                 list.apply(effects, &mut window, &mut notifications)?;
                 Content::List(list)
             }
             Factory::Player(create) => {
-                let mut player = Box::new(PlayerHost::new(create(), watchdog));
-                let effects = player.app.start(launch);
+                let (app, effects) = tundra_sdk::Instance::launch(create, launch);
+                let mut player = Box::new(PlayerHost::new(app, watchdog));
                 player.apply(effects, &mut window, &mut notifications)?;
                 Content::Player(player)
             }

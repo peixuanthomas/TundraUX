@@ -4,7 +4,7 @@ use tundra_sdk::{
     msg,
 };
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct LaunchTarget {
     id: String,
     name: String,
@@ -23,17 +23,19 @@ impl LaunchTarget {
     }
 }
 
+#[derive(Clone, PartialEq, Eq)]
 enum ChoicePurpose {
     Package(Vec<LaunchTarget>),
     Command(String),
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct LauncherChoice {
     pub(super) menu: Choice,
     purpose: ChoicePurpose,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, PartialEq, Eq)]
 pub(super) struct Launcher {
     pub(super) allowed: bool,
     pub(super) recent: Vec<LaunchTarget>,

@@ -135,8 +135,8 @@ impl ShellSession {
             return;
         }
         self.pages.editor.editor_read_session = None;
-        let mut document = crate::process_host::registry::editor();
-        let effects = document.start(Launch::default());
+        let (document, effects) =
+            tundra_sdk::Instance::launch(crate::process_host::registry::editor, Launch::default());
         self.pages.editor.document = Some(document);
         self.advance_editor_document_generation();
         self.app.dispatch_at(
