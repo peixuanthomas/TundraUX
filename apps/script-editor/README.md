@@ -1,5 +1,7 @@
 # app-script-editor
 
+The document page supplies its own translated search options to the shared inline bar. Switching language preserves the query and replacement text.
+
 Script Editor binds a [document](../../crates/sdk/src/document.rs) to script controls and terminal output. It supplies the initial script, syntax language and filename extension, waits for a successful save, tracks debugger sessions, and updates breakpoints after edits. A result from an earlier session or pause cannot overwrite the current variables or stop location. [Launch settings](src/launch.rs) define the fields, choose between the configured interpreter, script header and file defaults, and check the working directory and debugger requirements. The Run label and launch request use the same check for a saved, unchanged script. The host splits quoted arguments, checks permissions and file identity and starts the requested process. [Debugger state](src/debugger.rs) applies results and remaps breakpoints on edits, undo and redo. The App supplies each action group and its availability to the template. The App tests use simulated results and do not execute a script.
 
 Run `cargo test --locked -p app-script-editor`.

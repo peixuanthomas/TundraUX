@@ -1,5 +1,7 @@
 # ui
 
+The [search bar](src/screens/editor/search.rs) uses document labels for its options. Its input fields share prefix measurements with rendering. Keys and measured pointer targets produce the same search actions.
+
 The [time form](src/screens/clock/input.rs) applies the limits supplied by the clock page to typed digits and wrapping adjustments. It uses the same measured buttons for touch and mouse.
 
 [Document cursor input](src/screens/editor/cursor.rs) reads the shared preferences, tracks held arrows and distinguishes reported key repeats from rapid presses on legacy terminals.

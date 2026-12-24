@@ -32,10 +32,23 @@ pub enum EditorMenu {
     Help,
 }
 
-pub use tundra_sdk::document::search::EditorSearchControl;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditorSearchControl {
+    Query,
+    Replacement,
+    MatchCase,
+    WholeWord,
+    Regex,
+    Previous,
+    Next,
+    Replace,
+    ReplaceAll,
+    Close,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorSearchBar {
+    pub labels: tundra_sdk::document::search::Labels,
     pub query: crate::components::TextInput,
     pub replacement: crate::components::TextInput,
     pub replace: bool,
@@ -44,9 +57,10 @@ pub struct EditorSearchBar {
     pub message: Option<String>,
 }
 
-impl Default for EditorSearchBar {
-    fn default() -> Self {
+impl EditorSearchBar {
+    pub fn new(labels: tundra_sdk::document::search::Labels) -> Self {
         Self {
+            labels,
             query: crate::components::TextInput::new("editor.search.query")
                 .with_horizontal_scroll(true),
             replacement: crate::components::TextInput::new("editor.search.replacement")
@@ -100,21 +114,27 @@ pub fn editor_search_controls(replace: bool) -> Vec<EditorSearchControl> {
     controls
 }
 
-pub fn editor_search_label(control: EditorSearchControl) -> String {
-    use EditorSearchControl::*;
-    let key = match control {
-        Query => "ui-editor-find",
-        Replacement => "ui-editor-replace",
-        MatchCase => "app-editor-search-case_sensitive",
-        WholeWord => "app-editor-search-whole_word",
-        Regex => "app-editor-search-regex",
-        Previous => return super::layout::menu_action_label(EditorMenuAction::FindPrevious),
-        Next => return super::layout::menu_action_label(EditorMenuAction::FindNext),
-        Replace => "ui-editor-search-replace",
-        ReplaceAll => "ui-editor-search-replace-all",
-        Close => "ui-editor-search-close",
-    };
-    i18n::tr!(key)
+impl EditorSearchBar {
+    pub fn label(&self, control: EditorSearchControl) -> String {
+        use EditorSearchControl::*;
+        let key = match control {
+            Query => "ui-editor-find",
+            Replacement => "ui-editor-replace",
+            MatchCase => self.labels.match_case,
+            WholeWord => self.labels.whole_word,
+            Regex => self.labels.regex,
+            Previous => return super::layout::menu_action_label(EditorMenuAction::FindPrevious),
+            Next => return super::layout::menu_action_label(EditorMenuAction::FindNext),
+            Replace => "ui-editor-search-replace",
+            ReplaceAll => "ui-editor-search-replace-all",
+            Close => "ui-editor-search-close",
+        };
+        i18n::tr!(key)
+    }
+
+    pub(super) fn prefix(&self, control: EditorSearchControl) -> String {
+        format!(" {}: ", self.label(control))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

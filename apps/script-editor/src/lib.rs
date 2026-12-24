@@ -17,6 +17,11 @@ use tundra_sdk::{App, Close, Instance, Launch};
 const EXTENSION: &str = "sh";
 
 const LABELS: Labels = Labels {
+    search: tundra_sdk::document::search::Labels {
+        match_case: "app-script-editor-search-case_sensitive",
+        whole_word: "app-script-editor-search-whole_word",
+        regex: "app-script-editor-search-regex",
+    },
     unsaved: "app-script-editor-unsaved",
     confirm_close: "app-script-editor-confirm-close",
     close_cancelled: "app-script-editor-close-cancelled",

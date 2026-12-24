@@ -22,6 +22,7 @@ mod pdf;
 mod picture;
 mod preview_zoom;
 mod render;
+mod search;
 mod source;
 mod video;
 mod vim_install;
@@ -36,6 +37,7 @@ pub use pdf::{
 };
 pub use preview_zoom::{EditorPreviewWindow, EditorPreviewZoom};
 pub use render::*;
+pub use search::EditorSearchAction;
 pub use source::*;
 
 #[cfg(test)]

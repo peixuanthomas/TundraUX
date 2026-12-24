@@ -147,13 +147,21 @@ fn native_vim_layout_keeps_its_viewport_and_exit_button_inside_resized_panels() 
     }
 }
 
+fn search_bar() -> ui::EditorSearchBar {
+    ui::EditorSearchBar::new(tundra_sdk::document::search::Labels {
+        match_case: "ui-editor-find",
+        whole_word: "ui-editor-replace",
+        regex: "ui-editor-search-replace-all",
+    })
+}
+
 #[test]
 fn inline_search_layout_and_hit_targets_stay_inside_resized_editor() {
     use ui::{EditorSearchBar, EditorSearchControl};
     let mut model = EditorViewModel::source("note.txt", "one\ntwo\nthree");
     model.search_bar = Some(EditorSearchBar {
         replace: true,
-        ..Default::default()
+        ..search_bar()
     });
     for width in [30, 50, 80, 140] {
         for height in [8, 12, 30] {
@@ -1811,7 +1819,7 @@ fn render_editor(
 fn common_toolbar_actions_remain_visible_and_separate_from_search() {
     for (width, height) in [(108, 14), (140, 34)] {
         let mut model = sample_model();
-        model.search_bar = Some(ui::EditorSearchBar::default());
+        model.search_bar = Some(search_bar());
         model.toolbar.can_undo = true;
         let layout = editor_layout(Rect::new(0, 0, width, height), &model);
         for action in [

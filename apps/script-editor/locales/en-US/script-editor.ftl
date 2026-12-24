@@ -44,3 +44,6 @@ app-script-editor-help-expression = While paused, inspect a variable in the expr
 app-script-editor-help-evaluate = While paused, run the Bash command in the expression box
 app-script-editor-help-margin = Source margin symbols
 app-script-editor-help-markers = B confirmed, ? pending, ! rejected, . disabled, > current execution line
+app-script-editor-search-regex = Regular expression
+app-script-editor-search-case_sensitive = Case sensitive
+app-script-editor-search-whole_word = Whole word

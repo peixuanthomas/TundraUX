@@ -604,6 +604,48 @@ impl TextInput {
         true
     }
 
+    pub(crate) fn edit_word(&mut self, key: &crate::KeyEvent) -> ComponentEvent {
+        let byte = byte_index_for_char(&self.text, self.cursor);
+        let target = match key.key {
+            Key::Left | Key::Backspace => {
+                let mut before = self.text[..byte].chars().rev().peekable();
+                let mut target = self.cursor;
+                while before.next_if(|c| c.is_whitespace()).is_some() {
+                    target -= 1;
+                }
+                while before.next_if(|c| !c.is_whitespace()).is_some() {
+                    target -= 1;
+                }
+                target
+            }
+            Key::Right | Key::Delete => {
+                let mut after = self.text[byte..].chars().peekable();
+                let mut target = self.cursor;
+                while after.next_if(|c| !c.is_whitespace()).is_some() {
+                    target += 1;
+                }
+                while after.next_if(|c| c.is_whitespace()).is_some() {
+                    target += 1;
+                }
+                target
+            }
+            Key::Home => 0,
+            Key::End => char_count(&self.text),
+            _ => return ComponentEvent::None,
+        };
+        if matches!(key.key, Key::Backspace | Key::Delete) {
+            if self.selection_range().is_none() {
+                self.move_cursor(target, true);
+            }
+            if self.delete_selection() {
+                return ComponentEvent::Changed(self.id.clone());
+            }
+        } else {
+            self.move_cursor(target, key.modifiers.shift);
+        }
+        ComponentEvent::Consumed
+    }
+
     fn move_cursor(&mut self, cursor: usize, selecting: bool) {
         if selecting {
             self.selection_anchor.get_or_insert(self.cursor);

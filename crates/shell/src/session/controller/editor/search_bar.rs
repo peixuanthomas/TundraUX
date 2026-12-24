@@ -1,6 +1,8 @@
-use crate::process_host::registry::editor_search::{self, Action};
+use crate::process_host::registry::editor_search;
 use crate::session::*;
 use document_engine::{EditorCommand, search::SearchEngine};
+use tundra_sdk::App;
+use ui::EditorSearchAction as Action;
 use ui::EditorSearchControl as Control;
 
 impl ShellSession {
@@ -15,13 +17,15 @@ impl ShellSession {
         let selected = editor_search::initial_query(
             self.app.editor_state().and_then(EditorState::selected_text),
         );
+        let labels = self.pages.editor.document_mut().page().labels.search;
         let mut search = self
             .pages
             .editor
             .editor_search_bar
             .take()
             .or_else(|| self.pages.editor.editor_search_memory.take())
-            .unwrap_or_default();
+            .unwrap_or_else(|| ui::EditorSearchBar::new(labels));
+        search.labels = labels;
         if let Some(selected) = selected {
             search.query.set_value(selected);
         }
@@ -77,10 +81,19 @@ impl ShellSession {
         let Some(search) = &mut self.pages.editor.editor_search_bar else {
             return;
         };
-        search.focus = Some(control);
-        match editor_search::activate(control, &mut search.options) {
-            Action::Focus => {}
-            Action::Search => self.run_edit_search(false, false),
+        let action = search.activate(control);
+        self.apply_search_action(action);
+    }
+
+    fn apply_search_action(&mut self, action: Action) {
+        match action {
+            Action::Consumed => {}
+            Action::Changed { query } => {
+                self.cancel_inline_replacement();
+                if query {
+                    self.run_edit_search(false, false);
+                }
+            }
             Action::Next { backwards } => self.run_edit_search(true, backwards),
             Action::Close => {
                 self.cancel_inline_replacement();
@@ -92,172 +105,30 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn handle_edit_search_key(&mut self, key: &KeyInput) -> bool {
-        let Some(search) = &mut self.pages.editor.editor_search_bar else {
+        let Some(action) = self
+            .pages
+            .editor
+            .editor_search_bar
+            .as_mut()
+            .and_then(|search| search.key(key))
+        else {
             return false;
         };
-        if search.focus.is_none() {
-            return false;
-        }
-        if key.phase == InputPhase::Repeat && key.key == InputKey::Enter {
-            return true;
-        }
-        if key.key == InputKey::Escape {
-            self.activate_edit_search_control(Control::Close);
-            return true;
-        }
-        if key.modifiers.control
-            && matches!(search.focus, Some(Control::Query | Control::Replacement))
-        {
-            let field = search.focus.unwrap();
-            let input = if field == Control::Query {
-                &mut search.query
-            } else {
-                &mut search.replacement
-            };
-            input.set_focused(true);
-            let mut changed = false;
-            match key.key {
-                InputKey::Left
-                | InputKey::Right
-                | InputKey::Backspace
-                | InputKey::Delete
-                | InputKey::Home
-                | InputKey::End => {
-                    let characters = input.value().chars().collect::<Vec<_>>();
-                    let cursor = input.cursor();
-                    let mut target = cursor;
-                    if matches!(key.key, InputKey::Left | InputKey::Backspace) {
-                        while target > 0 && characters[target - 1].is_whitespace() {
-                            target -= 1;
-                        }
-                        while target > 0 && !characters[target - 1].is_whitespace() {
-                            target -= 1;
-                        }
-                    } else if matches!(key.key, InputKey::Right | InputKey::Delete) {
-                        while target < characters.len() && !characters[target].is_whitespace() {
-                            target += 1;
-                        }
-                        while target < characters.len() && characters[target].is_whitespace() {
-                            target += 1;
-                        }
-                    } else {
-                        target = if key.key == InputKey::Home {
-                            0
-                        } else {
-                            characters.len()
-                        };
-                    }
-                    let anchor = input.selection_anchor().unwrap_or(cursor);
-                    input.set_cursor(target);
-                    if matches!(key.key, InputKey::Backspace | InputKey::Delete) {
-                        input.set_selection_anchor(Some(cursor));
-                        input.handle_event_borderless(
-                            InputEvent::key(InputKey::Backspace),
-                            Rect::default(),
-                        );
-                        changed = true;
-                    } else if key.modifiers.shift {
-                        input.set_selection_anchor(Some(anchor));
-                    }
-                }
-                InputKey::Char('z' | 'Z' | 'y' | 'Y') => return true,
-                _ => { /* Document commands remain available from a search field. */ }
-            }
-            if matches!(
-                key.key,
-                InputKey::Left
-                    | InputKey::Right
-                    | InputKey::Backspace
-                    | InputKey::Delete
-                    | InputKey::Home
-                    | InputKey::End
-            ) {
-                if changed {
-                    self.cancel_inline_replacement();
-                    if field == Control::Query {
-                        self.run_edit_search(false, false);
-                    }
-                }
-                return true;
-            }
-        }
-        if key.modifiers.alt
-            || (key.modifiers.control
-                && !matches!(key.key, InputKey::Char('a' | 'A') | InputKey::Enter)
-                && ui::components::TextClipboardAction::for_key(key).is_none())
-            || matches!(key.key, InputKey::F(_))
-        {
-            return false;
-        }
-        if matches!(key.key, InputKey::Tab | InputKey::BackTab) {
-            let controls = ui::editor_search_controls(search.replace);
-            let index = controls
-                .iter()
-                .position(|c| Some(*c) == search.focus)
-                .unwrap_or(0);
-            search.focus = Some(
-                controls[(index
-                    + if key.key == InputKey::BackTab {
-                        controls.len() - 1
-                    } else {
-                        1
-                    })
-                    % controls.len()],
-            );
-            return true;
-        }
-        let control = search.focus.unwrap();
-        if key.key == InputKey::Enter
-            || (key.key == InputKey::Char(' ')
-                && !matches!(control, Control::Query | Control::Replacement))
-        {
-            let action = editor_search::enter(control, key.modifiers.shift, key.modifiers.control);
-            self.activate_edit_search_control(action);
-            // Enter keeps the text field focused for repeated searches/replacements.
-            if matches!(control, Control::Query | Control::Replacement)
-                && let Some(search) = &mut self.pages.editor.editor_search_bar
-            {
-                search.focus = Some(control);
-            }
-            return true;
-        }
-        if matches!(control, Control::Query | Control::Replacement) {
-            let input = if control == Control::Query {
-                &mut search.query
-            } else {
-                &mut search.replacement
-            };
-            input.set_focused(true);
-            let changed = matches!(
-                input.handle_event_borderless(InputEvent::Key(key.clone()), Rect::default()),
-                ui::components::ComponentEvent::Changed(_)
-            );
-            if changed {
-                self.cancel_inline_replacement();
-                if control == Control::Query {
-                    self.run_edit_search(false, false);
-                }
-            }
-        }
+        self.apply_search_action(action);
         true
     }
 
     pub(in crate::session) fn handle_edit_search_paste(&mut self, value: &str) -> bool {
-        let Some(search) = &mut self.pages.editor.editor_search_bar else {
+        let Some(action) = self
+            .pages
+            .editor
+            .editor_search_bar
+            .as_mut()
+            .and_then(|search| search.paste(value))
+        else {
             return false;
         };
-        let input = match search.focus {
-            Some(Control::Query) => &mut search.query,
-            Some(Control::Replacement) => &mut search.replacement,
-            _ => return false,
-        };
-        let query = search.focus == Some(Control::Query);
-        input.set_focused(true);
-        input.handle_event_borderless(InputEvent::Paste(value.to_owned()), Rect::default());
-        self.cancel_inline_replacement();
-        if query {
-            self.run_edit_search(false, false);
-        }
+        self.apply_search_action(action);
         true
     }
 
@@ -266,42 +137,11 @@ impl ShellSession {
         control: Control,
         mouse: MouseInput,
     ) {
-        if matches!(control, Control::Query | Control::Replacement) {
-            let (_, area) = self
-                .editor_current_layout()
-                .search_items
-                .into_iter()
-                .find(|(c, _)| *c == control)
-                .unwrap();
-            let Some(search) = &mut self.pages.editor.editor_search_bar else {
-                return;
-            };
-            search.focus = Some(control);
-            let input = if control == Control::Query {
-                &mut search.query
-            } else {
-                &mut search.replacement
-            };
-            input.set_focused(true);
-            // The actual editor layout is used below by hit testing; the input
-            // prefix is excluded when locating its character cursor.
-            let prefix = ratatui::text::Line::raw(format!(
-                " {}: ",
-                ui::editor_search_label(control)
-            ))
-            .width() as u16;
-            let actual_y = mouse.row();
-            input.handle_event_borderless(
-                InputEvent::Mouse(mouse),
-                Rect::new(
-                    area.x.saturating_add(prefix),
-                    actual_y,
-                    area.width.saturating_sub(prefix),
-                    1,
-                ),
-            );
-        } else {
-            self.activate_edit_search_control(control);
+        let layout = self.editor_current_layout();
+        if let Some(search) = self.pages.editor.editor_search_bar.as_mut()
+            && let Some(action) = search.pointer(&layout, control, mouse)
+        {
+            self.apply_search_action(action);
         }
     }
 

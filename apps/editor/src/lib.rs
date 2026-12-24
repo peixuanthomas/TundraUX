@@ -20,6 +20,11 @@ use tundra_sdk::document::{DocumentTemplate, Effect, Event, Labels, Page, Sessio
 use tundra_sdk::{App, Close, Instance, Launch, msg};
 
 const LABELS: Labels = Labels {
+    search: tundra_sdk::document::search::Labels {
+        match_case: "app-editor-search-case_sensitive",
+        whole_word: "app-editor-search-whole_word",
+        regex: "app-editor-search-regex",
+    },
     unsaved: "app-editor-unsaved",
     confirm_close: "app-editor-confirm-close",
     close_cancelled: "app-editor-close-cancelled",

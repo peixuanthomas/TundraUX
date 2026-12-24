@@ -1088,7 +1088,7 @@ fn search_buttons_and_linux_menu_follow_document_commands() {
             EditorMenuAction::FindPrevious,
         ),
     ] {
-        let label = editor_search_label(control);
+        let label = search_bar().label(control);
         let shortcut = action.shortcut_label().unwrap();
         assert_eq!(label, layout::menu_action_label(action));
         assert!(label.starts_with(shortcut.as_str()));
@@ -1121,4 +1121,80 @@ fn toolbar_and_menu_use_the_same_document_actions_and_shortcuts() {
     model.markdown_reading = Some(true);
     assert!(!model.action_enabled(EditorMenuAction::Replace));
     assert!(!model.toolbar_action_enabled(EditorToolbarAction::Find));
+}
+
+fn search_bar() -> EditorSearchBar {
+    EditorSearchBar::new(tundra_sdk::document::search::Labels {
+        match_case: "ui-editor-find",
+        whole_word: "ui-editor-replace",
+        regex: "ui-editor-search-replace-all",
+    })
+}
+
+#[test]
+fn inline_search_actions_keep_their_direction_and_scope() {
+    use crate::{InputPhase, Key, KeyEvent};
+    use EditorSearchAction as Action;
+    use EditorSearchControl::*;
+    let mut search = search_bar();
+    assert_eq!(
+        search.key(&KeyEvent::with_modifiers(
+            Key::Enter,
+            crate::KeyModifiers::SHIFT
+        )),
+        Some(Action::Next { backwards: true })
+    );
+    assert_eq!(search.focus, Some(Query));
+    assert_eq!(search.activate(ReplaceAll), Action::Consumed);
+    search.replace = true;
+    search.key(&KeyEvent::new(Key::Tab));
+    assert_eq!(search.focus, Some(Replacement));
+    assert_eq!(
+        search.key(&KeyEvent::with_modifiers(
+            Key::Enter,
+            crate::KeyModifiers::CTRL
+        )),
+        Some(Action::Replace { all: true })
+    );
+    assert_eq!(search.focus, Some(Replacement));
+    assert_eq!(search.activate(Regex), Action::Changed { query: true });
+    assert!(search.options.regex);
+    let mut repeat = KeyEvent::new(Key::Enter);
+    repeat.phase = InputPhase::Repeat;
+    assert_eq!(search.key(&repeat), Some(Action::Consumed));
+    assert!(search.options.regex);
+    assert_eq!(search.activate(Previous), Action::Next { backwards: true });
+    search.activate(Query);
+    search.paste("宽字符 e\u{301}nd");
+    assert_eq!(
+        search.key(&KeyEvent::with_modifiers(
+            Key::Backspace,
+            crate::KeyModifiers::CTRL
+        )),
+        Some(Action::Changed { query: true })
+    );
+    assert_eq!(search.query.value(), "宽字符 ");
+}
+
+#[test]
+fn search_pointer_uses_current_layout_and_measured_prefix() {
+    use crate::{MouseButton, MouseEvent, components::TextInput};
+    let mut model = EditorViewModel::source("test", "");
+    let mut search = search_bar();
+    search.query.set_value("中abc");
+    model.search_bar = Some(search.clone());
+    let layout = editor_layout(Rect::new(3, 5, 108, 20), &model);
+    let (control, area) = layout.search_items[0];
+    let edit = TextInput::borderless_edit_area(area, &search.prefix(control));
+    let down = |x, y| MouseEvent::new(x, y, crate::MouseEventKind::Down(MouseButton::Left));
+    assert_eq!(
+        search.pointer(&layout, control, down(edit.x + 2, edit.y)),
+        Some(EditorSearchAction::Consumed)
+    );
+    assert_eq!(search.query.cursor(), 1);
+    assert_eq!(
+        search.pointer(&layout, control, down(edit.x, edit.y + 1)),
+        None
+    );
+    assert_eq!(search.query.cursor(), 1);
 }

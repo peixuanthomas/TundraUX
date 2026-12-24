@@ -189,7 +189,7 @@ fn explorer_and_editor_keyboard_follow_page_and_field_changes() {
     state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
     let region = state.input_keyboard_layout().buttons[0].region();
     state.screen_keyboard.pressed = Some((region, Instant::now()));
-    state.pages.editor.editor_search_bar = Some(ui::EditorSearchBar::default());
+    state.open_edit_search(false);
     state.sync_input_keyboard();
     assert!(state.screen_keyboard.pressed.is_none());
     assert!(state.input_keyboard_open());

@@ -137,12 +137,12 @@ fn render_search_bar(
                     search.replacement.clone()
                 };
                 input.set_focused(focused);
-                input = input.with_capture_name(editor_search_label(*control));
+                input = input.with_capture_name(search.label(*control));
                 input.render_borderless_frame_with_prefix(
                     frame,
                     *area,
                     theme,
-                    &format!(" {}: ", editor_search_label(*control)),
+                    &search.prefix(*control),
                 );
             }
             _ => {
@@ -160,7 +160,7 @@ fn render_search_bar(
                         "[ ] "
                     }
                     .into()),
-                    editor_search_label(*control)
+                    search.label(*control)
                 );
                 render_editor_button(
                     frame,

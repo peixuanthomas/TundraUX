@@ -44,3 +44,6 @@ app-script-editor-help-expression = 暂停时，在表达式框中查看变量�
 app-script-editor-help-evaluate = 暂停时，运行表达式框中的 Bash 命令
 app-script-editor-help-margin = 源码旁的标记
 app-script-editor-help-markers = B 已确认　? 待确认　! 已拒绝　. 已禁用　> 当前执行行
+app-script-editor-search-regex = 正则表达式
+app-script-editor-search-case_sensitive = 区分大小写
+app-script-editor-search-whole_word = 整词匹配

@@ -3,53 +3,11 @@ use std::ops::Range;
 use tundra_sdk::{
     document::{
         commands::EditorMenuAction,
-        search::{
-            EditorSearchControl as Control, PreviewTarget, Replacement, ReplacementPreview,
-            SearchOptions,
-        },
+        search::{PreviewTarget, Replacement, ReplacementPreview, SearchOptions},
     },
     management::ManagementField as Field,
     msg,
 };
-
-pub enum Action {
-    Focus,
-    Search,
-    Next { backwards: bool },
-    Replace { all: bool },
-    Close,
-}
-
-pub fn activate(control: Control, options: &mut SearchOptions) -> Action {
-    match control {
-        Control::Query | Control::Replacement => return Action::Focus,
-        Control::MatchCase => options.case_sensitive = !options.case_sensitive,
-        Control::WholeWord => options.whole_word = !options.whole_word,
-        Control::Regex => options.regex = !options.regex,
-        Control::Previous | Control::Next => {
-            return Action::Next {
-                backwards: control == Control::Previous,
-            };
-        }
-        Control::Close => return Action::Close,
-        Control::Replace | Control::ReplaceAll => {
-            return Action::Replace {
-                all: control == Control::ReplaceAll,
-            };
-        }
-    }
-    Action::Search
-}
-
-pub fn enter(control: Control, shift: bool, ctrl: bool) -> Control {
-    match control {
-        Control::Query if shift => Control::Previous,
-        Control::Query => Control::Next,
-        Control::Replacement if ctrl => Control::ReplaceAll,
-        Control::Replacement => Control::Replace,
-        other => other,
-    }
-}
 
 pub fn initial_query(selection: Option<String>) -> Option<String> {
     selection.filter(|s| !s.contains(['\r', '\n']))
@@ -249,21 +207,6 @@ mod tests {
     #[test]
     fn inline_search_actions_keep_their_direction_and_scope() {
         assert_eq!(initial_query(Some("a\nb".into())), None);
-        assert_eq!(enter(Control::Query, true, false), Control::Previous);
-        assert_eq!(
-            enter(Control::Replacement, false, true),
-            Control::ReplaceAll
-        );
-        let mut options = SearchOptions::default();
-        assert!(matches!(
-            activate(Control::Regex, &mut options),
-            Action::Search
-        ));
-        assert!(options.regex);
-        assert!(matches!(
-            activate(Control::Previous, &mut options),
-            Action::Next { backwards: true }
-        ));
         assert!(inline_target(true, None, 2).is_none());
         assert_eq!(
             inline_target(false, Some(1..5), 2).unwrap().selection,

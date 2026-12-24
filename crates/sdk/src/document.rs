@@ -223,6 +223,7 @@ pub struct ScriptTools<'a> {
 }
 
 pub struct Labels {
+    pub search: search::Labels,
     pub unsaved: &'static str,
     pub confirm_close: &'static str,
     pub close_cancelled: &'static str,

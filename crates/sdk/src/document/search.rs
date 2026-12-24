@@ -1,18 +1,11 @@
-//! Search controls and UTF-8 byte ranges shared by the editor and the document engine.
+//! Localized search options and UTF-8 byte ranges shared by document applications.
 use std::ops::Range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditorSearchControl {
-    Query,
-    Replacement,
-    MatchCase,
-    WholeWord,
-    Regex,
-    Previous,
-    Next,
-    Replace,
-    ReplaceAll,
-    Close,
+pub struct Labels {
+    pub match_case: &'static str,
+    pub whole_word: &'static str,
+    pub regex: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

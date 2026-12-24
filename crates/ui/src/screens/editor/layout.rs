@@ -1344,9 +1344,8 @@ pub fn editor_search_layout(
         .filter(|c| !matches!(c, Query | Replacement))
     {
         let checkbox = matches!(control, MatchCase | WholeWord | Regex);
-        let width =
-            to_u16(terminal_width(&editor_search_label(control)) + 2 + usize::from(checkbox) * 4)
-                .min(area.width);
+        let width = to_u16(terminal_width(&search.label(control)) + 2 + usize::from(checkbox) * 4)
+            .min(area.width);
         if x.saturating_add(width) > area.right() {
             x = area.x;
             y += 1;
