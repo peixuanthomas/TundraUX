@@ -382,6 +382,39 @@ fn expression_tab_cycles_its_controls_and_returns_to_input_while_disabled_input_
 }
 
 #[test]
+fn expression_pointer_uses_the_printed_columns_and_respects_disabled_input() {
+    let mut state = session();
+    saved_script(&mut state);
+    pause(&mut state);
+    state.pages.editor.script.focus = Pane::Expression;
+    state.pages.editor.script.detail = Pane::Expression;
+    state.advance_script_details(ui::MotionFrame::default());
+    state.pages.editor.script.expression.set_value("界ab");
+    let platform = platform::mock::UnsupportedPlatform;
+    let click = |state: &mut ShellSession, column| {
+        let area = state.script_layout().expression_input;
+        assert!(area.width >= 7 && area.height == 1);
+        for mouse in [
+            MouseInput::down(area.x + column, area.y, PointerButton::Left),
+            MouseInput::up(area.x + column, area.y, PointerButton::Left),
+        ] {
+            assert!(state.handle_script_pointer(mouse, &platform));
+        }
+    };
+
+    click(&mut state, 2);
+    assert_eq!(state.pages.editor.script.expression.cursor(), 0);
+    click(&mut state, 4);
+    assert_eq!(state.pages.editor.script.expression.cursor(), 1);
+
+    deliver(&mut state, ScriptEventKind::Finished(0));
+    click(&mut state, 6);
+    assert_eq!(state.pages.editor.script.expression.cursor(), 1);
+    assert_eq!(state.pages.editor.script.expression.value(), "界ab");
+    assert!(state.script_requests.is_empty());
+}
+
+#[test]
 fn wide_detail_tabs_open_and_close_without_hover_and_output_keeps_primary_keyboard_actions() {
     let mut state = session();
     saved_script(&mut state);
