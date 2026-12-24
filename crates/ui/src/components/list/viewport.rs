@@ -90,6 +90,7 @@ impl ListNavigation {
         let last = len.checked_sub(1)?;
         let current = current.min(last);
         let page = page.max(1);
+        let selectable = |&index: &usize| selectable(index);
         let first_selectable = || (0..len).find(&selectable);
         let last_selectable = || (0..len).rfind(&selectable);
         match self {
