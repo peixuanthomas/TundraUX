@@ -8,6 +8,25 @@ impl TimedClick {
 
 impl ShellSession {
     fn click_item_at(&self, target: Option<ShellComponent>, point: CellPosition) -> ClickItem {
+        self.content_item_at(target, point).unwrap_or_else(|| {
+            self.button_regions
+                .iter()
+                .rev()
+                .find(|button| !button.disabled && rect_contains(button.area, point))
+                .map_or(ClickItem::Cell(point), |button| {
+                    ClickItem::Named(button.id.as_str().to_owned())
+                })
+        })
+    }
+
+    pub(super) fn content_item_at(
+        &self,
+        target: Option<ShellComponent>,
+        point: CellPosition,
+    ) -> Option<ClickItem> {
+        if self.active_screen() == ShellScreen::FirstRunSetup {
+            return self.setup_control_at(point).map(ClickItem::Wizard);
+        }
         match target {
             Some(ShellComponent::Browser) => {
                 let v = &self.pages.browser.view;
@@ -15,10 +34,10 @@ impl ShellSession {
                     && ui::browser::layout(self.touch_main(), v).hit(point)
                         == Some(ui::browser::Control::Canvas)
                 {
-                    return ClickItem::BrowserCanvas {
+                    return Some(ClickItem::BrowserCanvas {
                         tab: v.page.tab,
                         document: v.page.document,
-                    };
+                    });
                 }
             }
             Some(ShellComponent::Explorer) => {
@@ -27,22 +46,22 @@ impl ShellSession {
                     && let Some(entry) =
                         self.app.explorer_state().and_then(|s| s.entries.get(index))
                 {
-                    return ClickItem::File(entry.path.clone());
+                    return Some(ClickItem::File(entry.path.clone()));
                 }
             }
             Some(ShellComponent::Home) => {
-                if let Some(index) = self.home_entry_index_at(point)
-                    && let Some(entry) = self.user_home_entries().get(index)
-                {
-                    return ClickItem::Named(entry.icon_identity().to_owned());
-                }
+                let model = self.to_home_view_model();
+                let index = ui::home_layout(self.touch_main(), &model).entry_at(point)?;
+                return Some(ClickItem::Named(
+                    model.entries()[index].icon_identity().to_owned(),
+                ));
             }
             Some(ShellComponent::Launcher) => {
                 let model = self.to_launcher_view_model();
                 let layout = ui::launcher_layout(self.touch_main(), &model);
                 if let Some(ui::LauncherHitTarget::Item(index)) = layout.hit_test(point.0, point.1)
                 {
-                    return ClickItem::Named(model.items[index].id.clone());
+                    return Some(ClickItem::Named(model.items[index].id.clone()));
                 }
             }
             Some(ShellComponent::Logs) => {
@@ -51,7 +70,7 @@ impl ShellSession {
                     ui::logs_hit_test(self.touch_main(), &model, point)
                     && let Some(event) = model.events.get(index)
                 {
-                    return ClickItem::Named(event.id.clone());
+                    return Some(ClickItem::Named(event.id.clone()));
                 }
             }
             Some(ShellComponent::SystemStatus) => {
@@ -59,18 +78,12 @@ impl ShellSession {
                     && let Some(ui::SystemStatusHitTarget::Widget(kind)) =
                         ui::system_status_hit_test(&layout, point)
                 {
-                    return ClickItem::Widget(kind);
+                    return Some(ClickItem::Widget(kind));
                 }
             }
             _ => {}
         }
-        self.button_regions
-            .iter()
-            .rev()
-            .find(|button| !button.disabled && rect_contains(button.area, point))
-            .map_or(ClickItem::Cell(point), |button| {
-                ClickItem::Named(button.id.as_str().to_owned())
-            })
+        None
     }
 
     pub(in crate::session) fn update_click_record(&mut self, input: &InputEvent, at: Instant) {

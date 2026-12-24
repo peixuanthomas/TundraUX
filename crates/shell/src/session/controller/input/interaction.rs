@@ -11,7 +11,7 @@ enum InputMode {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::session) struct ButtonPointerCapture {
-    pub(super) wizard_control: Option<ui::WizardControl>,
+    pub(super) item: Option<ClickItem>,
     pub region: ui::components::ButtonRegion,
     pub page: PageInstanceId,
     pub overlay: Option<String>,

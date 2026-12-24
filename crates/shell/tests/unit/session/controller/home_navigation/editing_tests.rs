@@ -24,6 +24,29 @@ fn drag_points(state: &ShellSession) -> (CellPosition, CellPosition) {
 }
 
 #[test]
+fn home_press_cannot_open_a_different_shortcut_in_the_same_tile() {
+    for hover in [false, true] {
+        let mut state = state((120, 36));
+        draw_buttons(&mut state);
+        let (point, _) = drag_points(&state);
+        if hover {
+            state.apply_input(InputEvent::mouse_moved(point));
+        }
+        state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+        assert!(state.interaction.button_capture.is_some());
+        let mut reordered = order(&state);
+        reordered.swap(0, 2);
+        state.home_action(Event::OrderSaved(reordered));
+        draw_buttons(&mut state);
+        assert_eq!(order(&state)[0], "browser");
+        state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+        assert_eq!(state.active_screen(), ShellScreen::Home);
+        click(&mut state, point);
+        assert_eq!(state.active_screen(), ShellScreen::Browser);
+    }
+}
+
+#[test]
 fn home_selection_follows_the_shortcut_after_a_preference_refresh() {
     let mut state = state((120, 40));
     let shortcuts = order(&state);

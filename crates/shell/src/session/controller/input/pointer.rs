@@ -460,11 +460,9 @@ impl ShellSession {
                         || region.id.as_str().starts_with("editor.video.")
                         || region.id.as_str().starts_with("web.")
                         || region.id.as_str().starts_with("script.");
-                    let wizard_control = (self.active_screen() == ShellScreen::FirstRunSetup)
-                        .then(|| self.setup_control_at(mouse.coordinates()))
-                        .flatten();
+                    let point = mouse.coordinates();
                     self.interaction.button_capture = Some(ButtonPointerCapture {
-                        wizard_control,
+                        item: self.content_item_at(self.hit_map.target_at(point), point),
                         region,
                         page: self.active_page_id(),
                         overlay: self
@@ -492,9 +490,11 @@ impl ShellSession {
                                 .filter(|overlay| overlay.kind != ui::MotionOverlayKind::Toast)
                                 .map(|overlay| overlay.id)
                         && self.button_at(mouse.coordinates()).as_ref() == Some(&capture.region)
-                        && capture.wizard_control.as_ref().is_none_or(|control| {
-                            self.setup_control_at(mouse.coordinates()).as_ref() == Some(control)
-                        });
+                        && capture.item
+                            == self.content_item_at(
+                                self.hit_map.target_at(mouse.coordinates()),
+                                mouse.coordinates(),
+                            );
                     if capture.native_release {
                         if capture.activate_on_release && matches_button {
                             return Some(InputEvent::Mouse(MouseInput {

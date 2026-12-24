@@ -283,6 +283,7 @@ pub(super) use ui::ClockCreateDialogViewModel as ClockCreateState;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum ClickItem {
+    Wizard(ui::WizardControl),
     File(PathBuf),
     BrowserCanvas { tab: u64, document: u64 },
     Named(String),
