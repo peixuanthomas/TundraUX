@@ -480,6 +480,8 @@ fn switching_to_a_wrapped_setup_language_reveals_its_row() {
     f.state.terminal_size = (108, 20);
     f.state
         .set_navigation_path(vec![ShellScreen::FirstRunSetup]);
+    f.state.refresh_hit_map();
+    let _language = i18n::enter_snapshot(f.state.language.clone());
     let initial = f.state.to_setup_view_model();
     let last = initial.page.field("SetupLanguage").unwrap().choices.len() - 1;
     let layout = ui::setup_layout(f.state.touch_main(), &initial);
@@ -504,6 +506,7 @@ fn switching_to_a_wrapped_setup_language_reveals_its_row() {
             .render(&i18n::msg!("resources-recovery-ok")),
         "Localized X"
     );
+    let _language = i18n::enter_snapshot(f.state.language.clone());
     let layout = ui::setup_layout(f.state.touch_main(), &selected);
     let option = layout.options("SetupLanguage")[last];
     assert!(!option.is_empty());
