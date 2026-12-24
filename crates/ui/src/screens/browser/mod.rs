@@ -10,6 +10,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 mod layout;
+mod page;
 mod reading;
 mod render;
 pub use layout::{BrowserLayout, layout, tab_capacity};

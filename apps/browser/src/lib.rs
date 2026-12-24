@@ -18,7 +18,7 @@ pub const BROWSER_RULES: BrowserRules = BrowserRules {
     open_download: downloads::open,
     download_pending: downloads::pending,
     engine: engine::RULES,
-    view_change: view::change,
+    visit: view::visit,
 };
 
 pub const RESOURCES: ApplicationResources = ApplicationResources {

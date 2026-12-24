@@ -1,35 +1,14 @@
-use tundra_sdk::web::{Event, ViewChange as Change, ViewDocument as Document};
+use tundra_sdk::web::{Event, ViewDocument as Document};
 
-fn address(url: &str) -> &str {
-    if url == "about:blank" { "" } else { url }
-}
-
-pub fn change<'a>(
-    old: Document<'_>,
-    next: Document<'a>,
-    new_tab: bool,
-    editing: Option<&str>,
-) -> Change<'a> {
-    let switched = old.tab != next.tab;
-    let replaced = switched || old.document != next.document;
-    let moved = replaced || old.url != next.url;
-    // Chromium can report its startup tab after the user has submitted an address.
-    let initial_blank = new_tab && (old.tab == 0 || !switched) && next.url == "about:blank";
-    let replace_address =
-        moved && !initial_blank && editing.is_none_or(|text| text == address(old.url));
-    let visit =
-        !next.loading && (moved || old.loading || (old.title.is_empty() && !next.title.is_empty()));
-    Change {
-        replaced,
-        address: replace_address.then(|| address(next.url)),
-        focus_address: replaced && next.url == "about:blank" && !initial_blank,
-        visit: visit.then(|| Event::Visit {
-            tab: next.tab,
-            document: next.document,
-            url: next.url.into(),
-            title: next.title.into(),
-        }),
-    }
+pub fn visit(old: Document<'_>, next: Document<'_>) -> Option<Event> {
+    let moved = old.tab != next.tab || old.document != next.document || old.url != next.url;
+    let titled = old.title.is_empty() && !next.title.is_empty();
+    (!next.loading && (moved || old.loading || titled)).then(|| Event::Visit {
+        tab: next.tab,
+        document: next.document,
+        url: next.url.into(),
+        title: next.title.into(),
+    })
 }
 
 #[cfg(test)]
@@ -37,47 +16,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn startup_loading_and_late_titles_have_distinct_address_and_visit_rules() {
-        let empty = Document {
-            tab: 0,
+    fn history_waits_for_loading_and_records_late_titles_once() {
+        let blank = Document {
+            tab: 1,
             document: 0,
-            url: "",
+            url: "about:blank",
             title: "",
             loading: false,
         };
-        let blank = Document {
-            tab: 1,
-            url: "about:blank",
-            ..empty
-        };
-        let startup = change(empty, blank, true, None);
-        assert!(startup.replaced);
-        assert!(!startup.focus_address);
-        assert_eq!(startup.address, None);
         let loading = Document {
             document: 1,
             url: "https://example.org/",
             loading: true,
             ..blank
         };
-        let typed = change(blank, loading, false, Some("draft"));
-        assert_eq!(typed.address, None);
-        assert_eq!(typed.visit, None);
+        assert_eq!(visit(blank, loading), None);
         let loaded = Document {
             loading: false,
             ..loading
         };
-        assert!(change(loading, loaded, false, None).visit.is_some());
+        assert!(visit(loading, loaded).is_some());
         let titled = Document {
             title: "Example",
             ..loaded
         };
-        let update = change(loaded, titled, false, None);
-        assert!(!update.replaced);
-        assert!(matches!(update.visit, Some(Event::Visit {title,..}) if title=="Example"));
-        assert_eq!(change(titled, titled, false, None).visit, None);
-        let new_tab = change(titled, blank, false, None);
-        assert!(new_tab.focus_address);
-        assert_eq!(new_tab.address, Some(""));
+        assert!(matches!(visit(loaded,titled), Some(Event::Visit {title,..}) if title=="Example"));
+        assert_eq!(visit(titled, titled), None);
+        let switched = Document { tab: 2, ..titled };
+        assert!(matches!(
+            visit(titled, switched),
+            Some(Event::Visit { tab: 2, .. })
+        ));
     }
 }

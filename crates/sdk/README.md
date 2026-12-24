@@ -97,7 +97,7 @@ The dashboard accepts logical placements against an expected draft in the chosen
 ### Web and service links
 
 The Web template returns `ShowGraphics` for a temporary view change. The `ShowReading` request enters or leaves reading mode. The host controls picture support. The `Reading` and `ExitReading` labels belong to a separate control for the current page. The saved browser library holds bookmarks, history, downloads, search and tab preferences.
-The [web rules](src/web/rules.rs) let the browser decide which engine operation to request and how to track downloads and navigation. Native engine handles, transfers and file checks stay with the host.
+The [web rules](src/web/rules.rs) let the browser decide which engine operation to request and how to track downloads and record visits using tab, document, URL, title and loading state. Native engine handles, transfers and file checks stay with the host.
 
 A `ServiceLink` carries a unit, scope and optional journal identifiers between windows. The [Logs template](src/logs.rs) sends saved field values or a service link to the app for validation. The log service uses the app's timestamp comparison, refresh interval and display rules. It reports source state and writer health after each query. The app can return a notification or keep the current status.
 

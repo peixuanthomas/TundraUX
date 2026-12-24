@@ -861,3 +861,41 @@ fn find_matches_text_across_soft_wraps_and_skips_secrets() {
     assert_eq!(view.find_text("restricted", false), None);
     assert_eq!(view.find_text("•••", false), None);
 }
+
+#[test]
+fn initial_blank_preserves_the_draft_but_a_new_tab_focuses_its_address() {
+    let mut view = BrowserView::default();
+    view.panel_to(Panel::Web, Control::Canvas);
+    view.address.set_value("https://example.org/");
+    view.update_page(
+        Page {
+            tab: 1,
+            url: "about:blank".into(),
+            ..Default::default()
+        },
+        108,
+    );
+    assert_eq!(view.focus, Control::Canvas);
+    assert_eq!(view.address.value(), "https://example.org/");
+    view.update_page(
+        Page {
+            tab: 2,
+            url: "about:blank".into(),
+            ..Default::default()
+        },
+        108,
+    );
+    assert_eq!(view.focus, Control::Address);
+    assert!(view.address.value().is_empty());
+    view.address.set_value("draft");
+    view.update_page(
+        Page {
+            tab: 2,
+            document: 2,
+            url: "https://example.org/".into(),
+            ..Default::default()
+        },
+        108,
+    );
+    assert_eq!(view.address.value(), "draft");
+}

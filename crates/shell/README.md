@@ -48,7 +48,7 @@ Browser forwards the first click immediately. A second press within 500 ms of re
 
 Explorer returns file selections to the original request. It resolves requested downloads in the initial directory listing, including an explicitly selected hidden file. Only built-in viewers can open a download and a missing file cannot launch on a later refresh.
 
-Explorer's address field and web links in rich text open in Browser. Shell queues incoming links during startup or a confirmation, then runs the tab commands Browser returns in order. After a navigation is submitted, the engine's initial blank page leaves keyboard focus on the site. Changing tabs preserves cleared history.
+Explorer's address field and web links in rich text open in Browser. Shell queues incoming links during startup or a confirmation, then runs the tab commands Browser returns in order. The host passes each snapshot to the web template for address and focus updates and sends completed visits to the registered library. Changing tabs preserves cleared history.
 
 ## Launch options
 

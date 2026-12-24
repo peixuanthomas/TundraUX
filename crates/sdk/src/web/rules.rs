@@ -11,8 +11,7 @@ pub struct BrowserRules {
     pub open_download: fn(&Transfer) -> Option<DownloadOpen>,
     pub download_pending: fn(&Transfer) -> bool,
     pub engine: EngineRules,
-    pub view_change:
-        for<'a> fn(ViewDocument<'_>, ViewDocument<'a>, bool, Option<&str>) -> ViewChange<'a>,
+    pub visit: fn(ViewDocument<'_>, ViewDocument<'_>) -> Option<Event>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -65,11 +64,4 @@ pub struct ViewDocument<'a> {
     pub url: &'a str,
     pub title: &'a str,
     pub loading: bool,
-}
-
-pub struct ViewChange<'a> {
-    pub replaced: bool,
-    pub address: Option<&'a str>,
-    pub focus_address: bool,
-    pub visit: Option<Event>,
 }

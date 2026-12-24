@@ -634,93 +634,11 @@ fn document(page: &browser_runtime::Page) -> web::ViewDocument<'_> {
 }
 
 fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: u16) {
-    let v = &mut page.view;
-    let old = &v.page;
-    let web::ViewChange {
-        replaced,
-        address,
-        focus_address,
-        visit,
-    } = (BROWSER_RULES.view_change)(
-        document(old),
-        document(&next),
-        v.new_tab(),
-        (v.focus == Control::Address).then(|| v.address.value()),
-    );
-    if let Some(address) = address {
-        v.address.set_value(address);
-    }
-    if replaced {
-        v.reading = false;
-        v.frame = None;
-        v.scroll = 0;
-        v.selection = None;
-        v.editing = None;
-        if v.web() && matches!(v.focus, Control::Row(_) | Control::Shortcut(_)) {
-            v.focus = Control::Canvas;
-        }
-        if v.web() && focus_address {
-            v.focus = Control::Address;
-        }
-        if let Some(index) = v.tabs.iter().position(|tab| tab.id == next.tab) {
-            let capacity = ui::browser::tab_capacity(width.saturating_add(1));
-            v.first_tab = v
-                .first_tab
-                .clamp((index + 1).saturating_sub(capacity), index);
-        }
-    }
+    let visit = (BROWSER_RULES.visit)(document(&page.view.page), document(&next));
+    page.view.update_page(next, width);
     if let Some(event) = visit
-        && update_library(&mut page.app, &mut v.data, event) == Some(web::Effect::Save)
+        && update_library(&mut page.app, &mut page.view.data, event) == Some(web::Effect::Save)
     {
         page.dirty = true;
-    }
-    if old.focused != next.focused && v.editing == old.focused {
-        v.editing = None;
-    }
-    if !replaced && old.items == next.items && old.images == next.images {
-        v.page = Arc::new(next);
-        return;
-    }
-    // A rebuilt text layout can put a different action under the same row index.
-    if v.web() && matches!(v.pressed, Some(Control::Row(_))) {
-        v.pressed = None;
-    }
-    let focused = match v.focus {
-        Control::Row(row) if v.web() => v.lines.get(row).map(|line| old.items[line.index].id),
-        _ => None,
-    };
-    let anchor = (!replaced && v.scroll > 0)
-        .then(|| {
-            let index = v.lines.get(v.scroll)?.index;
-            let start = v.lines.partition_point(|line| line.index < index);
-            Some((old.items[index].id, v.scroll - start))
-        })
-        .flatten();
-    v.wrap_width = 0;
-    v.selection = None;
-    v.editing = v
-        .editing
-        .filter(|id| next.items.iter().any(|item| item.id == *id));
-    v.page = Arc::new(next);
-    // Even a hidden page may be consulted when a file dialog restores focus.
-    if v.graphics() {
-        v.lines = Arc::default();
-    } else {
-        v.reflow(width);
-        if let Some((id, offset)) = anchor
-            && let Some(start) = v
-                .lines
-                .iter()
-                .position(|line| v.page.items[line.index].id == id)
-        {
-            v.scroll = (start + offset).min(v.lines.len().saturating_sub(1));
-        }
-        if let Some(id) = focused {
-            v.focus = v
-                .lines
-                .iter()
-                .position(|line| v.page.items[line.index].id == id)
-                .map_or(Control::Canvas, Control::Row);
-        }
     }
 }

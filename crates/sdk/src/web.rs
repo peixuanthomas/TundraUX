@@ -2,7 +2,7 @@
 mod rules;
 pub use rules::{
     BrowserRules, DownloadOpen, DownloadPrompt, DownloadTracker, EngineOperation, EngineRules,
-    ViewChange, ViewDocument,
+    ViewDocument,
 };
 
 use crate::{Template, Text};

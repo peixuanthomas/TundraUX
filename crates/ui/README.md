@@ -28,7 +28,7 @@ The browser template maps the current tab, reading request and terminal image su
 
 Browser displays the SDK transfer records, including the current speed, pending destination or final path. The Logs template uses a numeric severity rank for sorting and the localized level and status marker when drawing. The Browser footer shows page details, editing guidance and loading progress. Music keeps the output device visible during playback failures. The workspace header displays feedback from both apps.
 
-An empty address bar shows the blinking text cursor as soon as it gains focus. Its search hint returns when focus moves away.
+The [web view](src/screens/browser/page.rs) preserves a typed address during startup, focuses a new blank tab and uses live item IDs to restore row focus and scrolling after a text update. An empty address bar shows the blinking text cursor as soon as it gains focus. Its search hint returns when focus moves away.
 
 ## Module structure
 
