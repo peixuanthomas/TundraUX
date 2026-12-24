@@ -1,37 +1,7 @@
 use std::time::Duration;
-use tundra_sdk::document::video::Playback;
+use tundra_sdk::document::video::{Command, Effect, Playback};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Command {
-    Toggle,
-    Play,
-    Pause,
-    Stop,
-    Back,
-    Forward,
-    Rewind,
-    Advance,
-    Start,
-    End,
-    Seek(Duration),
-    Slower,
-    Faster,
-    Mute,
-    Louder,
-    Quieter,
-    Volume(u8),
-    Finished,
-    Failed,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Effect {
-    Restart,
-    Volume(u8),
-    None,
-}
-
-pub fn update(state: &mut Playback, command: Command) -> Effect {
+pub(super) fn update(state: &mut Playback, command: Command) -> Effect {
     use Command::*;
     match command {
         Play if state.playing => return Effect::None,

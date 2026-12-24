@@ -3,10 +3,6 @@ pub(crate) const BROWSER_RULES: tundra_sdk::web::BrowserRules = app_browser::BRO
 pub(crate) const COMMAND_LIFECYCLE: tundra_sdk::terminal::LifecycleRules =
     app_command_line::LIFECYCLE;
 pub(crate) const DOCUMENT: tundra_sdk::document::Rules = app_editor::RULES;
-pub(crate) use app_editor::{
-    config as editor_config, pdf as editor_pdf, recovery as editor_recovery, table as editor_table,
-    video as editor_video,
-};
 pub(crate) const EXPLORER_ARCHIVE: tundra_sdk::files::archive::ArchiveRules =
     app_explorer::ARCHIVE_RULES;
 pub(crate) const EXPLORER_LOCATIONS: tundra_sdk::files::LocationRules =
@@ -15,7 +11,6 @@ pub(crate) const EXPLORER_PROPERTIES: tundra_sdk::files::properties::PropertyRul
     app_explorer::PROPERTY_RULES;
 pub(crate) const LOG_RULES: tundra_sdk::logs::LogRules = app_logs::LOG_RULES;
 pub(crate) const PACKAGE_RULES: tundra_sdk::PackageRules = app_packages::SERVICE_RULES;
-pub(crate) use app_script_editor::runnable_path as runnable_script_path;
 pub(crate) const SETTINGS_FORMS: tundra_sdk::settings::forms::FormRules = app_settings::FORM_RULES;
 pub(crate) const SETTINGS_TIME: tundra_sdk::settings::system_time::TimeRules =
     app_settings::TIME_RULES;

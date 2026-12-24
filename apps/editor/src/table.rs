@@ -1,15 +1,27 @@
-use tundra_sdk::document::text::{TableColumnEdge, TableColumnEdit};
+use tundra_sdk::document::text::{TableColumnEdge, TableColumnEdit, TableFeedback};
 use tundra_sdk::{Text, msg};
 
-pub fn begin_resize(index: usize, width: usize) -> Text {
+pub(super) fn status(feedback: TableFeedback) -> Option<Text> {
+    match feedback {
+        TableFeedback::Resizing { column, width } => Some(begin_resize(column, width)),
+        TableFeedback::Resized { column, width } => Some(resized(column, width)),
+        TableFeedback::Edited {
+            edge,
+            edit,
+            changed,
+        } => edited(edge, edit, changed),
+    }
+}
+
+fn begin_resize(index: usize, width: usize) -> Text {
     msg!("app-editor-table-resizing", arg1 = index + 1, width = width).into()
 }
 
-pub fn resized(index: usize, width: usize) -> Text {
+fn resized(index: usize, width: usize) -> Text {
     msg!("app-editor-table-width", arg1 = index + 1, width = width).into()
 }
 
-pub fn edited(edge: TableColumnEdge, edit: TableColumnEdit, changed: bool) -> Option<Text> {
+fn edited(edge: TableColumnEdge, edit: TableColumnEdit, changed: bool) -> Option<Text> {
     if !changed {
         return (edit == TableColumnEdit::Remove)
             .then(|| msg!("app-editor-table-last-column").into());

@@ -34,3 +34,35 @@ impl Playback {
         if self.muted { 0 } else { self.volume }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Toggle,
+    Play,
+    Pause,
+    Stop,
+    Back,
+    Forward,
+    Rewind,
+    Advance,
+    Start,
+    End,
+    Seek(Duration),
+    Slower,
+    Faster,
+    Mute,
+    Louder,
+    Quieter,
+    Volume(u8),
+    Finished,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    Restart,
+    Volume(u8),
+    None,
+}
+
+pub type Policy = fn(&mut Playback, Command) -> Effect;

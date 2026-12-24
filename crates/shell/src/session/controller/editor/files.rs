@@ -1,7 +1,8 @@
-use crate::process_host::registry::{DOCUMENT, FILE_TYPES, editor_config, editor_recovery};
+use crate::process_host::registry::{DOCUMENT, FILE_TYPES};
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::document::files::{Open, Target};
+use tundra_sdk::document::recovery as editor_recovery;
 use tundra_sdk::document::{
     Content, Effect as DocumentEffect, Event as DocumentEvent, Next, ScriptEvent,
 };
@@ -464,7 +465,7 @@ impl ShellSession {
                 {
                     self.editor_task_runtime.defer_recovery_cleanup(lease);
                     self.notify_alert_with_tone(
-                        editor_recovery::clear_failed(error.to_string()),
+                        (DOCUMENT.recovery.clear_failed)(error.to_string()),
                         ui::NotificationTone::Error,
                     );
                 }
@@ -728,7 +729,7 @@ impl ShellSession {
             FILE_TYPES,
             platform::management::is_system_config_path(&path),
         ) else {
-            self.begin_config_editor(editor_config::State::open(path));
+            self.begin_config_editor((DOCUMENT.config.open)(path));
             return self.config_editor_active();
         };
         if !self.authorize_editor_file(PermissionAction::ReadFile, &path) {
@@ -928,7 +929,9 @@ impl ShellSession {
         {
             return false;
         }
-        if let Some(action) = self.pages.editor.editor_config.edit.save_action(&path) {
+        if let Some(action) =
+            (DOCUMENT.config.save_action)(&self.pages.editor.editor_config.edit, &path)
+        {
             self.config_editor_action(action);
             return false;
         }

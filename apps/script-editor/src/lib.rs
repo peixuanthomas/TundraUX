@@ -4,7 +4,6 @@ mod debugger;
 mod help;
 mod launch;
 pub use help::help;
-pub use launch::runnable_path;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {
     english: include_str!("../locales/en-US/script-editor.ftl"),
@@ -72,6 +71,7 @@ impl App<DocumentTemplate> for ScriptEditor {
             script: Some(ScriptTools {
                 state: &self.state,
                 actions: self.actions(),
+                saved_ready: self.session.document.has_path && !self.session.document.dirty,
                 initial_text: "#!/usr/bin/env bash\n",
                 initial_language: "Shell",
                 extension: EXTENSION,

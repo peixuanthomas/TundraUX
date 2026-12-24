@@ -360,3 +360,20 @@ impl SourceLineChange {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableFeedback {
+    Resizing {
+        column: usize,
+        width: usize,
+    },
+    Resized {
+        column: usize,
+        width: usize,
+    },
+    Edited {
+        edge: TableColumnEdge,
+        edit: TableColumnEdit,
+        changed: bool,
+    },
+}

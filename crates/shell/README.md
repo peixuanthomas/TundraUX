@@ -447,3 +447,9 @@ Home and Launcher use UI grid measurements for scrollbar and drag input. The hos
 The host reads Home defaults through its SDK page. For saved executables it checks the current record with the launch service, asks the registered Launcher App for its decision, and presents the localized prompt returned by the App.
 
 The first-run AppHost uses the SDK wizard page for display, focus and help. The host supplies installed languages, terminal capabilities and settings locks, then passes stable action and choice IDs back to the App. SessionServices verifies and saves the accepted first-run preferences. Window sizing and the return to Home keep the full-screen setup path. A button press belongs to its current wizard step, so changing steps cancels the pending release.
+
+The document host uses registered SDK policies for PDF page planning, video commands, table feedback and draft recovery. The host holds raster caches, decoder tasks and file leases.
+
+The configuration editor collects the current candidate and routes review requests through the registered SDK workflow. The host checks the requested path, permission and version before invoking the system configuration service.
+
+Script launch rechecks the current document snapshot before using its readiness flag and validating the saved path. The same readiness flag drives the Run label.

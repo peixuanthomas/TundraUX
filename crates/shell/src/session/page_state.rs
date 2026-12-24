@@ -382,7 +382,7 @@ pub(super) struct EditorPageState {
     pub(super) editor_table_resize: Option<EditorTableResizeState>,
     pub(super) editor_fingerprint: Option<DocumentFingerprint>,
     pub(super) document: Option<tundra_sdk::Instance<tundra_sdk::document::DocumentTemplate>>,
-    pub(super) recovery: crate::process_host::registry::editor_recovery::Schedule,
+    pub(super) recovery: tundra_sdk::document::recovery::Schedule,
     pub(super) editor_read_session: Option<EditorReadSession>,
     pub(super) editor_config: ConfigEditorState,
     pub(super) editor_soft_wrap: bool,

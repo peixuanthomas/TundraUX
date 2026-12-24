@@ -31,7 +31,7 @@ fn vim_write_copy_from_configuration_uses_the_requested_raw_file_target() {
     );
     state.open_editor();
     state.pages.editor.editor_config = ConfigEditorState {
-        edit: editor_config::State {
+        edit: ConfigState {
             path: Some(original.clone()),
             document: Some(document.clone()),
             ..Default::default()

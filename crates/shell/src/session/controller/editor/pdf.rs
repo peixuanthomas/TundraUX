@@ -8,7 +8,7 @@ use ui::EditorPdfAction::{self, Jump, Next, Open, Previous, Rotate, ZoomIn, Zoom
 use ui::components::{FormAction, FormDialog, FormEvent, FormField};
 use ui::{EditorPdfPageImage, EditorPreviewZoom};
 
-use crate::process_host::registry::editor_pdf::{self, MAX_CACHE_BYTES, MAX_CACHED_PAGES};
+use crate::process_host::registry::DOCUMENT;
 use crate::session::*;
 
 const RENDER_BATCH_PAGES: usize = 3;
@@ -121,7 +121,8 @@ impl EditorPdfPreview {
     }
 
     fn turn(&mut self, action: EditorPdfAction) {
-        if let Some(page) = editor_pdf::turn(self.page, self.document.page_count(), action == Next)
+        if let Some(page) =
+            (DOCUMENT.pdf.turn)(self.page, self.document.page_count(), action == Next)
         {
             self.go_to(page);
         }
@@ -167,16 +168,22 @@ impl EditorPdfPreview {
         let Some(viewport) = self.viewport else {
             return;
         };
-        self.targets = editor_pdf::targets(self.page, self.document.page_count(), |page| {
-            self.document
-                .rotated_page_size(
-                    page,
-                    viewport.cells,
-                    viewport.cell_size,
-                    viewport.quarter_turns,
-                )
-                .map_or(0, EditorPdfPageImage::estimated_bytes)
-        });
+        let estimates: Vec<_> = (DOCUMENT.pdf.candidates)(self.page, self.document.page_count())
+            .into_iter()
+            .map(|page| {
+                let bytes = self
+                    .document
+                    .rotated_page_size(
+                        page,
+                        viewport.cells,
+                        viewport.cell_size,
+                        viewport.quarter_turns,
+                    )
+                    .map_or(0, EditorPdfPageImage::estimated_bytes);
+                (page, bytes)
+            })
+            .collect();
+        self.targets = (DOCUMENT.pdf.fit)(&estimates);
     }
 
     fn record(&mut self, page: usize, result: PageRender) -> bool {
@@ -185,7 +192,9 @@ impl EditorPdfPreview {
         }
         let mut bytes = render_bytes(&result) + self.cache_bytes();
         // Keep the current prefetch window intact and evict older visits first.
-        while self.cache.len() >= MAX_CACHED_PAGES || bytes > MAX_CACHE_BYTES {
+        while self.cache.len() >= DOCUMENT.pdf.max_cached_pages
+            || bytes > DOCUMENT.pdf.max_cache_bytes
+        {
             let index = self
                 .cache
                 .iter()
@@ -210,7 +219,8 @@ impl EditorPdfPreview {
     }
 
     fn has_cache_room(&self, bytes: usize) -> bool {
-        self.cache.len() < MAX_CACHED_PAGES && self.cache_bytes() + bytes <= MAX_CACHE_BYTES
+        self.cache.len() < DOCUMENT.pdf.max_cached_pages
+            && self.cache_bytes() + bytes <= DOCUMENT.pdf.max_cache_bytes
     }
 
     fn poll(
@@ -646,7 +656,7 @@ impl ShellSession {
                     &label,
                     vec![FormField::text(
                         "page",
-                        editor_pdf::page_label(total).render_current(),
+                        (DOCUMENT.pdf.page_label)(total).render_current(),
                         "",
                     )],
                 );
@@ -670,7 +680,7 @@ impl ShellSession {
             FormEvent::Action(FormAction::Cancel) => preview.jump = None,
             FormEvent::Action(FormAction::Submit) => {
                 let total = preview.document.page_count();
-                match editor_pdf::page_number(&form.fields[0].value, total) {
+                match (DOCUMENT.pdf.page_number)(&form.fields[0].value, total) {
                     Ok(page) => {
                         preview.jump = None;
                         preview.go_to(page);

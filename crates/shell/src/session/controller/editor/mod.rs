@@ -20,7 +20,6 @@ pub(in crate::session) mod video;
 mod view;
 mod vim;
 use crate::process_host::registry::DOCUMENT;
-use crate::process_host::registry::editor_recovery;
 use crate::session::*;
 pub(in crate::session) use markdown_reading::EditorMarkdownReadingJob;
 pub(in crate::session) use office_graphics::EditorOfficeGraphics;
@@ -29,6 +28,7 @@ pub(in crate::session) use rich_blocks::{
     editor_reading_render_blocks, editor_reading_text_blocks, editor_rich_render_blocks,
 };
 use tundra_sdk::document::cursor as editor_cursor;
+use tundra_sdk::document::recovery as editor_recovery;
 use ui::editor_cursor_direction;
 
 fn preview_pan_direction(key: &KeyInput) -> Option<[i32; 2]> {

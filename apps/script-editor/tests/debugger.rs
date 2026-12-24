@@ -30,12 +30,21 @@ fn result(session_id: u64, stop_id: u64, kind: Kind) -> Event {
 }
 
 #[test]
-fn only_saved_scripts_have_a_runnable_path() {
-    use app_script_editor::runnable_path;
-    let path = std::path::Path::new("脚本.sh");
-    assert_eq!(runnable_path(None, false), None);
-    assert_eq!(runnable_path(Some(path), true), None);
-    assert_eq!(runnable_path(Some(path), false), Some(path));
+fn only_saved_scripts_are_ready_to_run() {
+    let mut app = create();
+    app.start(Launch::default());
+    for (has_path, dirty, expected) in [
+        (false, false, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
+        app.update(Event::Changed(tundra_sdk::document::Snapshot {
+            has_path,
+            dirty,
+            ..Default::default()
+        }));
+        assert_eq!(app.page().script.unwrap().saved_ready, expected);
+    }
 }
 
 #[test]

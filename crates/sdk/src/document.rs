@@ -5,6 +5,8 @@ pub mod config;
 pub mod cursor;
 pub mod dialog;
 pub mod files;
+pub mod pdf;
+pub mod recovery;
 pub mod script;
 pub mod search;
 pub mod text;
@@ -17,7 +19,12 @@ use std::path::PathBuf;
 use text::{EditorMode, EditorToolbarAction, FormatCommand, SourceLineChange};
 
 pub struct Rules {
+    pub config: config::Rules,
     pub dialog: dialog::Rules,
+    pub pdf: pdf::Policy,
+    pub recovery: recovery::Policy,
+    pub table_status: fn(text::TableFeedback) -> Option<Text>,
+    pub video: video::Policy,
     pub files: files::Rules,
     pub search: search::Rules,
 }
@@ -224,6 +231,7 @@ pub struct Page<'a> {
 pub struct ScriptTools<'a> {
     pub state: &'a ScriptState,
     pub actions: script::ScriptActions,
+    pub saved_ready: bool,
     pub initial_text: &'static str,
     pub initial_language: &'static str,
     pub extension: &'static str,

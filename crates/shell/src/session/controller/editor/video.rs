@@ -9,8 +9,9 @@ use ui::{
 use video_runtime::{Error, Frame, Request, Source};
 
 use super::tasks::next_editor_task_id;
-use crate::process_host::registry::editor_video::{self, Command, Effect};
+use crate::process_host::registry::DOCUMENT;
 use crate::session::*;
+use tundra_sdk::document::video::{Command, Effect};
 
 #[cfg(test)]
 #[path = "../../../../tests/unit/session/controller/editor/video_tests.rs"]
@@ -72,7 +73,7 @@ impl EditorVideoPreview {
     }
 
     fn apply(&mut self, command: Command) {
-        match editor_video::update(&mut self.view.playback, command) {
+        match (DOCUMENT.video)(&mut self.view.playback, command) {
             Effect::Restart => self.cancel(),
             Effect::Volume(volume) => self.task.volume.store(volume, Ordering::Relaxed),
             Effect::None => {}

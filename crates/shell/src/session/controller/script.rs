@@ -1,5 +1,4 @@
 //! Connects script controls to the existing document and save workflow.
-use crate::process_host::registry::runnable_script_path;
 use crate::session::terminal_clipboard::TerminalClipboard;
 use crate::session::*;
 use script_runtime::RuntimeCommand;
@@ -192,12 +191,11 @@ impl ShellSession {
     pub(in crate::session) fn editor_content_area(&self, main: Rect) -> Rect {
         if self.pages.editor.script_enabled() {
             let page = &self.pages.editor.script;
-            let dirty = self.app.editor_state().is_some_and(|editor| {
-                runnable_script_path(editor.document.path.as_deref(), editor.is_dirty()).is_none()
-            });
+            let tools = self.pages.editor.script_tools().unwrap();
+            let dirty = self.app.editor_state().is_some() && !tools.saved_ready;
             ui::script_editor_area_with_state(
                 main,
-                self.pages.editor.script_tools().unwrap().actions,
+                tools.actions,
                 dirty,
                 page.visible_detail(),
                 Some(page.detail_motion.value()),
@@ -246,9 +244,12 @@ impl ShellSession {
             .script_tools()
             .map(|tools| tools.actions)
             .unwrap_or_default();
-        model.editor.dirty = self.app.editor_state().is_some_and(|editor| {
-            runnable_script_path(editor.document.path.as_deref(), editor.is_dirty()).is_none()
-        });
+        model.editor.dirty = self.app.editor_state().is_some()
+            && self
+                .pages
+                .editor
+                .script_tools()
+                .is_some_and(|tools| !tools.saved_ready);
         model.output = page.output.clone();
         model.output_clipboard = page.terminal_clipboard.view();
         model.expression = page.expression.clone();
@@ -323,12 +324,16 @@ impl ShellSession {
         {
             return false;
         }
+        self.sync_document();
         let Some(editor) = self.app.editor_state() else {
             return false;
         };
-        let input = if let Some(path) =
-            runnable_script_path(editor.document.path.as_deref(), editor.is_dirty())
-        {
+        let saved = self
+            .pages
+            .editor
+            .script_tools()
+            .is_some_and(|tools| tools.saved_ready);
+        let input = if let Some(path) = editor.document.path.as_deref().filter(|_| saved) {
             let changed = self
                 .pages
                 .editor

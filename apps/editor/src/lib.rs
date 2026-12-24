@@ -1,18 +1,23 @@
 #![doc = include_str!("../README.md")]
 
-pub mod config;
+mod config;
 mod dialog;
 mod files;
 mod help;
-pub mod pdf;
-pub mod recovery;
+mod pdf;
+mod recovery;
 mod search;
-pub mod table;
-pub mod video;
+mod table;
+mod video;
 pub use help::help;
 
 pub const RULES: tundra_sdk::document::Rules = tundra_sdk::document::Rules {
+    config: config::RULES,
     dialog: dialog::RULES,
+    pdf: pdf::POLICY,
+    recovery: recovery::POLICY,
+    table_status: table::status,
+    video: video::update,
     files: files::RULES,
     search: search::RULES,
 };

@@ -507,7 +507,7 @@ impl ShellSession {
             return;
         }
         if effect == AppEffect::EditConfiguration {
-            if let Some(edit) = editor_config::State::from_fields(values) {
+            if let Some(edit) = (DOCUMENT.config.from_fields)(values) {
                 self.begin_config_editor(edit);
             }
             return;

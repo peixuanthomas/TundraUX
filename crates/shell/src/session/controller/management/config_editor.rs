@@ -1,11 +1,11 @@
-use super::editor_config::Effect as ConfigEffect;
 use super::*;
+use tundra_sdk::document::config::{Effect as ConfigEffect, State as ConfigState};
 use tundra_sdk::document::search::Preview;
 
 /// Private editor state. Configuration contents never enter recovery drafts or task output.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::session) struct ConfigEditorState {
-    pub(in crate::session) edit: editor_config::State,
+    pub(in crate::session) edit: ConfigState,
     pub(super) received: Option<ConfigDocument>,
     pub(in crate::session) pending_action: Option<String>,
     privileged_read: bool,
@@ -22,7 +22,7 @@ impl ShellSession {
             return;
         }
         self.pages.editor.editor_config = ConfigEditorState {
-            edit: editor_config::State::save_as(path, self.config_text()),
+            edit: (DOCUMENT.config.save_as)(path, self.config_text()),
             ..Default::default()
         };
         self.config_operation("read", Default::default());
@@ -249,11 +249,13 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn config_editor_active(&self) -> bool {
-        self.pages.editor.editor_config.edit.active()
+        self.pages.editor.editor_config.edit.path.is_some()
     }
 
     pub(in crate::session) fn allow_editor_document_change(&mut self) -> bool {
-        if let Err(message) = self.pages.editor.editor_config.edit.check_document_change() {
+        if let Err(message) =
+            (DOCUMENT.config.check_document_change)(&self.pages.editor.editor_config.edit)
+        {
             self.notify_toast(message);
             return false;
         }
@@ -294,7 +296,7 @@ impl ShellSession {
             } else if action.starts_with("edit-") {
                 i18n::tr!(format!("config-editor-{action}"))
             } else {
-                editor_config::title(action)
+                (DOCUMENT.config.title)(action)
             },
             message,
             message_scroll: 0,
@@ -315,7 +317,9 @@ impl ShellSession {
             return;
         }
         self.pages.editor.editor_open_menu = None;
-        if let Some(effect) = self.pages.editor.editor_config.edit.activate(action) {
+        if let Some(effect) =
+            (DOCUMENT.config.activate)(&self.pages.editor.editor_config.edit, action)
+        {
             self.apply_config_effect(effect);
         }
     }
@@ -329,7 +333,7 @@ impl ShellSession {
                 }
             }
             ConfigEffect::Request(action, values) => self.config_operation(action, values),
-            ConfigEffect::Open(path) => self.begin_config_editor(editor_config::State::open(path)),
+            ConfigEffect::Open(path) => self.begin_config_editor((DOCUMENT.config.open)(path)),
             ConfigEffect::Logs(unit, scope) => self.open_service_logs(&unit, &scope),
             ConfigEffect::Replace(text) => {
                 if let Some(document) = self.pages.editor.editor_config.edit.document.clone() {
@@ -342,12 +346,14 @@ impl ShellSession {
     }
 
     pub(super) fn config_save_disabled(&self, fields: &[ManagementField]) -> bool {
-        self.pages.editor.editor_config.edit.save_disabled(fields)
+        (DOCUMENT.config.save_disabled)(&self.pages.editor.editor_config.edit, fields)
     }
 
     fn config_preview(&mut self) {
         let text = self.config_text();
-        if let Some(effect) = self.pages.editor.editor_config.edit.preview(&text) {
+        if let Some(effect) =
+            (DOCUMENT.config.preview)(&mut self.pages.editor.editor_config.edit, &text)
+        {
             self.apply_config_effect(effect);
         }
     }
@@ -362,19 +368,17 @@ impl ShellSession {
             return;
         }
         let source = self.app.editor_state();
-        if let Some(effect) = self
-            .ui
-            .pages
-            .editor
-            .editor_config
-            .edit
-            .submit(action, fields, || source_text(source))
-        {
+        if let Some(effect) = (DOCUMENT.config.submit)(
+            &mut self.ui.pages.editor.editor_config.edit,
+            action,
+            fields,
+            &mut || source_text(source),
+        ) {
             self.apply_config_effect(effect);
         }
     }
 
-    pub(in crate::session) fn begin_config_editor(&mut self, edit: editor_config::State) {
+    pub(in crate::session) fn begin_config_editor(&mut self, edit: ConfigState) {
         if let Some(path) = &edit.path
             && !self.authorize_editor_file(PermissionAction::ReadFile, path)
         {
@@ -384,7 +388,7 @@ impl ShellSession {
             && (self.app.editor_state().is_some_and(|s| s.is_dirty())
                 || self.pages.editor.editor_load_state.is_some()
                 || self.pages.editor.editor_save_state.is_some());
-        if let Err(message) = edit.check_open(replacing_busy_document) {
+        if let Err(message) = (DOCUMENT.config.check_open)(&edit, replacing_busy_document) {
             self.notify_toast(message);
             return;
         }
@@ -420,13 +424,12 @@ impl ShellSession {
             return;
         }
         let source = self.app.editor_state();
-        let mut values =
-            self.ui
-                .pages
-                .editor
-                .editor_config
-                .edit
-                .request_values(action, extra, || source_text(source));
+        let mut values = (DOCUMENT.config.request_values)(
+            &mut self.ui.pages.editor.editor_config.edit,
+            action,
+            extra,
+            &mut || source_text(source),
+        );
         values
             .entry("path".to_string())
             .or_insert_with(|| path.display().to_string());
@@ -456,7 +459,7 @@ impl ShellSession {
             None,
             Some(format!(
                 "{}: {}",
-                editor_config::title(action),
+                (DOCUMENT.config.title)(action),
                 path.display()
             )),
         );
@@ -532,7 +535,7 @@ impl ShellSession {
                 self.pages.editor.editor_vim_save_result = Some(Err(message.clone()));
             }
             let edit = &mut self.pages.editor.editor_config.edit;
-            let effect = edit.failure(problem.exit_code == 5, message);
+            let effect = (DOCUMENT.config.failure)(edit, problem.exit_code == 5, message);
             self.apply_config_effect(effect);
             return;
         }
@@ -546,7 +549,10 @@ impl ShellSession {
                 .iter()
                 .map(|r| r.id.clone())
                 .collect();
-            self.apply_config_effect(self.pages.editor.editor_config.edit.history(ids));
+            self.apply_config_effect((DOCUMENT.config.history)(
+                &self.pages.editor.editor_config.edit,
+                ids,
+            ));
             return;
         }
         let Some(document) = self.pages.editor.editor_config.received.take() else {
@@ -560,7 +566,11 @@ impl ShellSession {
             if self.pages.editor.editor_vim_write_pending {
                 self.pages.editor.editor_vim_save_result = Some(Err(message.clone()));
             }
-            let effect = self.pages.editor.editor_config.edit.failure(false, message);
+            let effect = (DOCUMENT.config.failure)(
+                &mut self.pages.editor.editor_config.edit,
+                false,
+                message,
+            );
             if action == "reload" {
                 self.apply_config_effect(effect);
             }
@@ -572,11 +582,12 @@ impl ShellSession {
             self.pages.editor.editor_vim_save_result = Some(Ok(document.path.clone()));
         }
         let source = self.app.editor_state();
-        let effects = self.ui.pages.editor.editor_config.edit.finish(
+        let effects = (DOCUMENT.config.finish)(
+            &mut self.ui.pages.editor.editor_config.edit,
             &action,
             document,
-            || source_text(source),
-            || std::path::Path::new("/usr/lib/systemd/system/sshd.service").exists(),
+            &mut || source_text(source),
+            &mut || std::path::Path::new("/usr/lib/systemd/system/sshd.service").exists(),
         );
         for effect in effects {
             self.apply_config_effect(effect);
