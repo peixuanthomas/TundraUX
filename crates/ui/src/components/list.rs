@@ -27,10 +27,18 @@ pub enum ListPointerSelection {
 
 impl ListPointerSelection {
     pub fn from_modifiers(modifiers: KeyModifiers, multi: bool, mode: bool) -> Self {
-        let toggle = modifiers.is_control() || modifiers.super_key || modifiers.meta;
-        if multi && modifiers.shift {
-            Self::Range { additive: toggle }
-        } else if multi && (toggle || mode) {
+        if multi {
+            let primary = modifiers.is_control() || modifiers.super_key || modifiers.meta;
+            Self::for_multi(modifiers.shift, primary, mode)
+        } else {
+            Self::Single
+        }
+    }
+
+    pub(crate) fn for_multi(range: bool, primary: bool, mode: bool) -> Self {
+        if range {
+            Self::Range { additive: primary }
+        } else if primary || mode {
             Self::Toggle
         } else {
             Self::Single

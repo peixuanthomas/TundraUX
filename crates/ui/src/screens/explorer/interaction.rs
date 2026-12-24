@@ -2,7 +2,9 @@ use std::path::{Path, PathBuf};
 
 use tundra_sdk::files::{ExplorerTransferMode, FileSelection};
 
-use crate::components::{ListNavigation, ListViewport, Scrollbar, ScrollbarLayout};
+use crate::components::{
+    ListNavigation, ListPointerSelection, ListViewport, Scrollbar, ScrollbarLayout,
+};
 use crate::{KeyInput, KeyModifiers, MouseButton, MouseInput, MouseKind, ScrollDirection};
 
 use super::{ExplorerFocus, ExplorerLayout, ExplorerViewModel};
@@ -23,14 +25,6 @@ impl ExplorerRows<'_> {
             (0..self.len).find(|&index| (self.path)(index) == target)
         }
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-enum Choose {
-    Replace,
-    Toggle,
-    Range { additive: bool },
-    Focus,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,6 +119,24 @@ impl ExplorerInteraction {
             .or_else(|| (rows.len > 0).then_some(0))
     }
 
+    pub fn switch_selection_mode(
+        &mut self,
+        rows: ExplorerRows<'_>,
+        selected: Option<&Path>,
+    ) -> Option<PathBuf> {
+        self.cancel_pointer();
+        let cursor = self
+            .focused_index(rows, selected)
+            .map(|index| FileCursor::at(rows, index));
+        self.anchor.clone_from(&cursor);
+        let cursor = cursor?;
+        let current = cursor.path.clone();
+        self.cursor = Some(cursor);
+        self.focus = ExplorerFocus::Files;
+        self.reveal_focus();
+        Some(current)
+    }
+
     pub fn focus_selected(&mut self) {
         self.cursor = None;
         self.anchor = None;
@@ -216,15 +228,15 @@ impl ExplorerInteraction {
         let movement = ListNavigation::from_key(key)?;
         let target = movement.index(current, rows.len, layout.visible_capacity);
         let primary = key.modifiers.is_control() || key.modifiers.super_key;
-        let choose = if key.modifiers.shift {
-            Choose::Range { additive: primary }
+        let selection = if key.modifiers.shift {
+            Some(ListPointerSelection::Range { additive: primary })
         } else if primary || model.selection_mode {
-            Choose::Focus
+            None
         } else {
-            Choose::Replace
+            Some(ListPointerSelection::Single)
         };
         self.follow_files(layout.visible_start);
-        self.choose(rows, current, target, choose)
+        self.choose(rows, current, target, selection)
     }
 
     pub fn toggle_focused(
@@ -233,7 +245,7 @@ impl ExplorerInteraction {
         index: usize,
     ) -> Option<FileSelection> {
         self.reveal_focus();
-        self.choose(rows, index, index, Choose::Toggle)
+        self.choose(rows, index, index, Some(ListPointerSelection::Toggle))
     }
 
     pub fn click_row(
@@ -245,17 +257,10 @@ impl ExplorerInteraction {
         macos: bool,
         selection_mode: bool,
     ) -> Option<FileSelection> {
-        let toggle = modifiers.is_control() || macos && modifiers.super_key;
-        let choose = if selection_mode {
-            Choose::Toggle
-        } else if modifiers.shift {
-            Choose::Range { additive: toggle }
-        } else if toggle {
-            Choose::Toggle
-        } else {
-            Choose::Replace
-        };
-        self.choose(rows, previous.unwrap_or(index), index, choose)
+        let primary = modifiers.is_control() || macos && modifiers.super_key;
+        let range = modifiers.shift && !selection_mode;
+        let selection = ListPointerSelection::for_multi(range, primary, selection_mode);
+        self.choose(rows, previous.unwrap_or(index), index, Some(selection))
     }
 
     pub fn set_anchor_to_focus(&mut self, rows: ExplorerRows<'_>, index: Option<usize>) {
@@ -271,24 +276,24 @@ impl ExplorerInteraction {
         rows: ExplorerRows<'_>,
         current: usize,
         target: usize,
-        choose: Choose,
+        selection: Option<ListPointerSelection>,
     ) -> Option<FileSelection> {
         let cursor = FileCursor::at(rows, target);
-        let event = match choose {
-            Choose::Replace | Choose::Toggle => {
+        let event = match selection {
+            Some(gesture @ (ListPointerSelection::Single | ListPointerSelection::Toggle)) => {
                 self.anchor = Some(cursor.clone());
-                Some(if matches!(choose, Choose::Replace) {
-                    FileSelection::Replace(cursor.path.clone())
-                } else {
+                Some(if gesture == ListPointerSelection::Toggle {
                     FileSelection::Toggle(cursor.path.clone())
+                } else {
+                    FileSelection::Replace(cursor.path.clone())
                 })
             }
-            Choose::Focus => {
+            None => {
                 self.anchor
                     .get_or_insert_with(|| FileCursor::at(rows, current));
                 None
             }
-            Choose::Range { additive } => {
+            Some(ListPointerSelection::Range { additive }) => {
                 let anchor = self
                     .anchor
                     .as_ref()
@@ -552,14 +557,33 @@ mod tests {
                 KeyModifiers::ALT,
                 FileSelection::Replace(paths[1].to_owned()),
             ),
+            (
+                false,
+                KeyModifiers {
+                    super_key: true,
+                    ..KeyModifiers::NONE
+                },
+                FileSelection::Replace(paths[1].to_owned()),
+            ),
         ] {
             assert_eq!(
                 interaction.click_row(rows, Some(0), 2, modifiers, macos, false),
                 Some(selection)
             );
         }
+        let range = KeyModifiers {
+            shift: true,
+            ..KeyModifiers::CTRL
+        };
         assert_eq!(
-            interaction.click_row(rows, Some(0), 2, KeyModifiers::NONE, false, true),
+            interaction.click_row(rows, Some(2), 1, range, false, false),
+            Some(FileSelection::Range {
+                paths: [paths[0].to_owned(), paths[1].to_owned()].into(),
+                additive: true
+            })
+        );
+        assert_eq!(
+            interaction.click_row(rows, Some(1), 2, range, false, true),
             Some(FileSelection::Toggle(paths[1].to_owned()))
         );
     }
