@@ -161,6 +161,37 @@ fn app_frame(workspace: &Workspace, id: SessionId, label: &str) -> WindowFrame {
 }
 
 #[test]
+fn retiring_launcher_keeps_a_press_in_the_new_window_until_release() {
+    let (mut workspace, id) = workspace(120, 36);
+    let launcher = SessionId(2);
+    let mut closing = window(Size::new(106, 16));
+    closing.launch = WindowLaunch::Launcher {
+        select: None,
+        command: None,
+    };
+    closing.close = CloseProgress::Exiting;
+    workspace.windows.insert(launcher, closing);
+    workspace.capture = Some(PointerCapture {
+        target: PointerTarget::Pane(id),
+        generation: workspace.generation,
+        button: PointerButton::Left,
+    });
+
+    workspace.remove(launcher);
+    relayout(&mut workspace, 120, 36);
+    let capture = workspace
+        .capture
+        .expect("the pressed pane is still current");
+    assert_eq!(capture.target, PointerTarget::Pane(id));
+    assert_eq!(capture.generation, workspace.generation);
+    assert_eq!(workspace.suppress_release, None);
+
+    workspace.remove(id);
+    assert!(workspace.capture.is_none());
+    assert_eq!(workspace.suppress_release, Some(PointerButton::Left));
+}
+
+#[test]
 fn only_hover_within_the_current_front_pane_skips_shell_redraw() {
     let (mut workspace, id) = workspace(120, 36);
     let pane = &workspace.layout.panes[0];

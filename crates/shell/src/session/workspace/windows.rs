@@ -619,6 +619,15 @@ impl Workspace {
         {
             self.taskbar_menu = None;
         }
+        // A hidden window can finish exiting between a press and release in another pane.
+        if self.capture.is_some_and(|capture| match capture.target {
+            PointerTarget::Pane(pressed) => {
+                pressed == id || self.layout.panes.iter().any(|pane| pane.id == id)
+            }
+            _ => true,
+        }) {
+            self.cancel_capture();
+        }
         self.layout.panes.retain(|pane| pane.id != id);
         if let Some(taskbar) = &mut self.taskbar {
             taskbar
@@ -672,7 +681,6 @@ impl Workspace {
                 .focused()
                 .or(self.windows.keys().next().copied());
         }
-        self.cancel_capture();
     }
 
     pub(super) fn finish_window_exit(
