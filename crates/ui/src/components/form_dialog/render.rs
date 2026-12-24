@@ -219,6 +219,7 @@ pub(super) fn render(
                     .with_background(context.theme.surface)
                     .with_capture_role("checkbox")
                     .with_capture_selected(field.value.as_bytes().get(cell) == Some(&b'1'));
+                button.set_disabled(field.disabled);
                 button.bracketed_label = false;
                 button.state.selected =
                     form.selected == *index && field.selected_cell == Some(cell);
