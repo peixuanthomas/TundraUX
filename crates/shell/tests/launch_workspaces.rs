@@ -111,21 +111,13 @@ impl User {
     }
 
     fn open(&self, name: &str, double: bool) {
-        let frame = self.snapshot();
-        let node = frame["nodes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|n| {
-                n["name"].as_str().is_some_and(|label| label.contains(name))
-                    && n["actionable"] == true
-            })
-            .unwrap_or_else(|| panic!("missing {name}: {}", frame["lines"]));
-        let mut args = vec!["click", "--id", node["id"].as_str().unwrap()];
+        // A restored window can show its previous frame before it accepts input.
+        let frame = self.until(name, |frame| actionable_id(frame, name).is_some());
+        let mut args = vec!["click", "--id", actionable_id(&frame, name).unwrap()];
         if double {
             args.push("--double");
         }
-        self.ui(&args);
+        assert_eq!(self.ui(&args)["ok"], true, "click {name}");
     }
 
     fn start(&self, config: Option<&Path>) -> Terminal {
@@ -194,6 +186,16 @@ impl User {
             _master: pair.master,
         }
     }
+}
+
+fn actionable_id<'a>(frame: &'a Value, name: &str) -> Option<&'a str> {
+    let node = frame["nodes"].as_array()?.iter().find(|node| {
+        node["name"]
+            .as_str()
+            .is_some_and(|label| label.contains(name))
+            && node["actionable"] == true
+    })?;
+    node["id"].as_str()
 }
 
 fn setup_option<'a>(frame: &'a Value, name: &str) -> Option<&'a Value> {
