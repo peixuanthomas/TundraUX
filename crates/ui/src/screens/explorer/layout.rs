@@ -168,6 +168,18 @@ impl ExplorerLayout {
         Some(targets[next].0)
     }
 
+    pub fn focus_after_reflow(&self, model: &ExplorerViewModel) -> Option<ExplorerFocus> {
+        let targets = self.focus_targets(model);
+        if targets.iter().any(|(focus, _)| *focus == model.focus) {
+            return None;
+        }
+        targets
+            .iter()
+            .find(|(focus, _)| *focus == ExplorerFocus::Files)
+            .or_else(|| targets.first())
+            .map(|(focus, _)| *focus)
+    }
+
     pub fn focus_targets(&self, model: &ExplorerViewModel) -> Vec<(ExplorerFocus, Rect)> {
         let mut targets = self
             .toolbar_buttons

@@ -153,7 +153,7 @@ Management tables size columns by their declared meaning and measure translated 
 
 The Settings history uses its visible graph rows for arrow keys, page steps, scrolling and pointer targets. Connector rows are drawn as part of the graph. Commit controls and selection are tied to their SHA across resizes.
 
-Directory and picker views use the same [file list interaction](src/screens/explorer/interaction.rs). It tracks focus and the range anchor by native path, measures page steps against the visible rows and keeps scroll and pending pointer captures local to the view. A drag completes only while its directory projection remains current.
+Directory and picker views use the same [file list interaction](src/screens/explorer/interaction.rs). It tracks focus and the range anchor by native path, measures page steps against the visible rows and keeps scroll and pending pointer captures local to the view. If a resize hides the focused control, the layout returns focus to the file rows when they are visible. A drag completes only while its directory projection remains current.
 
 The dashboard's [input handling](src/screens/system_status/interaction.rs) uses its measured profile for direction keys, Tab, drag and scroll. A card drag previews the same SDK placement rules used for the saved profile. Releasing outside the canvas or changing the layout discards the preview. The detail table pages through its visible rows. Rendering and pointer capture use the same scrollbar.
 

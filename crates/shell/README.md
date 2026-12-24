@@ -178,7 +178,7 @@ AppHost prepares one [template layout](../ui/src/screens/shell/geometry.rs) for 
 
 F1 reads localized descriptions from the active App. The registry caches action IDs and key bindings separately from translated labels. Documents and diagnostic views can supply their own bindings. Log and management detail keys use the visible height. Closing management details restores the original focus and releases the target of a paged lookup. The log viewer checks that a double-clicked record can still be opened.
 
-Explorer and file pickers use the same input, focus and scrolling adapter. Selection changes use the current in-memory listing, so a directory background menu can clear the selection without opening storage. The Select control returns focus to the current file when the list has entries. Completed transfer requests go through Explorer's rules before Shell calls the file service.
+Explorer and file pickers use the same input, focus and scrolling adapter. Selection changes use the current in-memory listing, so a directory background menu can clear the selection without opening storage. The Select control returns focus to the current file when the list has entries. Narrowing a window while Quick Access has focus returns focus to the file list. Completed transfer requests go through Explorer's rules before Shell calls the file service.
 
 The registry binds Explorer's location, property and archive rules through the SDK. Shell adapters send native facts and use the returned paths, property rows and archive decisions. Archive forms, Save As errors, the search engine picker and the dashboard discard prompt render localized text supplied by their applications.
 
