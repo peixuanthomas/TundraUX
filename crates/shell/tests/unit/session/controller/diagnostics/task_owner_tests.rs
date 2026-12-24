@@ -132,8 +132,8 @@ fn cancelled_page_repair_terminal_event_clears_busy_state_and_registry() {
     let mut state = state();
     let page = state.active_page_id();
     register(&mut state, 401, TaskClass::Operation);
-    state.pages.diagnostics.jobs.starting_repairs(1);
-    state.pages.diagnostics.jobs.queue_scan();
+    (STATUS_DIAGNOSTICS.starting_repairs)(&mut state.pages.diagnostics.jobs, 1);
+    (STATUS_DIAGNOSTICS.queue_scan)(&mut state.pages.diagnostics.jobs);
     state.tasks.cancel_page(page);
     state.deliver_diagnostics_event(DiagnosticsTaskEnvelope {
         request_id: 401,

@@ -236,11 +236,14 @@ fn pdf_prefetch_stays_close_to_the_current_page_and_respects_both_cache_limits()
                     .iter()
                     .all(|&target| preview.cached(target).is_some())
             );
-            assert!(preview.cache.len() <= MAX_CACHED_PAGES);
-            assert!(preview.cache.len() * image.bytes() <= MAX_CACHE_BYTES);
+            assert!(preview.cache.len() <= DOCUMENT.pdf.max_cached_pages);
+            assert!(preview.cache.len() * image.bytes() <= DOCUMENT.pdf.max_cache_bytes);
             preview.turn(Next);
         }
-        let bound = MAX_CACHED_PAGES.min(MAX_CACHE_BYTES / image.bytes());
+        let bound = DOCUMENT
+            .pdf
+            .max_cached_pages
+            .min(DOCUMENT.pdf.max_cache_bytes / image.bytes());
         assert_eq!(preview.cache.len(), bound);
         assert!(preview.cached(0).is_none());
     }

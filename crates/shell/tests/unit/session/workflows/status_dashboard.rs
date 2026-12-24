@@ -1082,8 +1082,10 @@ fn system_status_drag_uses_rendered_column_stride_at_the_gap_boundary() {
             .system_status_widget_drag
             .as_ref()
             .unwrap()
-            .grab_column,
-        0
+            .grab,
+        layout
+            .grab_widget(kind, (card.area.x, card.area.y + 1))
+            .unwrap()
     );
     state.update_system_status_widget_drag((
         layout.canvas.x + layout.column_stride * 2 - 1,

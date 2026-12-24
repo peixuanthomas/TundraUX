@@ -291,6 +291,7 @@ pub(super) fn prepare(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::process_host::registry::{Entry, SdkApp};
 
     fn action(id: &str) -> ManagementAction {
         ManagementAction {
@@ -336,9 +337,8 @@ mod tests {
             .iter()
             .map(|row| row.id.clone())
             .collect::<Vec<_>>();
-        let prepared = crate::process_host::registry::SdkApp::Packages
-            .registration()
-            .resources
+        let prepared = Entry::Sdk(SdkApp::Packages)
+            .resources()
             .with_language("en-US", || {
                 prepare(&snapshot, Search, Install, &targets).unwrap()
             })
@@ -471,20 +471,18 @@ mod tests {
     #[test]
     fn registered_list_handles_keys_pointer_and_language_changes_with_or_without_rows() {
         use ratatui::{Terminal, backend::TestBackend, layout::Rect};
-        use tundra_sdk::{App, Effect, Event, Launch, ServiceResult, SystemRequest};
+        use tundra_sdk::{App, Effect, Event, ServiceResult, SystemRequest};
         use ui::{
             InputEvent, Key, MouseButton, MouseEvent, RenderContext,
             list_detail::ListDetailController,
         };
         for code in ["en-US", "zh-CN"] {
-            crate::process_host::registry::SdkApp::Packages
-                .registration()
-                .resources
+            Entry::Sdk(SdkApp::Packages)
+                .resources()
                 .with_language(code, || {
                     let mut controller = ListDetailController::new();
-                    let (mut app, mut effects) = crate::process_host::registry::SdkApp::Packages
-                        .registration()
-                        .launch::<tundra_sdk::ListTemplate>(Launch::default());
+                    let (mut app, mut effects) =
+                        Entry::Sdk(SdkApp::Packages).launch::<tundra_sdk::ListTemplate>();
                     let area = Rect::new(0, 0, 106, 16);
                     let mut terminal =
                         Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
@@ -566,12 +564,10 @@ mod tests {
 
     #[test]
     fn package_keys_require_live_actions_and_a_completion_refreshes_the_same_view() {
-        use tundra_sdk::{App, Effect, Event, Launch, ServiceResult, SystemRequest};
+        use tundra_sdk::{App, Effect, Event, ServiceResult, SystemRequest};
         use ui::{InputEvent, Key, list_detail::ListDetailController};
         let mut controller = ListDetailController::new();
-        let (mut app, _) = crate::process_host::registry::SdkApp::Packages
-            .registration()
-            .launch::<tundra_sdk::ListTemplate>(Launch::default());
+        let (mut app, _) = Entry::Sdk(SdkApp::Packages).launch::<tundra_sdk::ListTemplate>();
         let snapshot = ManagementSnapshot {
             backend: "winget".into(),
             rows: vec![row("org.demo", "1", &["remove"])],
