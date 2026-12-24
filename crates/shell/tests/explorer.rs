@@ -750,6 +750,53 @@ fn tab_does_not_navigate_when_explorer_sidebar_is_not_rendered() {
 }
 
 #[test]
+fn narrowing_explorer_restores_file_focus_when_the_sidebar_disappears() {
+    let fixture = FixtureRoot::new("explorer-resize-sidebar-focus");
+    let platform = mock_platform(fixture.path());
+    initialize_system_profile(&platform);
+    for name in ["first.txt", "second.txt"] {
+        fs::write(fixture.path().join("Documents").join(name), name).unwrap();
+    }
+    let mut state = system_home(&platform);
+    open_home_entry(&mut state, &platform, "explorer");
+    let (width, height) = state.terminal_size();
+    state.apply_input_with_platform(InputEvent::key(InputKey::Home), &platform);
+    let initial = state.to_explorer_view_model();
+    assert_eq!(initial.selected_entry().unwrap().name, "first.txt");
+
+    state.apply_input_with_platform(InputEvent::from_key_label("Shift+Tab"), &platform);
+    assert_eq!(
+        state.to_explorer_view_model().focus,
+        ui::ExplorerFocus::Sidebar
+    );
+    state.apply_input_with_platform(InputEvent::Resize { width: 95, height }, &platform);
+    let narrowed = state.to_explorer_view_model();
+    assert_eq!(narrowed.focus, ui::ExplorerFocus::Files);
+    assert_eq!(narrowed.current_path, initial.current_path);
+    assert_eq!(narrowed.entries, initial.entries);
+
+    state.apply_input_with_platform(InputEvent::key(InputKey::Down), &platform);
+    assert_eq!(
+        state
+            .to_explorer_view_model()
+            .selected_entry()
+            .unwrap()
+            .name,
+        "second.txt"
+    );
+    state.apply_input_with_platform(InputEvent::Resize { width, height }, &platform);
+    assert_eq!(
+        state.to_explorer_view_model().focus,
+        ui::ExplorerFocus::Files
+    );
+    state.apply_input_with_platform(InputEvent::from_key_label("Shift+Tab"), &platform);
+    let widened = state.to_explorer_view_model();
+    assert_eq!(widened.focus, ui::ExplorerFocus::Sidebar);
+    assert_eq!(widened.selected_entry().unwrap().name, "second.txt");
+    assert_eq!(widened.current_path, initial.current_path);
+}
+
+#[test]
 fn disabled_quick_location_is_skipped_and_mouse_activation_is_ignored() {
     let fixture = FixtureRoot::new("quick-location-disabled");
     let platform = mock_platform(fixture.path());
