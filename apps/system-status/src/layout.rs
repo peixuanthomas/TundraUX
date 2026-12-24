@@ -105,6 +105,11 @@ impl Draft {
     }
 }
 
+pub const RULES: tundra_sdk::dashboard::LayoutRules = tundra_sdk::dashboard::LayoutRules {
+    detail_denied,
+    disabled_reason,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -392,5 +392,17 @@ fn placement(
     }
 }
 
+/// Availability decisions for the dashboard's registered metrics.
+pub struct LayoutRules {
+    pub detail_denied: fn(super::Metric) -> crate::Text,
+    pub disabled_reason: fn(
+        &SystemStatusDashboardConfig,
+        super::Metric,
+        bool,
+        Option<&str>,
+        Option<&str>,
+    ) -> Option<crate::Text>,
+}
+
 #[cfg(test)]
 mod tests;

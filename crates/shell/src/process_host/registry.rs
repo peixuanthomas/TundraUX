@@ -16,10 +16,14 @@ pub(crate) const SETTINGS_TIME: tundra_sdk::settings::system_time::TimeRules =
     app_settings::TIME_RULES;
 pub(crate) const SETTINGS_UPDATE: tundra_sdk::settings::update::UpdateRules =
     app_settings::UPDATE_RULES;
-pub(crate) use app_system_status::{
-    CheckSummary, diagnostics as status_diagnostics, layout as status_layout,
-    metrics as status_metrics, repair_plan, report as status_report,
-};
+pub(crate) const STATUS_DIAGNOSTICS: tundra_sdk::dashboard::diagnostics::DiagnosticRules =
+    app_system_status::DIAGNOSTIC_RULES;
+pub(crate) const STATUS_LAYOUT: tundra_sdk::dashboard::LayoutRules =
+    app_system_status::LAYOUT_RULES;
+pub(crate) const STATUS_METRICS: tundra_sdk::dashboard::metrics::MetricRules =
+    app_system_status::METRIC_RULES;
+pub(crate) const STATUS_REPORT: tundra_sdk::dashboard::report::ReportRules =
+    app_system_status::REPORT_RULES;
 use launch_service::BuiltInApplicationDescriptor;
 use platform::{PlatformKind, management::ManagementKind};
 use serde::{Deserialize, Serialize};

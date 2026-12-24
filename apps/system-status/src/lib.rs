@@ -1,13 +1,16 @@
 #![doc = include_str!("../README.md")]
 
 pub mod diagnostics;
-pub use diagnostics::{CheckSummary, diagnostics_summary, repair_plan};
+pub use diagnostics::{CheckSummary, RULES as DIAGNOSTIC_RULES, diagnostics_summary, repair_plan};
 mod help;
-pub mod layout;
+mod layout;
 use layout::Draft;
+pub use layout::RULES as LAYOUT_RULES;
 pub mod metrics;
-pub mod report;
+pub use metrics::RULES as METRIC_RULES;
+mod report;
 pub use help::help;
+pub use report::RULES as REPORT_RULES;
 
 use std::collections::{BTreeMap, BTreeSet};
 use tundra_sdk::dashboard::{

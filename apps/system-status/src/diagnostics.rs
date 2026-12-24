@@ -1,5 +1,8 @@
 use std::collections::HashSet;
-use tundra_sdk::dashboard::{CheckStatus, RepairTarget, Severity};
+use tundra_sdk::dashboard::{
+    CheckStatus, RepairTarget, Severity,
+    diagnostics::{DiagnosticOverview, DiagnosticRules, Jobs, RepairNotice, RepairOutcome},
+};
 use tundra_sdk::{Text, msg};
 
 /// Return indices from this scan only. The service retains the actual repair actions.
@@ -125,71 +128,45 @@ pub fn diagnostics_summary(
     ]
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Jobs {
-    busy: bool,
-    queued: bool,
-    pub progress: Option<Text>,
+pub fn queue_scan(jobs: &mut Jobs) {
+    jobs.queued_scan = true;
 }
 
-impl Jobs {
-    pub fn busy(&self) -> bool {
-        self.busy
+pub fn request_scan(jobs: &mut Jobs) -> Result<(), Text> {
+    if jobs.busy {
+        queue_scan(jobs);
+        return Err(msg!("app-system-status-scan-queued").into());
     }
-
-    pub fn queue_scan(&mut self) {
-        self.queued = true;
-    }
-
-    pub fn request_scan(&mut self) -> Result<(), Text> {
-        if self.busy {
-            self.queue_scan();
-            return Err(msg!("app-system-status-scan-queued").into());
-        }
-        Ok(())
-    }
-
-    pub fn scanning(&mut self) -> Text {
-        self.busy = true;
-        msg!("app-system-status-scanning").into()
-    }
-
-    pub fn starting_repairs(&mut self, count: usize) {
-        self.busy = true;
-        self.progress = Some(msg!("app-system-status-repair-start", arg1 = count).into());
-    }
-
-    pub fn repairing(&mut self, completed: usize, total: usize, label: Text) {
-        self.progress = Some(
-            msg!(
-                "app-system-status-repair-progress",
-                arg1 = completed.saturating_add(1),
-                arg2 = total,
-                label = label
-            )
-            .into(),
-        );
-    }
-
-    /// Return true if one deferred scan should be submitted.
-    pub fn finish(&mut self, cancelled: bool, restart_required: bool) -> bool {
-        let previous = std::mem::take(self);
-        previous.queued && !cancelled && !restart_required
-    }
+    Ok(())
 }
 
-pub enum RepairNotice {
-    Restart(Text),
-    Failed(Text),
-    Cancelled,
-    Completed(Text),
+pub fn scanning(jobs: &mut Jobs) -> Text {
+    jobs.busy = true;
+    msg!("app-system-status-scanning").into()
 }
 
-pub struct RepairOutcome {
-    pub summary: Text,
-    pub notice: RepairNotice,
+pub fn starting_repairs(jobs: &mut Jobs, count: usize) {
+    jobs.busy = true;
+    jobs.progress = Some(msg!("app-system-status-repair-start", arg1 = count).into());
 }
 
+pub fn repairing(jobs: &mut Jobs, completed: usize, total: usize, label: Text) {
+    jobs.progress = Some(
+        msg!(
+            "app-system-status-repair-progress",
+            arg1 = completed.saturating_add(1),
+            arg2 = total,
+            label = label
+        )
+        .into(),
+    );
+}
+
+/// Return true if one deferred scan should be submitted.
+pub fn finish(jobs: &mut Jobs, cancelled: bool, restart_required: bool) -> bool {
+    let previous = std::mem::take(jobs);
+    previous.queued_scan && !cancelled && !restart_required
+}
 pub fn repair_outcome(
     results: impl Iterator<Item = (bool, bool)>,
     restart_required: bool,
@@ -224,6 +201,25 @@ pub fn repair_outcome(
     RepairOutcome { summary, notice }
 }
 
+pub const RULES: DiagnosticRules = DiagnosticRules {
+    overview: |checks| {
+        let summary: CheckSummary = checks.collect();
+        DiagnosticOverview {
+            severity: summary.severity(),
+            headline: summary.headline(),
+            preview: summary.preview,
+        }
+    },
+    repair_plan,
+    repair_outcome: |results, restart, cancelled| repair_outcome(results, restart, cancelled),
+    queue_scan,
+    request_scan,
+    scanning,
+    starting_repairs,
+    repairing,
+    finish,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,13 +232,13 @@ mod tests {
             (false, true, false),
         ] {
             let mut jobs = Jobs::default();
-            jobs.request_scan().unwrap();
-            jobs.scanning();
+            request_scan(&mut jobs).unwrap();
+            scanning(&mut jobs);
             assert!(jobs.busy());
-            assert!(jobs.request_scan().is_err());
-            assert!(jobs.request_scan().is_err());
-            assert_eq!(jobs.finish(cancelled, restart), ready);
-            assert!(!jobs.finish(false, false));
+            assert!(request_scan(&mut jobs).is_err());
+            assert!(request_scan(&mut jobs).is_err());
+            assert_eq!(finish(&mut jobs, cancelled, restart), ready);
+            assert!(!finish(&mut jobs, false, false));
             assert_eq!(jobs, Jobs::default());
         }
     }
@@ -250,8 +246,8 @@ mod tests {
     #[test]
     fn repair_status_counts_backups_and_prioritizes_restart_then_failures() {
         let mut jobs = Jobs::default();
-        jobs.starting_repairs(3);
-        jobs.repairing(1, 3, Text::from("storage"));
+        starting_repairs(&mut jobs, 3);
+        repairing(&mut jobs, 1, 3, Text::from("storage"));
         let results = [(true, true), (true, false), (false, false)];
         let outcome = repair_outcome(results.into_iter(), false, true);
         assert!(matches!(outcome.notice, RepairNotice::Failed(_)));
@@ -283,8 +279,8 @@ mod tests {
                 })
                 .unwrap();
         }
-        jobs.queue_scan();
-        assert!(!jobs.finish(true, false));
+        queue_scan(&mut jobs);
+        assert!(!finish(&mut jobs, true, false));
         assert_eq!(jobs, Jobs::default());
     }
 }

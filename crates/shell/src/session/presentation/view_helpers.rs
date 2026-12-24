@@ -1,6 +1,7 @@
 use super::super::*;
 use crate::process_host::registry::EXPLORER_PROPERTIES;
-use crate::process_host::registry::status_report;
+use crate::process_host::registry::STATUS_REPORT;
+use tundra_sdk::dashboard::report::Category as ReportCategory;
 use tundra_sdk::files::properties;
 #[cfg(all(test, target_os = "linux"))]
 #[path = "../../../tests/unit/session/presentation/view_helpers_tests.rs"]
@@ -82,20 +83,20 @@ pub(in crate::session) fn diagnostics_recovery_label(
 
 pub(in crate::session) fn diagnostics_category(
     category: diagnostic_service::DiagnosticCategory,
-) -> status_report::Category {
+) -> ReportCategory {
     use diagnostic_service::DiagnosticCategory;
     match category {
-        DiagnosticCategory::Environment => status_report::Category::Environment,
-        DiagnosticCategory::Paths => status_report::Category::Paths,
-        DiagnosticCategory::Storage => status_report::Category::Storage,
-        DiagnosticCategory::Assets => status_report::Category::Assets,
+        DiagnosticCategory::Environment => ReportCategory::Environment,
+        DiagnosticCategory::Paths => ReportCategory::Paths,
+        DiagnosticCategory::Storage => ReportCategory::Storage,
+        DiagnosticCategory::Assets => ReportCategory::Assets,
     }
 }
 
 pub(in crate::session) fn diagnostics_public_check_summary(
     check: &diagnostic_service::DiagnosticCheck,
 ) -> String {
-    status_report::public_summary(
+    (STATUS_REPORT.public_summary)(
         diagnostics_category(check.category),
         diagnostics_status_to_ui(check.status).into(),
     )

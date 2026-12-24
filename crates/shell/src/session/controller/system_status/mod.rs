@@ -1,6 +1,6 @@
 pub(in crate::session) mod details;
 mod input;
-use crate::process_host::registry::status_layout;
+use crate::process_host::registry::STATUS_LAYOUT;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use system_services::{MetricState, NetworkState, StoragePressure, StorageState};
@@ -302,7 +302,7 @@ impl ShellSession {
         kind: storage::SystemStatusWidgetKind,
     ) {
         if !self.system_status_widget_detail_allowed(kind) {
-            self.notify_status(status_layout::detail_denied(kind));
+            self.notify_status((STATUS_LAYOUT.detail_denied)(kind));
             return;
         }
         self.pages.system_status.system_status_selected_widget = Some(kind);
@@ -807,141 +807,42 @@ impl ShellSession {
         let Some((model, layout)) = self.system_status_layout() else {
             return;
         };
-        let widgets = model.dashboard.widgets(layout.profile);
-        if widgets.is_empty() {
-            self.pages.system_status.system_status_selected_widget = None;
-            self.pages.system_status.system_status_dashboard_focus =
-                if self.dashboard_model().editing {
-                    ui::SystemStatusDashboardFocus::Add
-                } else {
-                    ui::SystemStatusDashboardFocus::Edit
-                };
-            return;
-        }
-        let current = self
+        let focused = self
             .pages
             .system_status
             .system_status_selected_widget
-            .map(ui_widget_kind)
-            .and_then(|kind| widgets.iter().find(|widget| widget.kind == kind));
-        let Some(current) = current else {
-            self.pages.system_status.system_status_selected_widget =
-                Some(storage_widget_kind(widgets[0].kind));
-            self.pages.system_status.system_status_dashboard_focus =
-                ui::SystemStatusDashboardFocus::Widget(widgets[0].kind);
-            return;
-        };
-        // Logical bounds retain offscreen cards and are not distorted by viewport clipping.
-        let bounds = |widget: &ui::SystemStatusWidgetViewModel| {
-            let x = i32::from(widget.column);
-            let y = i32::from(widget.row);
-            let right = x + i32::from(widget.size.columns());
-            let bottom = y + i32::from(widget.size.rows());
-            if column_delta == 0 {
-                (y, bottom, x, right)
+            .map(ui_widget_kind);
+        if let Some(candidate) = layout.widget_neighbor(&model, focused, column_delta, row_delta) {
+            self.select_system_status_widget(candidate);
+            self.scroll_system_status_focused_widget_into_view(candidate);
+        } else if model.dashboard.widgets(layout.profile).is_empty() {
+            self.pages.system_status.system_status_selected_widget = None;
+            self.pages.system_status.system_status_dashboard_focus = if model.dashboard.editing {
+                ui::SystemStatusDashboardFocus::Add
             } else {
-                (x, right, y, bottom)
-            }
-        };
-        let (start, end, cross_start, cross_end) = bounds(current);
-        let candidate = widgets
-            .iter()
-            .filter(|widget| widget.kind != current.kind)
-            .filter_map(|widget| {
-                let (other_start, other_end, other_cross_start, other_cross_end) = bounds(widget);
-                let primary = match (column_delta, row_delta) {
-                    (-1, 0) | (0, -1) => start - other_end,
-                    (1, 0) | (0, 1) => other_start - end,
-                    _ => return None,
-                };
-                if primary < 0 {
-                    return None;
-                }
-                let aligned = other_cross_start < cross_end && other_cross_end > cross_start;
-                let secondary = (cross_start - other_cross_end)
-                    .max(other_cross_start - cross_end)
-                    .max(0);
-                let distance = i64::from(primary).pow(2) + i64::from(secondary).pow(2);
-                let center_offset =
-                    (cross_start + cross_end - other_cross_start - other_cross_end).abs();
-                // Prefer neighbors across the same edge before considering diagonal cards.
-                Some((
-                    (!aligned, distance, center_offset, widget.row, widget.column),
-                    widget.kind,
-                ))
-            })
-            .min_by_key(|(score, _)| *score)
-            .map(|(_, kind)| storage_widget_kind(kind));
-        if let Some(candidate) = candidate {
-            self.pages.system_status.system_status_selected_widget = Some(candidate);
-            self.pages.system_status.system_status_dashboard_focus =
-                ui::SystemStatusDashboardFocus::Widget(ui_widget_kind(candidate));
-            self.scroll_system_status_focused_widget_into_view(ui_widget_kind(candidate));
+                ui::SystemStatusDashboardFocus::Edit
+            };
         }
     }
 
     pub(in crate::session) fn system_status_dashboard_focus_order(
         &self,
     ) -> Vec<ui::SystemStatusDashboardFocus> {
-        let Some((model, layout)) = self.system_status_layout() else {
-            return Vec::new();
-        };
-        let mut widgets = model
-            .dashboard
-            .widgets(layout.profile)
-            .iter()
-            .collect::<Vec<_>>();
-        widgets.sort_by_key(|widget| (widget.row, widget.column));
-        let mut order = widgets
-            .into_iter()
-            .map(|widget| ui::SystemStatusDashboardFocus::Widget(widget.kind))
-            .collect::<Vec<_>>();
-        let actions = model.dashboard.actions;
-        if model.dashboard.editing {
-            for (disabled, focus) in [
-                (actions.add_disabled, ui::SystemStatusDashboardFocus::Add),
-                (actions.size_disabled, ui::SystemStatusDashboardFocus::Size),
-                (
-                    actions.remove_disabled,
-                    ui::SystemStatusDashboardFocus::Remove,
-                ),
-                (actions.save_disabled, ui::SystemStatusDashboardFocus::Save),
-                (false, ui::SystemStatusDashboardFocus::Cancel),
-            ] {
-                if !disabled {
-                    order.push(focus);
-                }
-            }
-        } else {
-            if !actions.edit_disabled {
-                order.push(ui::SystemStatusDashboardFocus::Edit);
-            }
-            if !actions.refresh_disabled {
-                order.push(ui::SystemStatusDashboardFocus::Refresh);
-            }
-            order.push(ui::SystemStatusDashboardFocus::Diagnostics);
-        }
-        order
+        self.system_status_layout()
+            .map_or_else(Vec::new, |(model, layout)| {
+                layout.dashboard_focus_order(&model)
+            })
     }
 
     pub(in crate::session) fn move_system_status_dashboard_focus(&mut self, delta: isize) {
-        let order = self.system_status_dashboard_focus_order();
-        if order.is_empty() {
+        let Some((model, layout)) = self.system_status_layout() else {
             return;
-        }
-        let current = order
-            .iter()
-            .position(|focus| *focus == self.pages.system_status.system_status_dashboard_focus)
-            .unwrap_or_else(|| {
-                if delta < 0 {
-                    0
-                } else {
-                    order.len().saturating_sub(1)
-                }
-            });
-        let next = (current as isize + delta).rem_euclid(order.len() as isize) as usize;
-        self.pages.system_status.system_status_dashboard_focus = order[next];
-        if let ui::SystemStatusDashboardFocus::Widget(kind) = order[next] {
+        };
+        let Some(focus) = layout.step_dashboard_focus(&model, delta) else {
+            return;
+        };
+        self.pages.system_status.system_status_dashboard_focus = focus;
+        if let ui::SystemStatusDashboardFocus::Widget(kind) = focus {
             self.pages.system_status.system_status_selected_widget =
                 Some(storage_widget_kind(kind));
             self.scroll_system_status_focused_widget_into_view(kind);
@@ -952,27 +853,10 @@ impl ShellSession {
         &mut self,
         kind: ui::SystemStatusWidgetKind,
     ) {
-        let Some((model, layout)) = self.system_status_layout() else {
-            return;
-        };
-        let Some(widget) = model
-            .dashboard
-            .widgets(layout.profile)
-            .iter()
-            .find(|widget| widget.kind == kind)
-        else {
-            return;
-        };
-        let capacity = layout
-            .visible_row_end
-            .saturating_sub(layout.visible_row_start);
-        if widget.row < layout.visible_row_start {
-            self.pages.system_status.system_status_dashboard_scroll_row = widget.row;
-        } else if widget.row.saturating_add(widget.size.rows()) > layout.visible_row_end {
-            self.pages.system_status.system_status_dashboard_scroll_row = widget
-                .row
-                .saturating_add(widget.size.rows())
-                .saturating_sub(capacity);
+        if let Some((model, layout)) = self.system_status_layout()
+            && let Some(offset) = layout.reveal_widget(&model, kind)
+        {
+            self.pages.system_status.system_status_dashboard_scroll_row = offset;
         }
     }
 
@@ -1023,35 +907,13 @@ impl ShellSession {
         if !self.dashboard_model().editing {
             return;
         }
-        self.select_system_status_widget(kind);
         let Some((_, layout)) = self.system_status_layout() else {
             return;
         };
-        let Some(widget) = layout
-            .widgets
-            .iter()
-            .find(|widget| widget.kind == kind && !widget.preview)
-        else {
+        let Some(grab) = layout.grab_widget(kind, coordinates) else {
             return;
         };
-        let grab_column = coordinates
-            .0
-            .saturating_sub(widget.area.x)
-            .checked_div(layout.column_stride.max(1))
-            .unwrap_or(0)
-            .min(u16::from(widget.size.columns()).saturating_sub(1));
-        let hidden_rows = layout
-            .visible_row_start
-            .saturating_sub(widget.logical_row)
-            .min(widget.size.rows().saturating_sub(1));
-        let visible_grab_row = coordinates
-            .1
-            .saturating_sub(widget.area.y)
-            .checked_div(ui::LOGICAL_ROW_HEIGHT + ui::LOGICAL_ROW_GAP)
-            .unwrap_or(0);
-        let grab_row = hidden_rows
-            .saturating_add(visible_grab_row)
-            .min(widget.size.rows().saturating_sub(1));
+        self.select_system_status_widget(kind);
         self.pages.system_status.system_status_widget_drag = Some(SystemStatusWidgetDragState {
             kind: storage_widget_kind(kind),
             profile: storage_profile(layout.profile),
@@ -1060,8 +922,7 @@ impl ShellSession {
                 .draft
                 .cloned()
                 .expect("dashboard edit draft checked"),
-            grab_column,
-            grab_row,
+            grab,
         });
     }
 
@@ -1075,27 +936,16 @@ impl ShellSession {
         let Some((_, layout)) = self.system_status_layout() else {
             return;
         };
-        let pointer_column = coordinates
-            .0
-            .saturating_sub(layout.canvas.x)
-            .checked_div(layout.column_stride.max(1))
-            .unwrap_or(0)
-            .min(layout.column_count.saturating_sub(1));
-        let pointer_row = layout.visible_row_start.saturating_add(
-            coordinates
-                .1
-                .saturating_sub(layout.canvas.y)
-                .checked_div(ui::LOGICAL_ROW_HEIGHT + ui::LOGICAL_ROW_GAP)
-                .unwrap_or(0),
-        );
+        let Some((column, row)) = layout.widget_drop(drag.grab, coordinates) else {
+            return;
+        };
         self.dashboard_update(Event::Arrange {
             profile: drag.profile,
             metric: drag.kind,
             change: PlacementChange::Drag {
                 origin: drag.origin,
-                column: u8::try_from(pointer_column.saturating_sub(drag.grab_column))
-                    .unwrap_or(u8::MAX),
-                row: pointer_row.saturating_sub(drag.grab_row),
+                column,
+                row,
             },
         });
     }
@@ -1142,7 +992,7 @@ impl ShellSession {
             .system_status_snapshot()
             .filter(|_| allowed)
             .map(|snapshot| &snapshot.metrics);
-        status_layout::disabled_reason(
+        (STATUS_LAYOUT.disabled_reason)(
             dashboard,
             kind,
             allowed,
@@ -1273,54 +1123,31 @@ impl ShellSession {
         }
     }
 
-    pub(in crate::session) fn scroll_system_status(&mut self, delta: i8) {
-        let Some((model, layout)) = self.system_status_layout() else {
-            return;
-        };
-        if matches!(
-            self.pages.system_status.system_status_route,
-            ui::SystemStatusRoute::Dashboard
-        ) {
-            let content_rows = model
-                .dashboard
-                .widgets(layout.profile)
-                .iter()
-                .map(|widget| widget.row.saturating_add(widget.size.rows()))
-                .max()
-                .unwrap_or(0);
-            let visible_rows = layout
-                .visible_row_end
-                .saturating_sub(layout.visible_row_start);
-            let maximum = content_rows.saturating_sub(visible_rows);
-            self.pages.system_status.system_status_dashboard_scroll_row = if delta < 0 {
-                layout
-                    .visible_row_start
-                    .saturating_sub(u16::from(delta.unsigned_abs()))
-            } else {
-                layout
-                    .visible_row_start
-                    .saturating_add(u16::from(delta as u8))
-                    .min(maximum)
-            };
-            return;
-        }
-        let max = model.item_count().saturating_sub(layout.visible_capacity);
-        self.pages.system_status.system_status_scroll_offset = if delta < 0 {
-            layout
-                .visible_start
-                .saturating_sub(delta.unsigned_abs() as usize)
-        } else {
-            layout.visible_start.saturating_add(delta as usize).min(max)
-        };
-        if layout.visible_capacity > 0 {
+    pub(in crate::session) fn navigate_system_status(
+        &mut self,
+        command: ui::components::ListNavigation,
+    ) {
+        if let Some((model, layout)) = self.system_status_layout() {
             self.pages.system_status.system_status_selected_row =
-                self.pages.system_status.system_status_selected_row.clamp(
-                    self.pages.system_status.system_status_scroll_offset,
-                    (self.pages.system_status.system_status_scroll_offset
-                        + layout.visible_capacity
-                        - 1)
-                    .min(model.item_count().saturating_sub(1)),
-                );
+                layout.navigate_detail(&model, command);
+        }
+    }
+
+    pub(in crate::session) fn scroll_system_status(&mut self, delta: i8, page: bool) {
+        if let Some((model, layout)) = self.system_status_layout() {
+            self.apply_system_status_scroll(layout.scroll(&model, delta, page));
+        }
+    }
+
+    fn apply_system_status_scroll(&mut self, next: ui::SystemStatusScrollPosition) {
+        match next {
+            ui::SystemStatusScrollPosition::Dashboard(row) => {
+                self.pages.system_status.system_status_dashboard_scroll_row = row;
+            }
+            ui::SystemStatusScrollPosition::Detail { offset, focused } => {
+                self.pages.system_status.system_status_scroll_offset = offset;
+                self.pages.system_status.system_status_selected_row = focused;
+            }
         }
     }
 
@@ -1331,45 +1158,18 @@ impl ShellSession {
         let Some((model, layout)) = self.system_status_layout() else {
             return;
         };
-        let Some(track) = layout.scrollbar else {
+        let Some(bar) = layout.scrollbar_layout(&model) else {
             return;
         };
-        let (content_length, viewport_length, viewport_start) = if matches!(
-            self.pages.system_status.system_status_route,
-            ui::SystemStatusRoute::Dashboard
-        ) {
-            (
-                model
-                    .dashboard
-                    .widgets(layout.profile)
-                    .iter()
-                    .map(|widget| widget.row.saturating_add(widget.size.rows()))
-                    .max()
-                    .unwrap_or(0) as usize,
-                layout
-                    .visible_row_end
-                    .saturating_sub(layout.visible_row_start) as usize,
-                layout.visible_row_start as usize,
-            )
+        let grab_offset = if (bar.thumb.y..bar.thumb.bottom()).contains(&coordinates.1) {
+            bar.grab_at(coordinates)
         } else {
-            (
-                model.item_count(),
-                layout.visible_capacity,
-                layout.visible_start,
-            )
-        };
-        let scrollbar =
-            ui::components::Scrollbar::new(content_length, viewport_length, viewport_start);
-        let (relative_start, thumb_len) = scrollbar.thumb_range(track);
-        let thumb_start = track.y.saturating_add(relative_start);
-        let thumb_end = thumb_start.saturating_add(thumb_len);
-        let grab_offset = if coordinates.1 >= thumb_start && coordinates.1 < thumb_end {
-            coordinates.1 - thumb_start
-        } else {
-            thumb_len / 2
+            bar.thumb.height / 2
         };
         self.scrollbar_drag = Some(ScrollbarDragState::SystemStatus { grab_offset });
-        self.drag_system_status_scrollbar(coordinates);
+        self.apply_system_status_scroll(
+            layout.scroll_position(&model, bar.offset_at(coordinates, grab_offset)),
+        );
     }
 
     pub(in crate::session) fn drag_system_status_scrollbar(&mut self, coordinates: CellPosition) {
@@ -1379,63 +1179,13 @@ impl ShellSession {
         let Some((model, layout)) = self.system_status_layout() else {
             return;
         };
-        let Some(track) = layout.scrollbar else {
+        let Some(bar) = layout.scrollbar_layout(&model) else {
             self.clear_system_status_scrollbar_drag();
             return;
         };
-        let dashboard = matches!(
-            self.pages.system_status.system_status_route,
-            ui::SystemStatusRoute::Dashboard
+        self.apply_system_status_scroll(
+            layout.scroll_position(&model, bar.offset_at(coordinates, grab_offset)),
         );
-        let (content_length, viewport_length, viewport_start) = if dashboard {
-            (
-                model
-                    .dashboard
-                    .widgets(layout.profile)
-                    .iter()
-                    .map(|widget| widget.row.saturating_add(widget.size.rows()))
-                    .max()
-                    .unwrap_or(0) as usize,
-                layout
-                    .visible_row_end
-                    .saturating_sub(layout.visible_row_start) as usize,
-                layout.visible_row_start as usize,
-            )
-        } else {
-            (
-                model.item_count(),
-                layout.visible_capacity,
-                layout.visible_start,
-            )
-        };
-        let scrollbar =
-            ui::components::Scrollbar::new(content_length, viewport_length, viewport_start);
-        let (_, thumb_len) = scrollbar.thumb_range(track);
-        let next = scrollbar_window_start(
-            coordinates.1,
-            grab_offset,
-            track.y,
-            track.height,
-            thumb_len,
-            content_length,
-            viewport_length,
-        );
-        if dashboard {
-            self.pages.system_status.system_status_dashboard_scroll_row =
-                u16::try_from(next).unwrap_or(u16::MAX);
-            return;
-        }
-        self.pages.system_status.system_status_scroll_offset = next;
-        if layout.visible_capacity > 0 {
-            self.pages.system_status.system_status_selected_row =
-                self.pages.system_status.system_status_selected_row.clamp(
-                    self.pages.system_status.system_status_scroll_offset,
-                    (self.pages.system_status.system_status_scroll_offset
-                        + layout.visible_capacity
-                        - 1)
-                    .min(model.item_count().saturating_sub(1)),
-                );
-        }
     }
 
     pub(in crate::session) fn clear_system_status_scrollbar_drag(&mut self) -> bool {

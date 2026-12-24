@@ -8,6 +8,10 @@ The background monitor retains the last minute of samples, suppresses duplicate 
 
 [Diagnostics](src/diagnostics.rs) ranks health checks for the copied report and chooses which offered repairs to preview. It schedules directories before theme files and leaves storage repairs until last. Repeated scan requests queue one follow-up scan. Cancelling a repair or requiring a restart clears that request. The App counts repair outcomes and backups, and gives restart warnings priority over failures and cancellations. The host rechecks permissions and passes the original actions to the service only after confirmation.
 
+The host registers System Status layout, metric, diagnostics and report rules through the SDK. The host supplies current readings and authorized repair options. System Status supplies the labels, rankings and repair decisions.
+
 Run `cargo test --locked -p app-system-status` to exercise sampling, alerts, diagnostics navigation, draft cancellation, concurrent writes and both languages without a renderer.
 
 [Keyboard help](src/help.rs) covers using the dashboard, arranging cards and inspecting details. The host uses the dashboard bindings for refresh, editing, resizing, saving and cancelling.
+
+The UI Kit calculates card focus, logical drag coordinates and the visible page of detail rows. Layout edits still target a metric and a saved profile.

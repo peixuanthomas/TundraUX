@@ -2,7 +2,7 @@ use super::{layout::*, model::*};
 use crate::RenderContext;
 use crate::components::{
     BusyIndicator, ComponentState, DataTable, Dialog, DialogAction, EmptyState, List, ListItem,
-    MetricCard, Scrollbar, Surface, tone_color,
+    MetricCard, Surface, tone_color,
 };
 use crate::screens::diagnostics::{
     render_diagnostics_content, render_diagnostics_footer, render_diagnostics_repair_dialog,
@@ -173,20 +173,8 @@ fn render_dashboard(
                 card.render_frame(frame, g.area, context)
             }
         }
-        if let Some(a) = l.scrollbar {
-            let max = model
-                .dashboard
-                .widgets(l.profile)
-                .iter()
-                .map(|w| w.row.saturating_add(w.size.rows()))
-                .max()
-                .unwrap_or(0);
-            Scrollbar::new(
-                max as usize,
-                l.visible_row_end.saturating_sub(l.visible_row_start) as usize,
-                l.visible_row_start as usize,
-            )
-            .render_frame(frame, a, context)
+        if let Some(bar) = l.scrollbar_layout(model) {
+            bar.render(frame, context);
         }
     }
     system_status_action_bar(model).render_layout(frame, &l.action_bar, context);
@@ -608,9 +596,8 @@ fn detail_scroll(
     model: &SystemStatusViewModel,
     context: &RenderContext,
 ) {
-    if let Some(a) = l.scrollbar {
-        Scrollbar::new(model.item_count(), l.visible_capacity, l.visible_start)
-            .render_frame(frame, a, context)
+    if let Some(bar) = l.scrollbar_layout(model) {
+        bar.render(frame, context);
     }
 }
 

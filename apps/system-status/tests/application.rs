@@ -353,12 +353,12 @@ fn repair_plan_keeps_authorized_indices_and_schedules_storage_last() {
         Some(Directory(Path::new("z-data"))),
         Some(Directory(Path::new("a-data"))),
     ];
-    let plan = |selected| app_system_status::repair_plan(&targets, selected);
+    let plan = |selected| (app_system_status::DIAGNOSTIC_RULES.repair_plan)(&targets, selected);
     assert_eq!(plan(None).unwrap(), [5, 1, 2, 0]);
     assert_eq!(plan(Some(4)).unwrap(), [4]);
     assert!(plan(Some(3)).is_err());
     assert!(plan(Some(6)).is_err());
-    assert!(app_system_status::repair_plan(&[None], None).is_err());
+    assert!((app_system_status::DIAGNOSTIC_RULES.repair_plan)(&[None], None).is_err());
 }
 
 #[test]

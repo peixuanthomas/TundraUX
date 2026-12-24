@@ -361,6 +361,12 @@ impl SessionState {
         self.page_models.explorer.as_ref()
     }
 
+    pub(crate) fn update_explorer_selection(&mut self, command: ExplorerCommand) {
+        if let Some(state) = self.page_models.explorer.as_mut() {
+            state.update_browser(command);
+        }
+    }
+
     pub fn dispatch_explorer_at(
         &mut self,
         command: ExplorerCommand,

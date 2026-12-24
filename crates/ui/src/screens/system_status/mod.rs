@@ -1,9 +1,11 @@
+mod interaction;
 mod layout;
 mod model;
 mod overview;
 mod processes;
 mod render;
 
+pub use interaction::{DashboardGrab, DashboardNavigation, SystemStatusScrollPosition};
 pub use layout::{
     LOGICAL_ROW_GAP, LOGICAL_ROW_HEIGHT, SystemStatusHitTarget, SystemStatusLayout,
     SystemStatusRowLayout, SystemStatusWidgetLayout, system_status_hit_test, system_status_layout,

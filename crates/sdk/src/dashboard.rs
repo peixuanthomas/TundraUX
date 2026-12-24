@@ -3,9 +3,12 @@ use crate::{RequestId, Template, Text};
 use std::collections::{BTreeMap, VecDeque};
 use std::time::SystemTime;
 
+pub mod diagnostics;
 mod layout;
+pub mod metrics;
+pub mod report;
 pub use layout::{
-    DashboardLayout, DashboardProfile, SystemStatusDashboardConfig,
+    DashboardLayout, DashboardProfile, LayoutRules, SystemStatusDashboardConfig,
     SystemStatusWidgetKind as Metric, SystemStatusWidgetSize, WidgetPlacement,
 };
 

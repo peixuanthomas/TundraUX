@@ -1,15 +1,10 @@
 use std::collections::HashSet;
+use tundra_sdk::dashboard::metrics::MetricRules;
 use tundra_sdk::dashboard::{SystemStatusProcessSort, SystemStatusProcessSortColumn as Column};
 use tundra_sdk::files::format_bytes;
 use tundra_sdk::{Text, msg};
 
-#[derive(Clone, Copy, Debug)]
-pub struct Process<'a> {
-    pub pid: u32,
-    pub name: &'a str,
-    pub cpu_percent: f32,
-    pub memory_bytes: u64,
-}
+pub use tundra_sdk::dashboard::metrics::Process;
 
 pub fn ranked_processes<'a>(
     cpu: impl Iterator<Item = Process<'a>>,
@@ -104,3 +99,14 @@ pub fn sample_age(seconds: u64) -> Text {
     }
     .into()
 }
+
+pub const RULES: MetricRules = MetricRules {
+    ranked_processes: |cpu, memory, sort| ranked_processes(cpu, memory, sort),
+    format_rate,
+    volume_usage,
+    memory_percent,
+    storage_percent,
+    hottest: |temperatures| hottest(temperatures),
+    duration,
+    sample_age,
+};
