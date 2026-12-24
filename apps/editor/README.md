@@ -8,7 +8,7 @@ Editor selects the [document template](../../crates/sdk/src/document.rs). It tra
 
 [Table feedback](src/table.rs) reports the width supplied by the host, which side changed and why the last column cannot be removed.
 
-[File handling](src/files.rs) selects read-only previews, log reloads and the protected configuration editor. Reloading a log follows the end if it was visible and otherwise keeps the reading position. Save conflicts use the same reason for foreground, background and Vim writes.
+[File handling](src/files.rs) selects read-only previews, log reloads and the protected configuration editor. UI keeps the reading position when a log reloads and follows its end if already visible. Save conflicts use the same reason for foreground, background and Vim writes.
 
 The [cursor preferences](../../crates/sdk/src/document/cursor.rs) define the ranges used by Editor and Settings. UI calculates movement for held keys. The delay, ramp and horizontal and vertical limits travel together. The host supplies timestamps and preserves unrelated file associations and Vim preferences when saving.
 

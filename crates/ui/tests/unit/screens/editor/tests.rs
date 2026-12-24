@@ -1198,3 +1198,24 @@ fn search_pointer_uses_current_layout_and_measured_prefix() {
     );
     assert_eq!(search.query.cursor(), 1);
 }
+
+#[test]
+fn log_refresh_preserves_the_reader_or_follows_the_end_across_resize() {
+    let mut layout = EditorLayout {
+        document_line_count: 20,
+        visible_capacity: 8,
+        visible_start: 12,
+        ..Default::default()
+    };
+    let following = layout.log_position(3);
+    layout.visible_start = 11;
+    let reading = layout.log_position(3);
+    assert_eq!(following.clone().restore(27, &layout), (19, None));
+    assert_eq!(reading.clone().restore(27, &layout), (11, Some(3)));
+    assert_eq!(reading.clone().restore(4, &layout), (0, Some(3)));
+    layout.visible_capacity = 18;
+    assert_eq!(following.restore(27, &layout), (9, None));
+    assert_eq!(reading.restore(27, &layout), (9, Some(3)));
+    let empty = EditorLayout::default();
+    assert_eq!(empty.log_position(0).restore(2, &empty), (1, None));
+}

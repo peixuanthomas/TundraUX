@@ -311,7 +311,36 @@ pub struct EditorLayout {
     pub(super) read_only_layout_pending: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditorLogPosition {
+    top: usize,
+    cursor: Option<usize>,
+}
+
+impl EditorLogPosition {
+    // The window can resize while a new version of the file is being read.
+    pub fn restore(self, lines: usize, layout: &EditorLayout) -> (usize, Option<usize>) {
+        let last = lines.saturating_sub(layout.visible_capacity.max(1));
+        let top = if self.cursor.is_none() {
+            last
+        } else {
+            self.top.min(last)
+        };
+        (top, self.cursor)
+    }
+}
+
 impl EditorLayout {
+    pub fn log_position(&self, cursor: usize) -> EditorLogPosition {
+        let last = self
+            .document_line_count
+            .saturating_sub(self.visible_capacity.max(1));
+        EditorLogPosition {
+            top: self.visible_start,
+            cursor: (self.visible_start < last).then_some(cursor),
+        }
+    }
+
     pub fn hit_test(&self, x: u16, y: u16) -> Option<EditorHitTarget> {
         if let Some(pdf) = &self.pdf {
             return pdf.action_at((x, y)).map(EditorHitTarget::Pdf);

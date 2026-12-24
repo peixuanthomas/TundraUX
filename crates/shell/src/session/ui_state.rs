@@ -202,7 +202,7 @@ pub(super) enum EditorLoadOperation {
     },
     Reload {
         session: EditorReadSession,
-        position: crate::process_host::registry::editor_files::LogPosition,
+        position: ui::EditorLogPosition,
         old_left_column: usize,
     },
 }

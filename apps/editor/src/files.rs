@@ -76,37 +76,6 @@ impl Open {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LogPosition {
-    capacity: usize,
-    top: usize,
-    cursor: Option<usize>,
-}
-
-impl LogPosition {
-    pub fn capture(lines: usize, capacity: usize, top: usize, cursor: usize) -> Self {
-        let capacity = capacity.max(1);
-        Self {
-            capacity,
-            top,
-            cursor: (top < lines.saturating_sub(capacity)).then_some(cursor),
-        }
-    }
-
-    /// Follow the end only when it was already visible before the reload.
-    pub fn restore(self, lines: usize) -> (usize, Option<usize>) {
-        let last = lines.saturating_sub(self.capacity);
-        (
-            if self.cursor.is_none() {
-                last
-            } else {
-                self.top.min(last)
-            },
-            self.cursor,
-        )
-    }
-}
-
 #[derive(Debug)]
 pub enum SaveError {
     ExternalModification,
@@ -189,17 +158,6 @@ mod tests {
         });
         assert_eq!(report.access, Access::ReadOnly);
         assert!(report.check_replacement(true, false, false).is_err());
-    }
-
-    #[test]
-    fn log_refresh_preserves_the_reader_or_follows_the_end() {
-        assert_eq!(LogPosition::capture(20, 8, 12, 3).restore(27), (19, None));
-        assert_eq!(
-            LogPosition::capture(20, 8, 11, 3).restore(27),
-            (11, Some(3))
-        );
-        assert_eq!(LogPosition::capture(20, 8, 11, 3).restore(4), (0, Some(3)));
-        assert_eq!(LogPosition::capture(0, 0, 0, 0).restore(2), (1, None));
     }
 
     #[test]

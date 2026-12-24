@@ -128,24 +128,12 @@ impl ShellSession {
             return;
         }
         let path = session.reload.path().to_path_buf();
-        let model = self.to_editor_view_model();
-        let area = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let editor_area = match self.shell_layout_for(area) {
-            ui::ShellLayout::Compact(compact) => compact,
-            ui::ShellLayout::Full { main, .. } => main,
-        };
-        let layout = ui::editor_layout(self.editor_content_area(editor_area), &model);
         let (old_left_column, old_cursor) = self
             .app
             .editor_state()
             .map(|state| (state.viewport.left_column, state.cursor.byte_offset))
             .unwrap_or_default();
-        let position = editor_files::LogPosition::capture(
-            layout.document_line_count,
-            layout.visible_capacity,
-            layout.visible_start,
-            old_cursor,
-        );
+        let position = self.editor_current_layout().log_position(old_cursor);
         let id = next_editor_task_id();
         if let Err(error) = self.editor_task_runtime.submit_load_with_owner(
             id,
@@ -676,7 +664,7 @@ impl ShellSession {
                     .source_line_count()
                     .unwrap_or_else(|| state.document.line_count())
                     .max(1);
-                let (top, cursor) = position.restore(new_line_count);
+                let (top, cursor) = position.restore(new_line_count, &self.editor_current_layout());
                 state.viewport.left_column = old_left_column;
                 state.selection = None;
                 let command = match cursor {
