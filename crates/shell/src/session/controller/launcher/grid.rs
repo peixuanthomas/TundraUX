@@ -6,17 +6,27 @@ use tundra_sdk::{
 };
 
 impl ShellSession {
+    pub(super) fn new_launcher_grid(&self) -> Instance<GridTemplate> {
+        let entry = self
+            .window_owner
+            .template_entry(window_launch::WindowApplication::Launcher);
+        let mut app = entry.model::<GridTemplate>();
+        app.update(Event::Preferences {
+            order: Vec::new(),
+            shortcuts: Some(HOME_SHORTCUTS.resolve(None)),
+        });
+        app
+    }
+
     // Rebinding the catalog also refreshes localized names and service permissions.
     pub(super) fn launcher_grid(&self) -> Instance<GridTemplate> {
         let _language = i18n::enter_snapshot(self.language.clone());
-        let mut grid = self.pages.launcher.app.clone().unwrap_or_else(|| {
-            let mut app = crate::process_host::registry::Entry::Launcher.model::<GridTemplate>();
-            app.update(Event::Preferences {
-                order: Vec::new(),
-                shortcuts: Some(HOME_SHORTCUTS.resolve(None)),
-            });
-            app
-        });
+        let mut grid = self
+            .pages
+            .launcher
+            .app
+            .clone()
+            .unwrap_or_else(|| self.new_launcher_grid());
         let mut entries = self
             .available_built_in_applications()
             .into_iter()

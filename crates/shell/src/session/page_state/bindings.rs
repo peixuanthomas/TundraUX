@@ -191,7 +191,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.setup.get_mut(id)?.app.get_mut()?.request_close()),
     }
     launcher: LauncherPageState => Launcher, Launcher {
-        application: |_| Some(Entry::Launcher),
+        application: |state| Some(state.window_owner.template_entry(Entry::Launcher)),
         focus: ShellComponent::Launcher,
         reflow: |state, _| state.sync_launcher_viewport(),
         view: |state, _| Box::new(state.to_launcher_view_model()),
@@ -238,7 +238,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.system_status.get_mut(id)?.dashboard_app.get_mut()?.request_close()),
     }
     command_line: CommandLinePageState => CommandLine {
-        application: |_| Some(Entry::CommandLine),
+        application: |state| Some(state.window_owner.template_entry(Entry::CommandLine)),
         focus: ShellComponent::CommandLine,
         reflow: |_, _| {},
         view: |_, display| Box::new(display.terminal.expect("terminal service for a terminal page").view_model()),

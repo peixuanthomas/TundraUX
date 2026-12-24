@@ -121,10 +121,8 @@ impl ShellSession {
     }
 
     fn launcher_is_remote(&self) -> bool {
-        !matches!(
-            self.window_owner,
-            WindowOwner::Local | WindowOwner::App(WindowApplication::Launcher)
-        )
+        self.window_owner != WindowOwner::Local
+            && !self.window_owner.owns_template(WindowApplication::Launcher)
     }
 
     pub(in crate::session) fn open_launcher(&mut self, platform: &dyn Platform) {
@@ -161,7 +159,7 @@ impl ShellSession {
                 return;
             }
         }
-        self.pages.launcher.app = None;
+        self.pages.launcher.app = Some(self.new_launcher_grid());
         self.pages.launcher.order = storage
             .load_config()
             .map(|c| c.launcher.order)
@@ -783,14 +781,13 @@ impl ShellSession {
         new_session: bool,
     ) {
         if !new_session
-            && (matches!(
-                self.window_owner,
-                WindowOwner::App(WindowApplication::Home | WindowApplication::Launcher)
-            ) || self.window_owner == WindowOwner::Shell
-                && self.can_execute_command_line()
-                && self
-                    .current_launcher_entry(&id)
-                    .is_some_and(|entry| entry.custom.is_some() || entry.terminal.is_some()))
+            && (self.window_owner == WindowOwner::App(WindowApplication::Home)
+                || self.window_owner.owns_template(WindowApplication::Launcher)
+                || self.window_owner == WindowOwner::Shell
+                    && self.can_execute_command_line()
+                    && self
+                        .current_launcher_entry(&id)
+                        .is_some_and(|entry| entry.custom.is_some() || entry.terminal.is_some()))
         {
             self.window_launches
                 .push_back(WindowRequest::LauncherEntry { id });

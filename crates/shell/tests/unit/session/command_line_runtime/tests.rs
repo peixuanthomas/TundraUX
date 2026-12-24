@@ -325,7 +325,8 @@ fn windows_conpty_receives_initial_and_typed_output() {
     let ui_snapshot = Arc::new(snapshot);
     let mut host = CommandLineHost {
         state: CommandLineHostState::Running(pty),
-        app: LazyLock::new(|| crate::process_host::registry::Entry::CommandLine.model()),
+        entry: Entry::CommandLine,
+        app: OnceLock::new(),
         output: None,
         focused: false,
         snapshot_revision,
@@ -1305,7 +1306,7 @@ fn preparing_an_unrelated_page_does_not_start_a_terminal_app_or_pty() {
     let state = crate::ShellSession::new(crate::ShellLaunchConfig::default(), (120, 40));
     let hosts = CommandLineHosts::new(fixture.app.clone());
     let empty = hosts.visible_host(&state);
-    assert!(LazyLock::get(&empty.app).is_none());
+    assert!(empty.app.get().is_none());
     assert!(!empty.is_running());
     assert!(hosts.hosts.is_empty());
 }

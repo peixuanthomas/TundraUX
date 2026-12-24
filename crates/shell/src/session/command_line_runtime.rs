@@ -1,5 +1,6 @@
 //! Connects the Command Line page to the independent terminal runtime.
 use super::terminal_clipboard::{ChildInput, TerminalClipboard, TerminalClipboardAction};
+use crate::process_host::registry::Entry;
 use crate::{InputEvent, InputKey, PageInstanceId};
 use platform::{Platform, SystemCommandShell};
 use ratatui::layout::Rect;
@@ -7,7 +8,7 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, OnceLock};
 use terminal_runtime::pty::{
     DEFAULT_COLUMNS, DEFAULT_ROWS, PtyConfig, PtyProcess, TaskRecorder, TerminalOutput,
 };
@@ -65,7 +66,8 @@ enum CommandLineHostState {
 /// Shell state remains cloneable and deterministic for controller tests.
 pub struct CommandLineHost {
     state: CommandLineHostState,
-    app: LazyLock<Instance<TerminalTemplate>>,
+    entry: Entry,
+    app: OnceLock<Instance<TerminalTemplate>>,
     output: Option<TerminalOutput>,
     focused: bool,
     snapshot_revision: u64,
@@ -79,15 +81,26 @@ pub struct CommandLineHost {
 }
 
 impl CommandLineHost {
-    fn app_mut(&mut self) -> &mut Instance<TerminalTemplate> {
-        LazyLock::force_mut(&mut self.app)
+    fn app(&self) -> &Instance<TerminalTemplate> {
+        self.app.get_or_init(|| self.entry.model())
     }
 
-    pub fn new(watchdog: AppWatchdog) -> Self {
+    fn app_mut(&mut self) -> &mut Instance<TerminalTemplate> {
+        self.app();
+        self.app.get_mut().unwrap()
+    }
+
+    #[cfg(test)]
+    pub(super) fn new(watchdog: AppWatchdog) -> Self {
+        Self::for_entry(watchdog, Entry::CommandLine)
+    }
+
+    fn for_entry(watchdog: AppWatchdog, entry: Entry) -> Self {
         let ui_snapshot = Arc::new(blank_terminal_snapshot());
         Self {
             state: CommandLineHostState::Inactive,
-            app: LazyLock::new(|| crate::process_host::registry::Entry::CommandLine.model()),
+            entry,
+            app: OnceLock::new(),
             output: None,
             focused: false,
             snapshot_revision: 0,
@@ -116,7 +129,7 @@ impl CommandLineHost {
         if !matches!(self.state, CommandLineHostState::Inactive) {
             return;
         }
-        LazyLock::force(&self.app);
+        self.app();
         if let Some(launch) = external {
             self.app_mut().update(TerminalEvent::Program {
                 title: launch.title(),
@@ -153,7 +166,12 @@ impl CommandLineHost {
     fn start_failed(&mut self, error: io::Error) {
         self.lifecycle_file = None;
         self.app_mut().update(TerminalEvent::Failed);
-        let program = self.app.page().program.unwrap_or("tundra-shell").to_owned();
+        let program = self
+            .app()
+            .page()
+            .program
+            .unwrap_or("tundra-shell")
+            .to_owned();
         if let Some(history) = &self.history {
             history.finish(
                 platform::task_history::TaskStatus::Failed,
@@ -276,7 +294,7 @@ impl CommandLineHost {
         }
 
         let lifecycle_file = self.lifecycle_file.take();
-        if self.app.page().program.is_none() && status.code == crate::cli::lifecycle::EXIT_CODE {
+        if self.app().page().program.is_none() && status.code == crate::cli::lifecycle::EXIT_CODE {
             let result = lifecycle_file
                 .as_ref()
                 .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))
@@ -308,7 +326,7 @@ impl CommandLineHost {
             }
         }
 
-        if self.app.page().program.is_none()
+        if self.app().page().program.is_none()
             && status.code == crate::cli::EMBEDDED_RESET_EXIT_CODE as u32
         {
             if let Some(history) = &self.history {
@@ -319,7 +337,8 @@ impl CommandLineHost {
             }
             return CommandLineHostEvent::ResetRequested;
         }
-        if self.app.page().program.is_none() && status.code == crate::COMMAND_LINE_PANIC_EXIT_CODE {
+        if self.app().page().program.is_none() && status.code == crate::COMMAND_LINE_PANIC_EXIT_CODE
+        {
             if let Some(history) = &self.history {
                 history.finish(
                     platform::task_history::TaskStatus::Failed,
@@ -375,7 +394,7 @@ impl CommandLineHost {
                 let event = match key.key {
                     InputKey::Enter
                         if key.phase == ui::InputPhase::Press
-                            || self.app.page().primary == Some(TerminalEffect::Restart) =>
+                            || self.app().page().primary == Some(TerminalEffect::Restart) =>
                     {
                         TerminalEvent::Confirm
                     }
@@ -393,9 +412,7 @@ impl CommandLineHost {
                         TerminalEffect::Restart => {
                             self.install_blank_snapshot();
                             self.output = None;
-                            self.app = LazyLock::new(|| {
-                                crate::process_host::registry::Entry::CommandLine.model()
-                            });
+                            self.app.take();
                             self.state = CommandLineHostState::Inactive;
                         }
                     }
@@ -442,7 +459,7 @@ impl CommandLineHost {
     }
 
     pub fn view_model(&self) -> ui::CommandLineViewModel {
-        let page = self.app.page();
+        let page = self.app().page();
         let process_state = match page.status {
             TerminalStatus::Running => ui::CommandLineProcessState::Running,
             TerminalStatus::Exited(code) => ui::CommandLineProcessState::Exited { code },
@@ -711,7 +728,7 @@ impl Drop for CommandLineHost {
 pub(super) struct CommandLineHosts {
     hosts: HashMap<PageInstanceId, CommandLineHost>,
     tasks: HashMap<PageInstanceId, CommandLineTask>,
-    empty: std::sync::OnceLock<CommandLineHost>,
+    empty: OnceLock<CommandLineHost>,
     watchdog: AppWatchdog,
     window_focused: bool,
     cell_size: (u16, u16),
@@ -734,7 +751,7 @@ impl CommandLineHosts {
         Self {
             hosts: HashMap::new(),
             tasks: HashMap::new(),
-            empty: std::sync::OnceLock::new(),
+            empty: OnceLock::new(),
             watchdog,
             window_focused: true,
             cell_size: (8, 16),
@@ -743,8 +760,12 @@ impl CommandLineHosts {
 
     pub(super) fn visible_host(&self, state: &super::ShellSession) -> &CommandLineHost {
         self.hosts.get(&state.content_page_id()).unwrap_or_else(|| {
-            self.empty
-                .get_or_init(|| CommandLineHost::new(self.watchdog.clone()))
+            self.empty.get_or_init(|| {
+                CommandLineHost::for_entry(
+                    self.watchdog.clone(),
+                    state.window_owner.template_entry(Entry::CommandLine),
+                )
+            })
         })
     }
 
@@ -901,10 +922,12 @@ impl CommandLineHosts {
                 .command_line
                 .get(id)
                 .and_then(|page| page.command_line_external.clone());
-            let host = self
-                .hosts
-                .entry(id)
-                .or_insert_with(|| CommandLineHost::new(self.watchdog.clone()));
+            let host = self.hosts.entry(id).or_insert_with(|| {
+                CommandLineHost::for_entry(
+                    self.watchdog.clone(),
+                    state.window_owner.template_entry(Entry::CommandLine),
+                )
+            });
             if matches!(host.state, CommandLineHostState::Inactive) {
                 changed = true;
                 if let Some(area) = state.command_line_input_area() {
@@ -1016,7 +1039,7 @@ impl CommandLineHosts {
             && host.is_running()
             && host.app_mut().request_close() == Close::Wait
         {
-            if let Some(prompt) = host.app.page().close {
+            if let Some(prompt) = host.app().page().close {
                 state.show_command_line_close_confirmation(id, prompt.clone());
             }
             return true;
@@ -1056,7 +1079,7 @@ impl CommandLineHosts {
             let area = host.view_model().output_area(area);
             let content = ui::command_line_content_area(area, &host.ui_snapshot);
             let running = host.is_running();
-            let embedded = host.app.page().program.is_none();
+            let embedded = host.app().page().program.is_none();
             if let Some(action) =
                 host.clipboard
                     .handle_shortcut(input, content, &host.ui_snapshot, running, embedded)

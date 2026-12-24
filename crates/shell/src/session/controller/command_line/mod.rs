@@ -92,7 +92,13 @@ impl ShellSession {
             .command_line_external
             .as_ref()
             .map_or_else(
-                || i18n::LocalizedText::from(i18n::msg!("shell-command-line")),
+                || {
+                    self.window_owner
+                        .template_entry(window_launch::WindowApplication::CommandLine)
+                        .registered()
+                        .descriptor
+                        .localized_name()
+                },
                 |launch| i18n::LocalizedText::from(launch.title()),
             );
         self.notify_status(title);

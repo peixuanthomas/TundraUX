@@ -261,7 +261,7 @@ macro_rules! applications {
                     name: concat!("app-", $key, "-name"),
                     description: concat!("app-", $key, "-description"),
                     type_label: "Built-in application",
-                    admin_only: matches!($(Entry::$direct)? $($route)?, Entry::CommandLine),
+                    admin_only: matches!(Factory::$template($app::create), Factory::Terminal(_)),
                     platforms: $platforms,
                 },
                 entry: $(Entry::$direct)? $($route)?,

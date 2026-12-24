@@ -957,7 +957,11 @@ impl Workspace {
                             );
                         }
                         WindowRequest::LauncherEntry { id: entry }
-                            if window.launch.application().is_layer() =>
+                            if window.launch.application().is_layer()
+                                || window
+                                    .launch
+                                    .application()
+                                    .needs(HostService::LaunchCatalog) =>
                         {
                             state
                                 .window_launches

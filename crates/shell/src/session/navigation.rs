@@ -365,17 +365,19 @@ impl ShellSession {
             return;
         }
         let message = match self.active_screen() {
-            ShellScreen::Launcher => i18n::msg!("shell-launcher"),
-            ShellScreen::Explorer => i18n::msg!("shell-explorer"),
-            ShellScreen::Editor => i18n::msg!("shell-editor"),
-            ShellScreen::Logs => i18n::msg!("shell-logs"),
+            ShellScreen::Launcher
+            | ShellScreen::Explorer
+            | ShellScreen::Editor
+            | ShellScreen::Logs
+            | ShellScreen::SystemStatus
+            | ShellScreen::Browser
+            | ShellScreen::Clock => i18n::msg!(
+                self.page_application()
+                    .expect("application page")
+                    .name_key()
+            ),
             ShellScreen::Diagnostics => i18n::msg!("shell-diagnostics"),
-            ShellScreen::SystemStatus => i18n::msg!("shell-system-status"),
             ShellScreen::Settings => i18n::msg!("settings-ready"),
-            ShellScreen::Browser => {
-                i18n::msg!(window_launch::WindowApplication::Browser.name_key())
-            }
-            ShellScreen::Clock => i18n::msg!("shell-clock"),
             _ => i18n::msg!("shell-ready"),
         };
         self.notify_status(message);

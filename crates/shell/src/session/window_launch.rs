@@ -298,7 +298,10 @@ impl WindowLaunch {
                 Factory::Logs(_) => state.open_logs(),
                 Factory::Settings(_) => state.open_settings(),
                 Factory::Dashboard(_) => state.open_system_status(),
-                _ => unreachable!("layer and service launches use a typed payload"),
+                Factory::Grid(_) => state.open_launcher(platform),
+                Factory::Web(_) => state.open_browser(None),
+                Factory::Terminal(_) => state.open_terminal_page(None, None, None, false),
+                Factory::Table(_) => unreachable!("management requires a service scope"),
             },
             Self::Browser { url } => state.open_browser(url),
             Self::CommandLine {
@@ -386,11 +389,8 @@ impl ShellSession {
                 return;
             }
             self.enter_new_page(ShellScreen::Browser);
-            let page = &mut *self.pages.browser;
-            let browser = browser_host::application(&mut page.app);
-            let model = tundra_sdk::App::page(browser);
-            page.view.labels = model.labels.clone();
-            let title = model.title;
+            let entry = self.window_owner.template_entry(Entry::Browser);
+            let title = self.pages.browser.start(entry);
             self.notify_status(title);
             self.refresh_hit_map();
         }
@@ -414,6 +414,14 @@ impl ShellSession {
             WindowOwner::Shell => true,
             WindowOwner::App(_) if new_session => true,
             WindowOwner::App(owner) if owner == launch.application() => false,
+            WindowOwner::App(_)
+                if matches!(
+                    launch,
+                    WindowLaunch::CommandLine { .. } | WindowLaunch::Browser { .. }
+                ) && self.window_owner.owns_template(launch.application()) =>
+            {
+                false
+            }
             WindowOwner::App(owner)
                 if matches!(launch, WindowLaunch::ExplorerPath { .. })
                     && owner.needs(HostService::Directory) =>

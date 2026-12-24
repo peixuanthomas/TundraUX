@@ -138,6 +138,28 @@ fn engine_status(view: &ui::browser::EngineView) -> web::Engine {
 }
 
 impl BrowserPageState {
+    pub(super) fn start(&mut self, entry: window_launch::WindowApplication) -> tundra_sdk::Text {
+        let (app, effects) = entry.launch::<WebTemplate>();
+        let model = app.page();
+        self.view.labels = model.labels.clone();
+        self.view.data = model.library.clone();
+        let title = model.title;
+        self.app = Some(app);
+        self.queue_navigation(effects);
+        title
+    }
+
+    fn queue_navigation(&mut self, effects: Vec<web::Effect>) {
+        for effect in effects {
+            match effect {
+                web::Effect::Open(links) => self.links.extend(links),
+                web::Effect::Go(url) => self.commands.push_back(Command::Navigate(url)),
+                web::Effect::NewTab(url) => self.commands.push_back(Command::NewTab(url)),
+                _ => {}
+            }
+        }
+    }
+
     fn prompt_open(&self) -> bool {
         self.view.modal()
             || self.picker.is_some()
@@ -166,13 +188,8 @@ impl BrowserPageState {
             tab: self.view.page.tab,
             links: std::mem::take(&mut self.links).into(),
         };
-        for effect in application(&mut self.app).update(event) {
-            self.commands.push_back(match effect {
-                web::Effect::Go(url) => Command::Navigate(url),
-                web::Effect::NewTab(url) => Command::NewTab(url),
-                _ => unreachable!("open links"),
-            });
-        }
+        let effects = application(&mut self.app).update(event);
+        self.queue_navigation(effects);
     }
 }
 

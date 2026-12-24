@@ -222,7 +222,9 @@ impl AppHost<Pages> {
         // AppHosts send pixels to Shell. Only Shell may write terminal graphics commands.
         let picker = ui::EditorImagePicker::for_workspace(width, height);
         match application {
-            WindowApplication::Home | WindowApplication::Launcher => {
+            entry
+                if entry == WindowApplication::Home || entry.needs(HostService::LaunchCatalog) =>
+            {
                 self.view.icons = LauncherIconRuntime::spawn(
                     self.view.platform.clone(),
                     picker,

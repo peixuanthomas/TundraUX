@@ -378,7 +378,12 @@ pub(in crate::session) fn component_message(
         ShellComponent::FirstRunGuide => i18n::msg!("ui-shell-guide-title"),
         ShellComponent::Home => i18n::msg!("shell-component-home"),
         ShellComponent::ClockButton => i18n::msg!("shell-component-clock-button"),
-        ShellComponent::Browser => i18n::msg!(window_launch::WindowApplication::Browser.name_key()),
+        ShellComponent::Browser => i18n::msg!(
+            state
+                .window_owner
+                .template_entry(window_launch::WindowApplication::Browser)
+                .name_key()
+        ),
         ShellComponent::Clock => i18n::msg!("shell-component-clock"),
         ShellComponent::ClockNewButton => i18n::msg!("shell-component-clock-new-button"),
         ShellComponent::ClockEntryList => i18n::msg!("shell-component-clock-entry-list"),
