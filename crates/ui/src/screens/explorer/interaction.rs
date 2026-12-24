@@ -187,8 +187,12 @@ impl ExplorerInteraction {
         let target = movement
             .target(current, locations.len(), 1, enabled)
             .or_else(|| match movement {
-                ListNavigation::Previous => (0..locations.len()).rfind(enabled),
-                ListNavigation::Next => (0..locations.len()).find(enabled),
+                ListNavigation::Previous => {
+                    ListNavigation::Last.target(current, locations.len(), 1, enabled)
+                }
+                ListNavigation::Next => {
+                    ListNavigation::First.target(current, locations.len(), 1, enabled)
+                }
                 _ => None,
             });
         if let Some(target) = target {
