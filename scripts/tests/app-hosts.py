@@ -43,18 +43,19 @@ for slug in ("tasks", "users", "services", "processes", "network", "disks", "fir
 def hosts(guardian):
     # Worker arguments contain the same session ID as workspace.title.<id>.
     result = {}
-    for children in Path(f"/proc/{guardian}/task").glob("*/children"):
-        try:
-            pids = children.read_text().split()
-        except (ProcessLookupError, FileNotFoundError):
+    # Linux provides ppid in stat even when the optional task/children files are absent.
+    for process in Path("/proc").iterdir():
+        if not process.name.isdecimal():
             continue
-        for pid in pids:
-            try:
-                args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
-            except (ProcessLookupError, FileNotFoundError):
+        try:
+            fields = (process / "stat").read_bytes().rsplit(b") ", 1)[1].split()
+            if int(fields[1]) != guardian:
                 continue
-            if args[1:2] == [b"__workspace-worker"] and args[3] not in (b"shell", b"services"):
-                result[args[3].decode()] = int(pid)
+            args = (process / "cmdline").read_bytes().split(b"\0")
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        if args[1:2] == [b"__workspace-worker"] and args[3] not in (b"shell", b"services"):
+            result[args[3].decode()] = int(process.name)
     return result
 
 
