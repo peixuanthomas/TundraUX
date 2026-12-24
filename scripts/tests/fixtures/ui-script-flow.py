@@ -167,8 +167,10 @@ def vim(files):
     until(lambda _: first.read_text() == "LEFT_FIRST_FILE\n", "saving inside the left Vim window")
     assert second.read_text() == "SECOND_FILE\n"
 
-    right = windows(ui.snapshot())[second.name]
-    click_position(right.rect)
+    # The file can reach disk before Vim reports its windows as actionable again.
+    saved = windows(ui.wait(id=right.id))
+    assert saved[second.name].id == right.id
+    click_position(saved[second.name].rect)
     frame = focused(second)
     assert windows(frame)[first.name].id == left.id and not windows(frame)[first.name].focused
     prefix_and_write("RIGHT_")
