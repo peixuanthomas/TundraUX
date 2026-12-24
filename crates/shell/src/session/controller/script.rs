@@ -914,16 +914,20 @@ impl ShellSession {
                         self.pages.editor.script.drag = Some((Pane::Source, grab));
                     }
                 }
-                if hit == Some(Hit::ExpressionInput) {
+                if hit == Some(Hit::ExpressionInput)
+                    && let Some(area) = layout.expression_edit_area()
+                {
                     self.pages.editor.script.focus = Pane::Expression;
                     self.pages.editor.script.detail = Pane::Expression;
                     self.pages.editor.script.selected_action = None;
                     self.pages.editor.script.expression.set_focused(true);
+                    let mut mouse = mouse;
+                    mouse.position.column = mouse.column().max(area.x);
                     self.pages
                         .editor
                         .script
                         .expression
-                        .handle_event_borderless(InputEvent::Mouse(mouse), layout.expression_input);
+                        .handle_event_borderless(InputEvent::Mouse(mouse), area);
                 }
                 if let Some(Hit::Scrollbar(pane)) = hit {
                     if let Some((_, bar)) = layout

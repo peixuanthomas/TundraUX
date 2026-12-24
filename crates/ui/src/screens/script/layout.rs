@@ -5,6 +5,8 @@ use crate::components::{
 };
 use crate::{EditorHitTarget, EditorLayout, EditorScrollbarLayout, right_aligned_actions};
 
+pub(super) const EXPRESSION_PREFIX: &str = "> ";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScriptHitTarget {
     Editor(EditorHitTarget),
@@ -26,6 +28,7 @@ pub struct ScriptLayout {
     pub panes: Vec<(ScriptPane, Rect)>,
     pub output_area: Rect,
     pub expression_input: Rect,
+    expression_edit_area: Option<Rect>,
     pub status: Rect,
     pub actions: Vec<(ScriptAction, Rect)>,
     pub(super) action_bar: crate::components::PageActionBarLayout,
@@ -43,6 +46,10 @@ impl ScriptLayout {
             .iter()
             .find(|(candidate, _)| *candidate == pane)
             .map_or(Rect::default(), |(_, area)| *area)
+    }
+
+    pub fn expression_edit_area(&self) -> Option<Rect> {
+        self.expression_edit_area
     }
 
     pub fn list_scroll(&self, pane: ScriptPane) -> Option<Scrollbar> {
@@ -66,7 +73,7 @@ impl ScriptLayout {
                 return Some(ScriptHitTarget::Tab(*pane));
             }
         }
-        if contains_point(self.expression_input, x, y) {
+        if self.expression_edit_area.is_some() && contains_point(self.expression_input, x, y) {
             return Some(ScriptHitTarget::ExpressionInput);
         }
         for (pane, scrollbar) in &self.scrollbars {
@@ -398,6 +405,11 @@ pub fn script_layout(area: Rect, model: &ScriptViewModel) -> ScriptLayout {
         panes,
         output_area,
         expression_input,
+        expression_edit_area: model
+            .actions
+            .expression
+            .enabled
+            .then(|| TextInput::borderless_edit_area(expression_input, EXPRESSION_PREFIX)),
         status,
         actions,
         action_bar,

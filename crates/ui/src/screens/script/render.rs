@@ -1,3 +1,4 @@
+use super::layout::EXPRESSION_PREFIX;
 use super::*;
 use crate::components::{
     Button, ButtonEmphasis, DialogLayout, Scrollbar, SidebarWorkspaceLayout, Surface,
@@ -261,12 +262,12 @@ pub fn render_script_images_with_layout(
             .with_capture_name(i18n::tr!("script-expression"))
             .with_placeholder(i18n::tr!("script-expression-placeholder"));
         input.set_focused(model.focus == ScriptPane::Expression && model.selected_action.is_none());
-        input.state.disabled = !model.actions.expression.enabled;
+        input.state.disabled = layout.expression_edit_area().is_none();
         input.render_borderless_frame_with_prefix(
             frame,
             layout.expression_input,
             &DialogLayout::body_theme(context),
-            "> ",
+            EXPRESSION_PREFIX,
         );
     }
     let mut status = model.state.status.label().render_current();
