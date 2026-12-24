@@ -260,7 +260,7 @@ fn choosing_an_option_returns_to_the_form_before_enter_moves_on() {
     assert_eq!(form.choice.as_ref().unwrap().values, ["Administrator"]);
     assert_eq!(
         form.handle_event(InputEvent::key(Key::Enter), area),
-        FormEvent::Changed
+        FormEvent::Choice { field: 0, index: 1 }
     );
     assert_eq!(form.fields[0].value, "Administrator");
     assert!(form.choice.is_none());
