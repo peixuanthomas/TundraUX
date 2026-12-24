@@ -142,6 +142,7 @@ mod tests {
     #[test]
     fn setup_selects_a_scrolled_palette_on_release() {
         let mut state = state(ShellScreen::FirstRunSetup);
+        let _language = i18n::enter_snapshot(state.language.clone());
         state.terminal_size = (108, 20);
         focus_setup_theme(&mut state);
         state.apply_input(InputEvent::from_key_label("End"));
@@ -168,6 +169,7 @@ mod tests {
                         .unwrap()
         );
         let area = layout.options("SetupTheme")[0];
+        assert!(!area.is_empty());
         let point = (area.x, area.y);
         state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
         assert_eq!(
@@ -275,6 +277,7 @@ mod tests {
     #[test]
     fn setup_focus_routes_wheel_in_compact_keyboard_layout_and_keeps_drag_offset() {
         let mut state = state(ShellScreen::FirstRunSetup);
+        let _language = i18n::enter_snapshot(state.language.clone());
         state.terminal_size = (108, 20);
         focus_setup_theme(&mut state);
         let initial = state.to_setup_view_model();
@@ -761,6 +764,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn ensure_setup_focus_visible_in(&mut self, main: Rect) {
+        let _language = i18n::enter_snapshot(self.language.clone());
         let model = self.to_setup_view_model();
         let layout = ui::setup_layout(main, &model);
         layout.ensure_focus_visible(&model, &mut self.pages.setup.interaction);
