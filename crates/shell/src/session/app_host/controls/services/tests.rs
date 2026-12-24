@@ -8,6 +8,9 @@ use ui::{InputEvent, Key, RenderContext};
 use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
 use workspace_protocol::{ServiceDomain, ServiceError, ServiceVersion};
 
+#[path = "../../../../../tests/unit/session/package_template.rs"]
+mod package_template;
+
 fn fixture(config: ServiceDomain, check: impl FnOnce(&mut Services)) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();

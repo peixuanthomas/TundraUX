@@ -410,7 +410,7 @@ Set `TUNDRA_PERF_TRACE=/absolute/path/trace.jsonl` for optional per-frame and pe
 
 Session workflow tests are grouped by feature under [`tests/unit/session/workflows/`](tests/unit/session/workflows/). To run only the clock workflows, use `cargo test --locked -p shell --lib session::tests::clock::`.
 
-The Launcher cache test checks text and PNG icons with the theme directory unavailable, then verifies that a disk edit takes effect after an explicit refresh. Package keyboard tests check the focus order for the available actions on each platform.
+The Launcher cache test checks text and PNG icons with the theme directory unavailable, then verifies that a disk edit takes effect after an explicit refresh. Package keyboard tests check the focus order for the available actions on each platform. The [package template test](tests/unit/session/package_template.rs) drives wide and compact frames with keys, a mouse and touch-style presses. It uses automation coordinates to verify the selected package and exercise the service confirmation and policy check with a fixture package list.
 
 ```sh
 cargo build --locked -p shell
