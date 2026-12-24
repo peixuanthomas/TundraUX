@@ -173,7 +173,7 @@ pub(in crate::session) struct ManagementState {
     output_scroll: u16,
     details_scroll: u16,
     details_horizontal_scroll: u16,
-    pub(in crate::session) details_only: bool,
+    pub(in crate::session) detail_pane: ui::components::DetailPane<ui::components::WorkspaceFocus>,
     query_job: Option<ManagementJob>,
     scheduled_preview: Option<ManagementJob>,
     draft_job: Option<ManagementJob>,
@@ -337,6 +337,15 @@ impl ManagementState {
         }
         self.snapshot = snapshot;
         self.publish_records();
+    }
+
+    fn can_return_from_details(&self) -> bool {
+        self.detail_pane.is_expanded()
+            && (self.snapshot.details_complete
+                || self.application.page().details_mode
+                    == tundra_sdk::management::DetailsMode::MergeRow
+                || self.problem.is_some()
+                || self.snapshot.rows.is_empty())
     }
 
     fn can_show_details(&self) -> bool {
@@ -1753,7 +1762,7 @@ impl ShellSession {
                             )
                         })
                         .collect::<Vec<_>>();
-                if s.details_only {
+                if s.detail_pane.is_expanded() {
                     details.extend(s.snapshot.notices.iter().cloned());
                 }
                 details.join("\n")
@@ -1812,7 +1821,7 @@ impl ShellSession {
             output_scroll: s.output_scroll,
             details_scroll: s.details_scroll,
             details_horizontal_scroll: s.details_horizontal_scroll,
-            details_only: s.details_only,
+            details_only: s.detail_pane.is_expanded(),
             details_expansion: self.details_motion.as_ref()
                 .filter(|(page, _)| *page == self.active_page_id())
                 .map(|(_, motion)| motion.value()),

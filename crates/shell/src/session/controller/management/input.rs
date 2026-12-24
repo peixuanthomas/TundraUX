@@ -17,10 +17,7 @@ impl ShellSession {
         let action = if state.filtering {
             BackAction::Cancel
         } else if state.terminal_mode && state.application.page().output_visible
-            || state.details_only
-                && (state.snapshot.details_complete
-                    || state.problem.is_some()
-                    || state.snapshot.rows.is_empty())
+            || state.can_return_from_details()
         {
             BackAction::PreviousPage
         } else {
@@ -206,19 +203,7 @@ impl ShellSession {
             return;
         }
         if key.modifiers.alt && matches!(key.key, InputKey::PageUp | InputKey::PageDown) {
-            self.pages.management.management_state.details_scroll = if key.key == InputKey::PageUp {
-                self.pages
-                    .management
-                    .management_state
-                    .details_scroll
-                    .saturating_sub(5)
-            } else {
-                self.pages
-                    .management
-                    .management_state
-                    .details_scroll
-                    .saturating_add(5)
-            };
+            self.scroll_management_details(key);
             return;
         }
         if self.pages.management.management_state.terminal_mode {
@@ -358,21 +343,11 @@ impl ShellSession {
         }
         match key.key {
             InputKey::Escape
-                if (self
+                if self
                     .pages
                     .management
                     .management_state
-                    .snapshot
-                    .details_complete
-                    || self.pages.management.management_state.problem.is_some()
-                    || self
-                        .pages
-                        .management
-                        .management_state
-                        .snapshot
-                        .rows
-                        .is_empty())
-                    && self.pages.management.management_state.details_only =>
+                    .can_return_from_details() =>
             {
                 self.toggle_management_details();
             }
@@ -478,74 +453,58 @@ impl ShellSession {
     }
 
     pub(super) fn toggle_management_details(&mut self) {
-        if !self.pages.management.management_state.can_show_details()
-            && !self.pages.management.management_state.details_only
-        {
+        use ui::components::WorkspaceFocus;
+
+        let state = &mut self.pages.management.management_state;
+        let page = state.application.page();
+        let menu_only = page.menu_only;
+        let paged = page.paged_sort;
+        let closing = state.detail_pane.is_expanded();
+        if closing {
+            state.detail_pane.restore(&mut state.workspace_focus);
+        } else if state.can_show_details() {
+            if menu_only {
+                state.workspace_focus = if state.actions_focused {
+                    WorkspaceFocus::Actions
+                } else {
+                    WorkspaceFocus::List
+                };
+            }
+            state
+                .detail_pane
+                .expand(&mut state.workspace_focus, WorkspaceFocus::Details);
+        } else {
             return;
         }
-        self.pages.management.management_state.details_only =
-            !self.pages.management.management_state.details_only;
-        self.pages.management.management_state.details_scroll = 0;
-        self.pages
-            .management
-            .management_state
-            .details_horizontal_scroll = 0;
-        let workspace = self
-            .management_workspace_model(&self.management_actions())
-            .is_some();
-        self.pages.management.management_state.actions_focused = !workspace;
-        if workspace {
-            self.focus_management_workspace(
-                if self.pages.management.management_state.details_only {
-                    ui::components::WorkspaceFocus::Details
-                } else {
-                    ui::components::WorkspaceFocus::List
-                },
-            );
+        state.details_scroll = 0;
+        state.details_horizontal_scroll = 0;
+        let focus = state.workspace_focus;
+        if menu_only {
+            state.actions_focused = focus != WorkspaceFocus::List;
+        } else {
+            self.focus_management_workspace(focus);
         }
-        if self
-            .pages
-            .management
-            .management_state
-            .application
-            .page()
-            .paged_sort
-            && !self.pages.management.management_state.details_only
-        {
-            if let Some(query) = &mut self.pages.management.management_state.query {
+        let state = &mut self.pages.management.management_state;
+        if paged && closing {
+            if let Some(query) = &mut state.query {
                 query.target = None;
             }
             self.clamp_management_scroll();
             return;
         }
-        if self.pages.management.management_state.problem.is_some()
-            || self
-                .pages
-                .management
-                .management_state
-                .snapshot
-                .rows
-                .is_empty()
-            || self
-                .pages
-                .management
-                .management_state
-                .snapshot
-                .details_complete
+        if state.problem.is_some()
+            || state.snapshot.rows.is_empty()
+            || state.snapshot.details_complete
         {
             self.clamp_management_scroll();
             return;
         }
-        let target = self
-            .pages
-            .management
-            .management_state
-            .snapshot
-            .rows
-            .get(self.pages.management.management_state.selected)
-            .map(|row| row.id.clone());
-        if let Some(query) = &mut self.pages.management.management_state.query {
-            query.target = target;
+        if let Some(query) = &mut state.query {
+            query.target = state
+                .snapshot
+                .rows
+                .get(state.selected)
+                .map(|row| row.id.clone());
         }
         self.refresh_management();
     }
@@ -578,7 +537,7 @@ impl ShellSession {
                 }
                 query.target = None;
             }
-            state.details_only = false;
+            state.detail_pane = ui::components::DetailPane::Split;
             state.list_scroll_explicit = false;
             state.actions_focused = false;
             self.refresh_management();

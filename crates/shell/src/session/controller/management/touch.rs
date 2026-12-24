@@ -304,6 +304,21 @@ impl ShellSession {
                 .min(end),
         );
     }
+    pub(super) fn scroll_management_details(&mut self, key: &KeyInput) {
+        let layout =
+            ui::management_layout(self.management_main(), &self.to_management_view_model());
+        for bar in layout.scrollbars {
+            if matches!(
+                bar.target,
+                ui::ManagementScrollTarget::Details | ui::ManagementScrollTarget::DetailsColumns
+            ) && let Some(offset) = bar.offset_for_key(key)
+            {
+                self.set_management_scroll(bar.target, offset, bar);
+                break;
+            }
+        }
+    }
+
     fn set_management_scroll(
         &mut self,
         target: ui::ManagementScrollTarget,

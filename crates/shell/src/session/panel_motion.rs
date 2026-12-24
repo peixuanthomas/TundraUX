@@ -18,7 +18,13 @@ impl ShellSession {
             return false;
         }
         let page = self.active_page_id();
-        let target = if self.pages.management.management_state.details_only {
+        let target = if self
+            .pages
+            .management
+            .management_state
+            .detail_pane
+            .is_expanded()
+        {
             1_000
         } else {
             0

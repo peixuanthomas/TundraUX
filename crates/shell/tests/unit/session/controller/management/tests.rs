@@ -226,7 +226,10 @@ fn backup_detail_queries_keep_the_page_and_clear_the_target_when_closed() {
             ..Default::default()
         });
         state.query.as_mut().unwrap().target = Some(selected_id.clone());
-        state.details_only = true;
+        state.detail_pane.expand(
+            &mut state.workspace_focus,
+            ui::components::WorkspaceFocus::Details,
+        );
         let mut detail = ManagementSnapshot::default();
         let mut row = state.snapshot.rows[0].clone();
         row.detail = vec![("Difference".into(), "Only this record was read".into())];
@@ -264,8 +267,21 @@ fn backup_detail_queries_keep_the_page_and_clear_the_target_when_closed() {
                 .any(|action| action.id == "backups_next_page")
         );
         assert!(!state.snapshot.details_complete);
-        session.toggle_management_details();
-        assert!(!session.pages.management.management_state.details_only);
+        if authorized {
+            let escape = KeyInput::new(InputKey::Escape);
+            assert!(session.management_local_back(&escape).is_some());
+            session.handle_management_key(&escape);
+        } else {
+            session.toggle_management_details();
+        }
+        assert!(
+            !session
+                .pages
+                .management
+                .management_state
+                .detail_pane
+                .is_expanded()
+        );
         assert!(
             session
                 .pages
@@ -493,12 +509,19 @@ fn failed_empty_management_queries_expose_complete_details_without_retry_or_auth
                 session.handle_management_key(&KeyInput::new(InputKey::F(4)));
             }
             let state = &session.pages.management.management_state;
-            assert!(state.details_only);
+            assert!(state.detail_pane.is_expanded());
             assert!(state.query_job.is_none() && state.operation_job.is_none());
             assert!(state.form.is_none());
             assert!(session.to_management_view_model().details.contains(native));
             session.handle_management_key(&KeyInput::new(InputKey::Escape));
-            assert!(!session.pages.management.management_state.details_only);
+            assert!(
+                !session
+                    .pages
+                    .management
+                    .management_state
+                    .detail_pane
+                    .is_expanded()
+            );
         }
     }
 }
@@ -538,7 +561,14 @@ fn empty_management_information_keeps_full_requirements_and_backup_guidance_reac
             .position(|(action, _)| action.id == "query_details")
             .unwrap();
         session.activate_management_action(index);
-        assert!(session.pages.management.management_state.details_only);
+        assert!(
+            session
+                .pages
+                .management
+                .management_state
+                .detail_pane
+                .is_expanded()
+        );
         assert!(
             session
                 .pages
@@ -2032,8 +2062,18 @@ fn management_toolbar_shortcuts_match_clicks() {
             clicked.pages.management.management_state.filtering
         );
         assert_eq!(
-            keyed.pages.management.management_state.details_only,
-            clicked.pages.management.management_state.details_only
+            keyed
+                .pages
+                .management
+                .management_state
+                .detail_pane
+                .is_expanded(),
+            clicked
+                .pages
+                .management
+                .management_state
+                .detail_pane
+                .is_expanded()
         );
         assert_eq!(
             keyed.pages.management.management_state.terminal_mode,
@@ -3528,10 +3568,17 @@ fn complete_details_toggle_preserves_authorized_rows_and_query() {
         let snapshot = state.snapshot.clone();
         let query = state.query.clone();
         session.toggle_management_details();
-        assert!(session.pages.management.management_state.details_only);
+        assert!(
+            session
+                .pages
+                .management
+                .management_state
+                .detail_pane
+                .is_expanded()
+        );
         session.handle_management_key(&KeyInput::new(InputKey::Escape));
         let state = &session.pages.management.management_state;
-        assert!(!state.details_only);
+        assert!(!state.detail_pane.is_expanded());
         assert_eq!(state.snapshot, snapshot);
         assert_eq!(state.snapshot.rows.len(), 2);
         assert_eq!(state.query, query);

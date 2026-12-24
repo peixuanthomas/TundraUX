@@ -175,6 +175,7 @@ Changing a selected record or batch also cancels pending action presses, includi
 
 - `DataTable` provides a separate header band, full-row selection and pointer feedback, sorting, and column-width calculation.
 - `ListViewport` maps measured rows to record indices and reveals a focused row on request. `ListNavigation` uses the measured page size and can skip rows the caller marks as unavailable. `ListPointerSelection` classifies single selection, toggles and ranges while preserving each view's modifier handling.
+- `DetailPane` restores the launching control after a full detail view closes. The scrollbar uses the visible row count for paging, shared by list details, management tables and logs.
 - `SidebarWorkspaceLayout` provides a padded navigation surface, list, and detail columns, switching to top navigation and a vertical layout in narrow windows.
 - The [shortcut mapper](src/components/shortcuts.rs) resolves the SDK keys displayed in help. [TableSort](src/table_sort.rs) cycles columns, compares cells and keeps a selected record with its row.
 - Packages, management tables and Logs use the same row viewport for rendering and hit testing, and the same column ordering rules with their own sort values. Logs places details beneath the list in narrow panes. Source availability notices use the full list and detail area.

@@ -2,6 +2,7 @@ use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Margin, Rect};
 
+use super::{Key, KeyInput, ListNavigation, ListViewport};
 use crate::RenderContext;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -157,6 +158,19 @@ impl<T> ScrollbarLayout<T> {
     pub fn hit_test(&self, point: (u16, u16)) -> bool {
         self.orientation().hit_test(self.track, point)
     }
+    pub fn offset_for_key(&self, key: &KeyInput) -> Option<usize> {
+        let navigation = if self.horizontal && key.is_press_like() {
+            match key.key {
+                Key::Left => ListNavigation::Previous,
+                Key::Right => ListNavigation::Next,
+                _ => return None,
+            }
+        } else {
+            ListNavigation::from_key(key)?
+        };
+        Some(ListViewport::new(self.content_len, self.viewport_len, self.offset).scroll(navigation))
+    }
+
     pub fn offset_at(&self, point: (u16, u16), grab: u16) -> usize {
         let (coordinate, start, length, thumb) = if self.horizontal {
             (point.0, self.track.x, self.track.width, self.thumb.width)

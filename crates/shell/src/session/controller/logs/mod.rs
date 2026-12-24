@@ -975,12 +975,13 @@ impl ShellSession {
             self.cancel_logs_pointer_gesture();
         }
         if detail_navigation {
-            self.pages.logs.logs_state.detail_scroll = self
-                .pages
-                .logs
-                .logs_state
-                .detail_scroll
-                .saturating_add_signed(if key.key == InputKey::PageUp { -5 } else { 5 });
+            if let Some(main) = self.logs_main_area() {
+                let layout = ui::logs_layout(main, &self.to_logs_display_model());
+                self.pages.logs.logs_state.detail_scroll = layout
+                    .detail_scrollbar
+                    .and_then(|bar| bar.offset_for_key(key))
+                    .unwrap_or(0);
+            }
             return;
         }
         if matches!(

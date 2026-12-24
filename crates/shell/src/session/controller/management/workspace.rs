@@ -20,8 +20,8 @@ impl ShellSession {
         };
         let state = &mut self.pages.management.management_state;
         state.workspace_focus = focus;
-        if focus == WorkspaceFocus::List && state.details_only {
-            state.details_only = false;
+        if focus == WorkspaceFocus::List && state.detail_pane.is_expanded() {
+            state.detail_pane = ui::components::DetailPane::Split;
             if let Some(query) = &mut state.query {
                 query.target = None;
             }
@@ -31,8 +31,10 @@ impl ShellSession {
             focus,
             WorkspaceFocus::Navigation | WorkspaceFocus::Actions | WorkspaceFocus::Advanced
         );
-        if !group.contains(&state.selected_action) {
-            state.selected_action = group.first().copied().unwrap_or(0);
+        if let Some(&first) = group.first()
+            && !group.contains(&state.selected_action)
+        {
+            state.selected_action = first;
         }
     }
 
@@ -141,24 +143,7 @@ impl ShellSession {
             return true;
         }
         if workspace.focus == WorkspaceFocus::Details {
-            let scroll = if matches!(key.key, InputKey::Left | InputKey::Right) {
-                &mut self
-                    .pages
-                    .management
-                    .management_state
-                    .details_horizontal_scroll
-            } else {
-                &mut self.pages.management.management_state.details_scroll
-            };
-            *scroll = match key.key {
-                InputKey::Up | InputKey::Left => scroll.saturating_sub(1),
-                InputKey::Down | InputKey::Right => scroll.saturating_add(1),
-                InputKey::PageUp => scroll.saturating_sub(5),
-                InputKey::PageDown => scroll.saturating_add(5),
-                InputKey::Home => 0,
-                _ => u16::MAX,
-            };
-            self.clamp_management_scroll();
+            self.scroll_management_details(key);
             return true;
         }
         if !matches!(key.key, InputKey::Left | InputKey::Right) {

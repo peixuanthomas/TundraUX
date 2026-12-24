@@ -1242,7 +1242,32 @@ fn logs_detail_drag_and_cancel_do_not_move_the_event_selection() {
         "description\n".repeat(100),
     )];
     state.update_log_records(0);
-    let layout = ui::logs_layout(state.logs_main_area().unwrap(), &state.to_logs_view_model());
+    for (width, height) in [(108, 20), (120, 40)] {
+        state.apply_input(InputEvent::Resize { width, height });
+        let layout = ui::logs_layout(
+            state.logs_main_area().unwrap(),
+            &state.to_logs_display_model(),
+        );
+        let bar = layout.detail_scrollbar.unwrap();
+        state.handle_logs_key(&KeyInput::with_modifiers(
+            InputKey::PageDown,
+            ui::KeyModifiers::SHIFT,
+        ));
+        assert_eq!(
+            state.pages.logs.logs_state.detail_scroll,
+            bar.viewport_len.min(bar.content_len - bar.viewport_len)
+        );
+        assert_eq!(state.pages.logs.logs_state.selected, 0);
+        state.handle_logs_key(&KeyInput::with_modifiers(
+            InputKey::PageUp,
+            ui::KeyModifiers::CTRL,
+        ));
+        assert_eq!(state.pages.logs.logs_state.detail_scroll, 0);
+    }
+    let layout = ui::logs_layout(
+        state.logs_main_area().unwrap(),
+        &state.to_logs_display_model(),
+    );
     let bar = layout.detail_scrollbar.unwrap();
     let pointer = |position: (u16, u16), kind| MouseInput {
         position: ui::Point::new(position.0, position.1),

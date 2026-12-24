@@ -15,7 +15,7 @@ use self::commands::CommandId;
 use self::input::{LastClick, Press, ScrollDrag};
 use self::layout::Hit;
 use crate::components::{
-    BusyIndicator, ContextMenu, FormDialog, SelectionList, SelectionListItem, TextInput,
+    BusyIndicator, ContextMenu, DetailPane, FormDialog, SelectionList, SelectionListItem, TextInput,
 };
 use crate::{ColorCapability, MotionFrame, TableSort};
 
@@ -55,7 +55,7 @@ pub struct ListDetailController {
     summary_scroll: usize,
     details_scroll: usize,
     focus: Focus,
-    return_focus: Option<Focus>,
+    detail_pane: DetailPane<Focus>,
     overlay: Option<Overlay>,
     choice: Option<Choice>,
     area: Rect,
@@ -91,7 +91,7 @@ impl Default for ListDetailController {
             summary_scroll: 0,
             details_scroll: 0,
             focus: Focus::List,
-            return_focus: None,
+            detail_pane: DetailPane::Split,
             overlay: None,
             choice: None,
             area: Rect::default(),
@@ -311,12 +311,11 @@ impl ListDetailController {
     }
 
     fn full_details(&self) -> bool {
-        self.return_focus.is_some()
+        self.detail_pane.is_expanded()
     }
 
     fn close_details(&mut self) {
-        if let Some(focus) = self.return_focus.take() {
-            self.focus = focus;
+        if self.detail_pane.restore(&mut self.focus) {
             self.cancel_pointer();
         }
     }

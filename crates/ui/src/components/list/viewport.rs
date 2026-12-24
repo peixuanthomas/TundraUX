@@ -36,6 +36,14 @@ impl ListViewport {
         self.range().contains(&index).then_some(index)
     }
 
+    pub fn scroll(self, navigation: ListNavigation) -> usize {
+        navigation.index(
+            self.start,
+            self.max_start().saturating_add(1),
+            self.capacity,
+        )
+    }
+
     pub fn reveal(mut self, index: usize) -> Self {
         if self.capacity > 0 && index < self.len {
             self.start = self.start.clamp(

@@ -257,18 +257,8 @@ impl ListDetailController {
                 self.select_at(page, next, None)
             }
             Focus::Details => {
-                let scroll = layout.detail_scroll;
-                let offset = scroll.bar.offset;
-                let next = match key.key {
-                    Key::Up => offset.saturating_sub(1),
-                    Key::Down => offset + 1,
-                    Key::PageUp => offset.saturating_sub(scroll.bar.viewport_len),
-                    Key::PageDown => offset.saturating_add(scroll.bar.viewport_len),
-                    Key::Home => 0,
-                    Key::End => scroll.max(),
-                    _ => return None,
-                };
-                self.set_scroll(Scroller::Details, next.min(scroll.max()));
+                let step = ListNavigation::from_key(&key)?;
+                self.set_scroll(Scroller::Details, layout.detail_scroll.window.scroll(step));
                 None
             }
             Focus::Command(id)
@@ -315,7 +305,7 @@ impl ListDetailController {
                     return None;
                 }
                 let id = self.current.as_ref()?.clone();
-                self.return_focus = Some(std::mem::replace(&mut self.focus, Focus::Details));
+                self.detail_pane.expand(&mut self.focus, Focus::Details);
                 self.details_scroll = 0;
                 self.cancel_pointer();
                 Some(Event::Details(id))

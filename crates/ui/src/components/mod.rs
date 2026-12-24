@@ -77,7 +77,7 @@ pub use rainbow_text::RainbowText;
 pub use roll_text::RollText;
 pub use scrollbar::{Scrollbar, ScrollbarLayout, ScrollbarOrientation};
 pub use shortcuts::AppShortcut;
-pub use sidebar_workspace::{SidebarWorkspaceLayout, WorkspaceFocus};
+pub use sidebar_workspace::{DetailPane, SidebarWorkspaceLayout, WorkspaceFocus};
 pub use skeleton::Skeleton;
 pub use surface::{Panel, Surface};
 pub use tabs::{TabItem, Tabs};

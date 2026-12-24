@@ -206,7 +206,7 @@ impl ShellSession {
             key.key == InputKey::Enter && key.modifiers.shift && !key.has_non_shift_modifier();
         if (!direct && !shortcut)
             || state.filtering
-            || state.details_only
+            || state.detail_pane.is_expanded()
             || state.terminal_mode
             || !self.management_multiselect_available()
         {

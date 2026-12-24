@@ -201,7 +201,7 @@ impl ShellSession {
             }
             _ => return false,
         }
-        state.details_only = false;
+        state.detail_pane = ui::components::DetailPane::Split;
         self.refresh_management();
         true
     }

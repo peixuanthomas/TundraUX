@@ -33,6 +33,35 @@ impl WorkspaceFocus {
     }
 }
 
+/// Expanded details remember their origin independently of the selected record.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum DetailPane<F> {
+    #[default]
+    Split,
+    Expanded(F),
+}
+
+impl<F> DetailPane<F> {
+    pub fn is_expanded(&self) -> bool {
+        matches!(self, Self::Expanded(_))
+    }
+
+    pub fn expand(&mut self, focus: &mut F, details: F) {
+        if !self.is_expanded() {
+            *self = Self::Expanded(std::mem::replace(focus, details));
+        }
+    }
+
+    pub fn restore(&mut self, focus: &mut F) -> bool {
+        if let Self::Expanded(previous) = std::mem::take(self) {
+            *focus = previous;
+            true
+        } else {
+            false
+        }
+    }
+}
+
 /// Navigation and content rectangles shared by painting and pointer capture.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SidebarWorkspaceLayout {

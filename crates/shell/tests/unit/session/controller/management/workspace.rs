@@ -247,3 +247,62 @@ fn management_pointer_and_enter_keep_focus_in_the_activated_region() {
     );
     assert_eq!(session.pages.management.management_state.selected, 0);
 }
+
+#[test]
+fn expanded_details_restore_the_control_that_opened_them() {
+    use ui::components::WorkspaceFocus;
+    let mut session = shortcut_action_state(ManagementKind::Services, "start");
+    session
+        .pages
+        .management
+        .management_state
+        .snapshot
+        .details_complete = true;
+    for origin in [WorkspaceFocus::List, WorkspaceFocus::Actions] {
+        session.focus_management_workspace(origin);
+        session.handle_management_key(&KeyInput::new(InputKey::F(4)));
+        assert_eq!(
+            session.pages.management.management_state.workspace_focus,
+            WorkspaceFocus::Details
+        );
+        session.handle_management_key(&KeyInput::new(InputKey::Escape));
+        let state = &session.pages.management.management_state;
+        assert_eq!(state.workspace_focus, origin);
+        assert_eq!(state.actions_focused, origin == WorkspaceFocus::Actions);
+        assert_eq!(state.snapshot.rows[state.selected].id, "mock-selected-item");
+    }
+}
+
+#[test]
+fn expanded_details_page_by_the_actual_visible_height() {
+    let mut session = shortcut_action_state(ManagementKind::Services, "start");
+    let state = &mut session.pages.management.management_state;
+    state.snapshot.details_complete = true;
+    state.snapshot.details = (0..150)
+        .map(|i| (format!("Row {i}"), "value".into()))
+        .collect();
+    state.publish_records();
+    session.handle_management_key(&KeyInput::new(InputKey::F(4)));
+    for size in [(108, 20), (120, 36), (180, 50)] {
+        session.apply_input(InputEvent::Resize {
+            width: size.0,
+            height: size.1,
+        });
+        let layout = ui::management_layout(
+            session.management_main(),
+            &session.to_management_view_model(),
+        );
+        let page = layout.details_text.height;
+        assert!(page > 0);
+        session.handle_management_key(&KeyInput::new(InputKey::PageDown));
+        assert_eq!(
+            session.pages.management.management_state.details_scroll,
+            page
+        );
+        session.handle_management_key(&KeyInput::with_modifiers(
+            InputKey::PageUp,
+            ui::KeyModifiers::ALT,
+        ));
+        assert_eq!(session.pages.management.management_state.details_scroll, 0);
+    }
+}
