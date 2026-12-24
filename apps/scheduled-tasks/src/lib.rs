@@ -3,7 +3,7 @@
 mod help;
 pub use help::help;
 
-pub mod draft;
+mod draft;
 mod wizard;
 use tundra_sdk::management::{
     Action, Application, Effect, Event, ManagementTemplate, Page, State, Wizard, WizardDefaults,
@@ -142,6 +142,7 @@ impl App<ManagementTemplate> for ScheduledTasks {
                 action: "create_task",
                 lists: &[("service_choices", "service_unit")],
             }),
+            wizard_draft: Some(draft::create),
             advanced_form: Some("edit_task"),
             ..Page::new(
                 "scheduled-tasks",

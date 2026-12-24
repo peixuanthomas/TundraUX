@@ -1,4 +1,9 @@
 //! Data and commands for system administration lists. Native targets stay with the service.
+mod wizard_draft;
+pub use wizard_draft::{
+    DraftEffect, DraftEvent, DraftPage, DraftPathKind, WizardDraft, WizardDraftTemplate,
+};
+
 use crate::help::Key;
 use crate::{
     App, Close, Command, Instance, Launch, ListDetail, Record, Role, Selection, Shortcut, Template,
@@ -486,6 +491,7 @@ pub struct Page<'a> {
     pub empty: Option<Text>,
     pub wizard: &'static [&'static str],
     pub wizard_defaults: Option<WizardDefaults>,
+    pub wizard_draft: Option<fn(Wizard) -> WizardDraft>,
     pub step: Option<&'a Wizard>,
     pub advanced_form: Option<&'static str>,
     pub preferred_pair: Option<(&'static str, &'static str)>,
@@ -522,6 +528,7 @@ impl<'a> Page<'a> {
             empty: None,
             wizard: &[],
             wizard_defaults: None,
+            wizard_draft: None,
             step: None,
             advanced_form: None,
             preferred_pair: None,

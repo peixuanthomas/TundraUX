@@ -106,6 +106,7 @@ Management and Logs page keys move by the number of visible records. The Logs Ho
 Management and Logs edit forms through the same `FormDialog` events. Management retains the service field IDs and checks authorization and the target when the form submits.
 The task history service passes source names to the active management page's refresh rules, then applies the returned plan to the authorized data and local history store.
 Log services submit field values and service links to the Logs application, use its registered rules for live batches and labels, and restore the viewport using UI's selected and visible event IDs.
+Scheduled-task forms send field values and path and preview results to the application-owned SDK draft. The host retains the worker, permission checks and original native task target.
 
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.
 

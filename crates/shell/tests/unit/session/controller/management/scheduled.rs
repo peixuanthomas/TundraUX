@@ -112,7 +112,7 @@ fn script_creation_reaches_time_settings_with_unmodified_pointer_clicks() {
     };
     session.activate_management_item(action, None);
     assert!(
-        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.draft.page.stage=="operation")
+        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.draft.page().step.stage=="operation")
     );
     next(&mut session);
     let layout = ui::management_layout(
@@ -161,7 +161,7 @@ fn script_creation_reaches_time_settings_with_unmodified_pointer_clicks() {
     );
     assert!(form.cancel_label.is_some());
     assert!(
-        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.draft.page.get("script_path")==script.to_str().unwrap())
+        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.draft.page().step.get("script_path")==script.to_str().unwrap())
     );
     assert!(session.poll_scheduled_preview());
     let FormPurpose::Scheduled(wizard) = &session
@@ -175,7 +175,7 @@ fn script_creation_reaches_time_settings_with_unmodified_pointer_clicks() {
     else {
         panic!("wizard");
     };
-    let preview_due = wizard.draft.deadline().unwrap();
+    let preview_due = wizard.draft.page().deadline.unwrap();
     let maximum = Duration::from_secs(1);
     assert_eq!(
         session.scheduled_preview_poll_timeout(preview_due, maximum),
@@ -187,7 +187,7 @@ fn script_creation_reaches_time_settings_with_unmodified_pointer_clicks() {
     );
     click(&mut session, layout.cancel);
     assert!(
-        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.draft.page.stage=="kind")
+        matches!(&session.pages.management.management_state.form.as_ref().unwrap().purpose,FormPurpose::Scheduled(wizard) if wizard.draft.page().step.stage=="kind")
     );
     assert!(!session.poll_scheduled_preview());
     assert_eq!(
@@ -231,19 +231,20 @@ fn changed_fields_and_replaced_forms_reject_old_calendar_previews() {
     else {
         panic!("wizard");
     };
-    wizard
-        .draft
-        .page
-        .values
-        .insert("task_type".into(), "command".into());
+    wizard.draft.update(DraftEvent::Field {
+        id: "task_type".into(),
+        value: "command".into(),
+        choices: Vec::new(),
+    });
     for _ in 0..3 {
-        wizard.draft.page = session
-            .wizard_page(WizardEvent::Next(wizard.draft.page.values))
+        let page = session
+            .wizard_page(WizardEvent::Next(wizard.draft.page().step.values.clone()))
             .unwrap();
+        wizard.draft.update(DraftEvent::Step(page));
     }
-    assert!(wizard.draft.page.preview);
+    assert!(wizard.draft.page().step.preview);
     let (job, _) = session.management_job();
-    wizard.draft.started(job.0.id);
+    wizard.draft.update(DraftEvent::PreviewStarted(job.0.id));
     *job.0.snapshot.lock().unwrap() = Some(Ok(ManagementSnapshot {
         details: vec![(String::new(), "obsolete preview".into())],
         ..Default::default()
@@ -344,12 +345,12 @@ fn existing_native_tasks_use_common_time_fields_and_keep_complex_rules() {
         let FormPurpose::Scheduled(wizard) = &form.purpose else {
             panic!("time wizard");
         };
-        assert_eq!(wizard.draft.page.stage, "kind");
-        assert_eq!(wizard.draft.page.get("schedule_kind"), "weekly");
-        assert_eq!(wizard.draft.page.get("hour"), "09");
-        assert_eq!(wizard.draft.page.get("minute"), "30");
+        assert_eq!(wizard.draft.page().step.stage, "kind");
+        assert_eq!(wizard.draft.page().step.get("schedule_kind"), "weekly");
+        assert_eq!(wizard.draft.page().step.get("hour"), "09");
+        assert_eq!(wizard.draft.page().step.get("minute"), "30");
         assert_eq!(
-            wizard.draft.page.get("day_0"),
+            wizard.draft.page().step.get("day_0"),
             "true",
             "{source}: {wizard:?}"
         );
@@ -365,7 +366,7 @@ fn existing_native_tasks_use_common_time_fields_and_keep_complex_rules() {
             .as_ref()
             .unwrap();
         assert!(
-            matches!(&form.purpose, FormPurpose::Scheduled(wizard) if wizard.draft.page.preview),
+            matches!(&form.purpose, FormPurpose::Scheduled(wizard) if wizard.draft.page().step.preview),
             "{source}: Next did not reach the time step: {form:?}"
         );
         assert!(
