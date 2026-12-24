@@ -1,6 +1,7 @@
-use crate::process_host::registry::editor_dialog::{Change, Dialog};
+use crate::process_host::registry::DOCUMENT;
 use crate::session::*;
 use platform::management::ManagementField;
+use tundra_sdk::document::dialog::{Change, Context};
 
 impl ShellSession {
     pub(in crate::session) fn new_edit_document(&mut self) {
@@ -339,29 +340,18 @@ impl ShellSession {
         let Some(state) = self.app.editor_state() else {
             return;
         };
-        let Some(dialog) = Dialog::open(action, state.is_markdown_reading()) else {
+        let Some(dialog) = (DOCUMENT.dialog.open)(action, state.is_markdown_reading()) else {
             return;
         };
         let metadata = state.document.metadata;
-        let (value, choices) = dialog.values(
-            &self.pages.editor.editor_options,
-            || state.source_display_position(state.cursor.byte_offset),
-            || self.editor_documents().map(|(id, _)| id),
-            || editor_line_ending_label(metadata),
-            metadata.encoding.label(metadata.utf8_bom),
-        );
-        let fields = if dialog.dismiss_only() {
-            vec![]
-        } else {
-            vec![ManagementField {
-                id: "value".into(),
-                label: dialog.title(),
-                value,
-                choices,
-                ..Default::default()
-            }]
-        };
-        self.config_form(dialog.id, dialog.message(), fields);
+        let fields = dialog.fields(Context {
+            options: &self.pages.editor.editor_options,
+            position: &|| state.source_display_position(state.cursor.byte_offset),
+            files: &|| self.editor_documents().map(|(id, _)| id).collect(),
+            ending: &|| editor_line_ending_label(metadata),
+            encoding: metadata.encoding.label(metadata.utf8_bom),
+        });
+        self.config_form(dialog.id(), dialog.message(), fields);
     }
 
     pub(in crate::session) fn submit_edit_dialog(
@@ -378,7 +368,7 @@ impl ShellSession {
             .find(|f| f.id == "value")
             .map_or("", |f| f.value.as_str());
         use document_engine::{EditorCommand, EditorPosition};
-        let Some(dialog) = Dialog::from_id(action) else {
+        let Some(dialog) = (DOCUMENT.dialog.from_id)(action) else {
             return;
         };
         let command = match dialog.submit(&mut self.pages.editor.editor_options, value) {

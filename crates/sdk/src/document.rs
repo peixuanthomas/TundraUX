@@ -3,6 +3,8 @@ use crate::{Close, Template, Text, msg};
 pub mod commands;
 pub mod config;
 pub mod cursor;
+pub mod dialog;
+pub mod files;
 pub mod script;
 pub mod search;
 pub mod text;
@@ -13,6 +15,12 @@ use script::{
 };
 use std::path::PathBuf;
 use text::{EditorMode, EditorToolbarAction, FormatCommand, SourceLineChange};
+
+pub struct Rules {
+    pub dialog: dialog::Rules,
+    pub files: files::Rules,
+    pub search: search::Rules,
+}
 
 pub struct DocumentTemplate;
 

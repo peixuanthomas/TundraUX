@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc as StdArc, Mutex as StdMutex, mpsc as std_mpsc};
 
-pub(in crate::session) use crate::process_host::registry::editor_files::{
+pub(in crate::session) use tundra_sdk::document::files::{
     Access as EditorTaskAccess, SaveError as EditorSaveTaskError,
 };
 

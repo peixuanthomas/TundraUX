@@ -1,7 +1,8 @@
-use crate::process_host::registry::editor_search;
+use crate::process_host::registry::DOCUMENT;
 use crate::session::*;
 use document_engine::{EditorCommand, search::SearchEngine};
 use tundra_sdk::App;
+use tundra_sdk::document::search::Preview;
 use ui::EditorSearchAction as Action;
 use ui::EditorSearchControl as Control;
 
@@ -14,7 +15,7 @@ impl ShellSession {
         {
             return;
         }
-        let selected = editor_search::initial_query(
+        let selected = (DOCUMENT.search.initial_query)(
             self.app.editor_state().and_then(EditorState::selected_text),
         );
         let labels = self.pages.editor.document_mut().page().labels.search;
@@ -173,14 +174,14 @@ impl ShellSession {
         let Some(source) = state.source_rope_snapshot() else {
             return;
         };
-        let target = editor_search::inline_target(
+        let target = (DOCUMENT.search.inline_target)(
             all,
             state.selected_range().map(std::ops::Range::from),
             state.cursor.byte_offset,
         );
         let replacement = search.replacement.value().to_owned();
         let revision = state.revision();
-        self.pages.editor.editor_inline_replace_request = Some(editor_search::Preview::new(
+        self.pages.editor.editor_inline_replace_request = Some(Preview::new(
             self.pages.editor.editor_document_generation,
             revision,
             (),

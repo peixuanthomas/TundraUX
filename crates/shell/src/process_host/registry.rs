@@ -2,9 +2,9 @@
 pub(crate) const BROWSER_RULES: tundra_sdk::web::BrowserRules = app_browser::BROWSER_RULES;
 pub(crate) const COMMAND_LIFECYCLE: tundra_sdk::terminal::LifecycleRules =
     app_command_line::LIFECYCLE;
+pub(crate) const DOCUMENT: tundra_sdk::document::Rules = app_editor::RULES;
 pub(crate) use app_editor::{
-    config as editor_config, dialog as editor_dialog, files as editor_files, pdf as editor_pdf,
-    recovery as editor_recovery, search as editor_search, table as editor_table,
+    config as editor_config, pdf as editor_pdf, recovery as editor_recovery, table as editor_table,
     video as editor_video,
 };
 pub(crate) use app_explorer::archive as explorer_archive;

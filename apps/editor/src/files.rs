@@ -1,113 +1,82 @@
 //! Document access, log reloads and save feedback shared by both editor workspaces.
-use std::path::{Path, PathBuf};
-use tundra_sdk::{Text, files::FileTypes, msg};
+use std::path::Path;
+use tundra_sdk::{Text, document::files::*, files::FileTypes, msg};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Access {
-    Editable,
-    ReadOnly,
+pub(super) const RULES: Rules = Rules {
+    file,
+    diagnostics,
+    check_replacement,
+    reason,
+    save_error,
+    saved,
+    opened,
+    reloaded,
+};
+
+fn file(path: &Path, types: FileTypes, system_config: bool) -> Target {
+    let preview = (types.read_only)(path);
+    if system_config && !preview {
+        return Target::Configuration;
+    }
+    let log = (types.log)(path);
+    Target::Document(Open {
+        access: if preview || log {
+            Access::ReadOnly
+        } else {
+            Access::Editable
+        },
+        reload: log.then(|| Reload::Log {
+            path: path.to_owned(),
+        }),
+        diagnostics: false,
+    })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Reload {
-    Log { path: PathBuf },
-    DiagnosticsReport { path: PathBuf },
-}
-
-impl Reload {
-    pub fn path(&self) -> &Path {
-        match self {
-            Self::Log { path } | Self::DiagnosticsReport { path } => path,
-        }
+fn diagnostics(reload: Reload) -> Open {
+    Open {
+        access: Access::ReadOnly,
+        reload: Some(reload),
+        diagnostics: true,
     }
 }
 
-pub enum Target {
-    Configuration,
-    Document(Open),
+fn check_replacement(request: &Open, dirty: bool, loading: bool, saving: bool) -> Result<(), Text> {
+    if request.diagnostics && dirty {
+        return Err(msg!("app-editor-diagnostics-unsaved").into());
+    }
+    if loading {
+        return Err(msg!("app-editor-already-loading").into());
+    }
+    if saving {
+        return Err(msg!("app-editor-still-saving").into());
+    }
+    Ok(())
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub struct Open {
-    pub access: Access,
-    pub reload: Option<Reload>,
-    diagnostics: bool,
-}
-
-impl Open {
-    pub fn file(path: &Path, types: FileTypes, system_config: bool) -> Target {
-        let preview = (types.read_only)(path);
-        if system_config && !preview {
-            return Target::Configuration;
-        }
-        let log = (types.log)(path);
-        Target::Document(Self {
-            access: if preview || log {
-                Access::ReadOnly
-            } else {
-                Access::Editable
-            },
-            reload: log.then(|| Reload::Log {
-                path: path.to_owned(),
-            }),
-            diagnostics: false,
-        })
-    }
-
-    pub fn diagnostics(reload: Reload) -> Self {
-        Self {
-            access: Access::ReadOnly,
-            reload: Some(reload),
-            diagnostics: true,
-        }
-    }
-
-    pub fn check_replacement(&self, dirty: bool, loading: bool, saving: bool) -> Result<(), Text> {
-        if self.diagnostics && dirty {
-            return Err(msg!("app-editor-diagnostics-unsaved").into());
-        }
-        if loading {
-            return Err(msg!("app-editor-already-loading").into());
-        }
-        if saving {
-            return Err(msg!("app-editor-still-saving").into());
-        }
-        Ok(())
+fn reason(error: &SaveError) -> Text {
+    match error {
+        SaveError::ExternalModification => msg!("app-editor-changed-externally").into(),
+        SaveError::Write(reason) => reason.clone().into(),
     }
 }
 
-#[derive(Debug)]
-pub enum SaveError {
-    ExternalModification,
-    Write(String),
+fn save_error(error: &SaveError, path: &Path, detached: bool) -> Text {
+    if !detached && matches!(error, SaveError::ExternalModification) {
+        return reason(error);
+    }
+    msg!(
+        "app-editor-save-failed",
+        path = path.display().to_string(),
+        error = reason(error)
+    )
+    .into()
 }
 
-impl SaveError {
-    pub fn reason(&self) -> Text {
-        match self {
-            Self::ExternalModification => msg!("app-editor-changed-externally").into(),
-            Self::Write(reason) => reason.clone().into(),
-        }
-    }
-
-    pub fn message(&self, path: &Path, detached: bool) -> Text {
-        if !detached && matches!(self, Self::ExternalModification) {
-            return self.reason();
-        }
-        msg!(
-            "app-editor-save-failed",
-            path = path.display().to_string(),
-            error = self.reason()
-        )
-        .into()
-    }
-}
-
-pub fn saved(path: &Path) -> Text {
+fn saved(path: &Path) -> Text {
     msg!("app-editor-saved", path = path.display().to_string()).into()
 }
 
-pub fn opened(path: &Path, read_only: bool) -> Text {
+fn opened(path: &Path, read_only: bool) -> Text {
     let path = path.display().to_string();
     if read_only {
         msg!("app-editor-opened-read-only", path = path).into()
@@ -116,7 +85,7 @@ pub fn opened(path: &Path, read_only: bool) -> Text {
     }
 }
 
-pub fn reloaded(path: &Path) -> Text {
+fn reloaded(path: &Path) -> Text {
     msg!("app-editor-reloaded", path = path.display().to_string()).into()
 }
 
@@ -140,24 +109,24 @@ mod tests {
             ("app.log", false, Access::ReadOnly, true),
         ] {
             let path = Path::new(path);
-            let Target::Document(open) = Open::file(path, TYPES, system) else {
+            let Target::Document(open) = file(path, TYPES, system) else {
                 panic!()
             };
             assert_eq!(open.access, access);
             assert_eq!(open.reload.as_ref().map(Reload::path), log.then_some(path));
-            assert!(open.check_replacement(true, false, false).is_ok());
-            assert!(open.check_replacement(false, true, false).is_err());
-            assert!(open.check_replacement(false, false, true).is_err());
+            assert!(check_replacement(&open, true, false, false).is_ok());
+            assert!(check_replacement(&open, false, true, false).is_err());
+            assert!(check_replacement(&open, false, false, true).is_err());
         }
         assert!(matches!(
-            Open::file(Path::new("config"), TYPES, true),
+            file(Path::new("config"), TYPES, true),
             Target::Configuration
         ));
-        let report = Open::diagnostics(Reload::DiagnosticsReport {
+        let report = diagnostics(Reload::DiagnosticsReport {
             path: "report".into(),
         });
         assert_eq!(report.access, Access::ReadOnly);
-        assert!(report.check_replacement(true, false, false).is_err());
+        assert!(check_replacement(&report, true, false, false).is_err());
     }
 
     #[test]
@@ -167,14 +136,13 @@ mod tests {
                 .with_language(lang, || {
                     let error = SaveError::ExternalModification;
                     let path = Path::new("draft.txt");
-                    let reason = error.reason().render_current();
-                    let message = error.message(path, true).render_current();
+                    let reason = reason(&error).render_current();
+                    let message = save_error(&error, path, true).render_current();
                     assert!(message.contains("draft.txt"));
                     assert!(message.contains(&reason));
-                    assert_eq!(error.message(path, false).render_current(), reason);
+                    assert_eq!(save_error(&error, path, false).render_current(), reason);
                     assert!(
-                        SaveError::Write("failure".into())
-                            .message(path, false)
+                        save_error(&SaveError::Write("failure".into()), path, false)
                             .render_current()
                             .contains("failure")
                     );

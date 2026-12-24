@@ -108,11 +108,7 @@ impl ShellSession {
                 .map(|v| v.view.clone());
             return model;
         }
-        let language_path = self
-            .pages
-            .editor
-            .editor_options
-            .language_path()
+        let language_path = (DOCUMENT.dialog.language_path)(&self.pages.editor.editor_options)
             .map(str::to_owned)
             .unwrap_or_else(|| {
                 state
@@ -305,7 +301,8 @@ impl ShellSession {
         model.status_actions = vec![
             (
                 ui::EditorMenuAction::Language,
-                self.pages.editor.editor_options.language_label(
+                (DOCUMENT.dialog.language_label)(
+                    &self.pages.editor.editor_options,
                     state
                         .document
                         .path
@@ -329,7 +326,7 @@ impl ShellSession {
             ),
             (
                 ui::EditorMenuAction::Indentation,
-                self.pages.editor.editor_options.indent_label(),
+                (DOCUMENT.dialog.indent_label)(&self.pages.editor.editor_options),
             ),
         ];
         let line_keys = ui::EditorMenuAction::GoToLine.shortcut_label().unwrap();

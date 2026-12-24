@@ -1,10 +1,23 @@
 use tundra_sdk::{
     Text,
+    document::dialog::{Change, Context, Dialog as Definition, Options, Rules},
     document::{
         commands::EditorMenuAction as Action,
         text::{LineEnding, TextEncoding},
     },
+    management::ManagementField,
     msg,
+};
+
+pub(super) const RULES: Rules = Rules {
+    from_id: |id| Dialog::from_id(id).map(|item| item as &dyn Definition),
+    open: |action, reading| Dialog::open(action, reading).map(|item| item as &dyn Definition),
+    language_path,
+    language_label: |options, extension| {
+        language_label(options.language.or(extension).unwrap_or("Text"))
+    },
+    indent_label: |options| indent_label(options.tabs, options.width),
+    line_ending_label,
 };
 
 const LANGUAGES: &[(&str, &str)] = &[
@@ -35,42 +48,15 @@ const ENCODINGS: &[(TextEncoding, bool)] = &[
     (TextEncoding::Utf16Be, false),
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Options {
-    pub language: Option<&'static str>,
-    pub tabs: bool,
-    pub width: usize,
+fn language_path(options: &Options) -> Option<&'static str> {
+    let name = options.language?;
+    LANGUAGES
+        .iter()
+        .find(|(language, _)| *language == name)
+        .map(|&(_, path)| path)
 }
 
-impl Default for Options {
-    fn default() -> Self {
-        Self {
-            language: None,
-            tabs: false,
-            width: 4,
-        }
-    }
-}
-
-impl Options {
-    pub fn language_path(&self) -> Option<&'static str> {
-        let name = self.language?;
-        LANGUAGES
-            .iter()
-            .find(|(language, _)| *language == name)
-            .map(|&(_, path)| path)
-    }
-
-    pub fn language_label(&self, extension: Option<&str>) -> String {
-        language_label(self.language.or(extension).unwrap_or("Text"))
-    }
-
-    pub fn indent_label(&self) -> String {
-        indent_label(self.tabs, self.width)
-    }
-}
-
-pub fn line_ending_label(ending: LineEnding, mixed: bool) -> String {
+fn line_ending_label(ending: LineEnding, mixed: bool) -> String {
     if mixed {
         return msg!("app-editor-mixed").render_current();
     }
@@ -111,7 +97,7 @@ fn indentation(value: &str) -> Option<(bool, usize)> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Dialog {
+struct Dialog {
     pub id: &'static str,
     action: Action,
     title: &'static str,
@@ -155,32 +141,29 @@ const DIALOGS: &[Dialog] = &[
     },
 ];
 
-#[derive(Debug, PartialEq, Eq)]
-pub enum Change {
-    GoTo { line: usize, column: usize },
-    File(u64),
-    Ending(LineEnding),
-    Encoding(TextEncoding, bool),
-    Options,
-}
-
 impl Dialog {
-    pub fn from_id(id: &str) -> Option<Self> {
-        DIALOGS.iter().copied().find(|entry| entry.id == id)
+    fn from_id(id: &str) -> Option<&'static Self> {
+        DIALOGS.iter().find(|entry| entry.id == id)
     }
 
-    pub fn open(action: Action, reading: bool) -> Option<Self> {
+    fn open(action: Action, reading: bool) -> Option<&'static Self> {
         if reading && !matches!(action, Action::GoToFile | Action::About) {
             return None;
         }
-        DIALOGS.iter().copied().find(|entry| entry.action == action)
+        DIALOGS.iter().find(|entry| entry.action == action)
+    }
+}
+
+impl Definition for Dialog {
+    fn id(&self) -> &'static str {
+        self.id
     }
 
-    pub fn title(self) -> String {
+    fn title(&self) -> String {
         msg!(self.title).render_current()
     }
 
-    pub fn message(self) -> String {
+    fn message(&self) -> String {
         match self.action {
             Action::GoToLine => msg!("app-editor-goto-help").render_current(),
             Action::About => msg!("app-editor-about-text").render_current(),
@@ -188,15 +171,15 @@ impl Dialog {
         }
     }
 
-    pub fn dismiss_only(self) -> bool {
+    fn dismiss_only(&self) -> bool {
         self.action == Action::About
     }
 
-    pub fn is_file_list(self) -> bool {
+    fn is_file_list(&self) -> bool {
         self.action == Action::GoToFile
     }
 
-    pub fn submit_label(self) -> String {
+    fn submit_label(&self) -> String {
         match self.action {
             Action::GoToLine | Action::GoToFile => self.title(),
             Action::About => msg!("app-editor-close").render_current(),
@@ -204,11 +187,11 @@ impl Dialog {
         }
     }
 
-    pub fn is_choice(self) -> bool {
+    fn is_choice(&self) -> bool {
         !matches!(self.action, Action::GoToLine | Action::About)
     }
 
-    pub fn value_label(self, value: &str) -> String {
+    fn value_label(&self, value: &str) -> String {
         match self.action {
             Action::Language => language_label(value),
             Action::Indentation => indentation(value)
@@ -217,21 +200,24 @@ impl Dialog {
         }
     }
 
-    pub fn values<I: Iterator<Item = u64>>(
-        self,
-        options: &Options,
-        position: impl FnOnce() -> Option<(usize, usize)>,
-        files: impl FnOnce() -> I,
-        ending: impl FnOnce() -> String,
-        encoding: &str,
-    ) -> (String, Vec<String>) {
-        match self.action {
+    fn fields(&self, context: Context<'_>) -> Vec<ManagementField> {
+        if self.dismiss_only() {
+            return Vec::new();
+        }
+        let Context {
+            options,
+            position,
+            files,
+            ending,
+            encoding,
+        } = context;
+        let (value, choices) = match self.action {
             Action::GoToLine => {
                 let (line, column) = position().unwrap_or_default();
                 (format!("{}:{}", line + 1, column + 1), vec![])
             }
             Action::GoToFile => {
-                let files: Vec<_> = files().map(|id| id.to_string()).collect();
+                let files: Vec<_> = files().into_iter().map(|id| id.to_string()).collect();
                 (files.first().cloned().unwrap_or_default(), files)
             }
             Action::Language => (
@@ -263,10 +249,17 @@ impl Dialog {
                     .collect(),
             ),
             _ => Default::default(),
-        }
+        };
+        vec![ManagementField {
+            id: "value".into(),
+            label: self.title(),
+            value,
+            choices,
+            ..Default::default()
+        }]
     }
 
-    pub fn submit(self, options: &mut Options, value: &str) -> Result<Option<Change>, Text> {
+    fn submit(&self, options: &mut Options, value: &str) -> Result<Option<Change>, Text> {
         Ok(match self.action {
             Action::GoToLine => {
                 let (line, column) = value.split_once(':').unwrap_or((value, "1"));
@@ -342,26 +335,29 @@ mod tests {
                     for dialog in DIALOGS {
                         assert_eq!(Dialog::from_id(dialog.id).unwrap().action, dialog.action);
                         assert!(!dialog.title().contains("app-editor-"));
-                        let (_, choices) = dialog.values(
-                            &options,
-                            || None,
-                            || [304, 17].into_iter(),
-                            || "LF".into(),
-                            "UTF-8",
-                        );
-                        for value in choices {
+                        let fields = dialog.fields(Context {
+                            options: &options,
+                            position: &|| None,
+                            files: &|| vec![304, 17],
+                            ending: &|| "LF".into(),
+                            encoding: "UTF-8",
+                        });
+                        assert_eq!(fields.is_empty(), dialog.dismiss_only());
+                        for value in fields.into_iter().flat_map(|field| field.choices) {
                             let label = dialog.value_label(&value);
                             assert!(!label.contains("app-editor-"));
                             match dialog.submit(&mut options, &value).unwrap().unwrap() {
                                 Change::File(id) => assert_eq!(id.to_string(), value),
                                 Change::Options if dialog.action == Action::Language => {
-                                    assert_eq!(options.language_path().is_none(), value == "Auto");
+                                    assert_eq!(language_path(&options).is_none(), value == "Auto");
                                     assert_eq!(
                                         options.language,
                                         (value != "Auto").then_some(value.as_str())
                                     );
                                 }
-                                Change::Options => assert_eq!(options.indent_label(), label),
+                                Change::Options => {
+                                    assert_eq!((RULES.indent_label)(&options), label)
+                                }
                                 Change::Ending(ending) => {
                                     assert_eq!(line_ending_label(ending, false), value)
                                 }
@@ -372,7 +368,7 @@ mod tests {
                             }
                         }
                     }
-                    assert_eq!(options.language_path(), Some("file.sh"));
+                    assert_eq!(language_path(&options), Some("file.sh"));
                 })
                 .unwrap();
         }

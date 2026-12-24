@@ -1,15 +1,21 @@
 #![doc = include_str!("../README.md")]
 
 pub mod config;
-pub mod dialog;
-pub mod files;
+mod dialog;
+mod files;
 mod help;
 pub mod pdf;
 pub mod recovery;
-pub mod search;
+mod search;
 pub mod table;
 pub mod video;
 pub use help::help;
+
+pub const RULES: tundra_sdk::document::Rules = tundra_sdk::document::Rules {
+    dialog: dialog::RULES,
+    files: files::RULES,
+    search: search::RULES,
+};
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {
     english: include_str!("../locales/en-US/editor.ftl"),

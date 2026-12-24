@@ -3,17 +3,36 @@ use std::ops::Range;
 use tundra_sdk::{
     document::{
         commands::EditorMenuAction,
-        search::{PreviewTarget, Replacement, ReplacementPreview, SearchOptions},
+        search::{PreviewTarget, Query, Replacement, ReplacementPreview, Rules, SearchOptions},
     },
     management::ManagementField as Field,
     msg,
 };
 
-pub fn initial_query(selection: Option<String>) -> Option<String> {
+pub(super) const RULES: Rules = Rules {
+    initial_query,
+    fields,
+    help,
+    read,
+    option,
+    inline_target,
+    background_preview,
+    preview,
+};
+
+fn option(field: &str, value: &str) -> Option<&'static str> {
+    match (field, value) {
+        ("scope", "all") => Some("app-editor-search-all"),
+        ("scope", "current") => Some("app-editor-search-current"),
+        _ => None,
+    }
+}
+
+fn initial_query(selection: Option<String>) -> Option<String> {
     selection.filter(|s| !s.contains(['\r', '\n']))
 }
 
-pub fn fields(replace: bool, selected: &str, remembered: &[Field]) -> Vec<Field> {
+fn fields(replace: bool, selected: &str, remembered: &[Field]) -> Vec<Field> {
     let mut fields = Vec::new();
     for (id, default) in [
         ("text", selected),
@@ -42,19 +61,18 @@ pub fn fields(replace: bool, selected: &str, remembered: &[Field]) -> Vec<Field>
         });
     }
     if replace {
-        let all = msg!("app-editor-search-all").render_current();
         fields.push(Field {
             id: "scope".into(),
             label: msg!("app-editor-search-scope").render_current(),
-            value: all.clone(),
-            choices: vec![all, msg!("app-editor-search-current").render_current()],
+            value: "all".into(),
+            choices: vec!["all".into(), "current".into()],
             ..Field::default()
         });
     }
     fields
 }
 
-pub fn help() -> String {
+fn help() -> String {
     msg!(
         "app-editor-search-help",
         next_key = EditorMenuAction::FindNext.shortcut_label().unwrap(),
@@ -63,45 +81,27 @@ pub fn help() -> String {
     .render_current()
 }
 
-pub struct Query {
-    pub text: String,
-    pub options: SearchOptions,
-    pub backwards: bool,
-    pub replacement: String,
-    current: bool,
-}
-
-impl Query {
-    pub fn read(fields: &[Field]) -> Self {
-        let value = |id: &str| {
-            fields
-                .iter()
-                .find(|f| f.id == id)
-                .map_or("", |f| f.value.as_str())
-        };
-        Self {
-            text: value("text").into(),
-            options: SearchOptions {
-                regex: value("regex") == "true",
-                case_sensitive: value("case_sensitive") != "false",
-                whole_word: value("whole_word") == "true",
-            },
-            backwards: value("backwards") == "true",
-            current: value("scope") == msg!("app-editor-search-current").render_current(),
-            replacement: value("replacement").into(),
-        }
-    }
-
-    pub fn target(&self, selection: Option<Range<usize>>, cursor: usize) -> Option<PreviewTarget> {
-        self.current.then_some(PreviewTarget {
-            selection,
-            cursor,
-            backwards: self.backwards,
-        })
+fn read(fields: &[Field]) -> Query {
+    let value = |id: &str| {
+        fields
+            .iter()
+            .find(|f| f.id == id)
+            .map_or("", |f| f.value.as_str())
+    };
+    Query {
+        text: value("text").into(),
+        options: SearchOptions {
+            regex: value("regex") == "true",
+            case_sensitive: value("case_sensitive") != "false",
+            whole_word: value("whole_word") == "true",
+        },
+        backwards: value("backwards") == "true",
+        current: value("scope") == "current",
+        replacement: value("replacement").into(),
     }
 }
 
-pub fn inline_target(
+fn inline_target(
     all: bool,
     selection: Option<Range<usize>>,
     cursor: usize,
@@ -113,32 +113,11 @@ pub fn inline_target(
     })
 }
 
-pub fn background_preview(bytes: usize) -> bool {
+fn background_preview(bytes: usize) -> bool {
     bytes > 64 * 1024
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Preview<T> {
-    generation: u64,
-    pub revision: u64,
-    pub data: T,
-}
-
-impl<T> Preview<T> {
-    pub fn new(generation: u64, revision: u64, data: T) -> Self {
-        Self {
-            generation,
-            revision,
-            data,
-        }
-    }
-
-    pub fn current(&self, generation: u64, revision: Option<u64>) -> bool {
-        self.generation == generation && revision == Some(self.revision)
-    }
-}
-
-pub fn preview(replacements: &[Replacement]) -> Result<ReplacementPreview<'_>, tundra_sdk::Text> {
+fn preview(replacements: &[Replacement]) -> Result<ReplacementPreview<'_>, tundra_sdk::Text> {
     if replacements.is_empty() {
         return Err(msg!("app-editor-config-not-found").into());
     }
@@ -170,7 +149,7 @@ mod tests {
                         form.iter()
                             .all(|field| !field.label.contains("app-editor-"))
                     );
-                    let default = Query::read(&form);
+                    let default = read(&form);
                     assert_eq!(default.text, "needle");
                     assert_eq!(default.options, SearchOptions::default());
                     assert!(default.target(None, 3).is_none());
@@ -178,7 +157,7 @@ mod tests {
                     form[4].value = "true".into();
                     form[5].value = "new".into();
                     form[6].value = form[6].choices[1].clone();
-                    let query = Query::read(&form);
+                    let query = read(&form);
                     assert!(query.options.regex);
                     assert_eq!(query.replacement, "new");
                     let target = query.target(Some(1..3), 3).unwrap();
@@ -194,8 +173,25 @@ mod tests {
     }
 
     #[test]
+    fn changing_language_cannot_turn_current_match_into_replace_all() {
+        let mut form = crate::RESOURCES
+            .with_language("en-US", || fields(true, "a", &[]))
+            .unwrap();
+        form[6].value = form[6].choices[1].clone();
+        crate::RESOURCES
+            .with_language("zh-CN", || {
+                assert!(read(&form).target(None, 2).is_some());
+                assert_eq!(
+                    option("scope", &form[6].value),
+                    Some("app-editor-search-current")
+                );
+            })
+            .unwrap();
+    }
+
+    #[test]
     fn replacements_must_match_the_open_document_and_revision() {
-        let preview = Preview::new(2, 5, ());
+        let preview = tundra_sdk::document::search::Preview::new(2, 5, ());
         assert!(preview.current(2, Some(5)));
         assert!(!preview.current(2, None));
         assert!(!preview.current(1, Some(5)));

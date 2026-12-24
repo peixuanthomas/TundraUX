@@ -43,3 +43,55 @@ pub struct PreviewTarget {
     pub cursor: usize,
     pub backwards: bool,
 }
+
+use crate::management::ManagementField;
+
+pub struct Rules {
+    pub initial_query: fn(Option<String>) -> Option<String>,
+    pub fields: fn(bool, &str, &[ManagementField]) -> Vec<ManagementField>,
+    pub help: fn() -> String,
+    pub read: fn(&[ManagementField]) -> Query,
+    pub option: fn(&str, &str) -> Option<&'static str>,
+    pub inline_target: fn(bool, Option<Range<usize>>, usize) -> Option<PreviewTarget>,
+    pub background_preview: fn(usize) -> bool,
+    pub preview: fn(&[Replacement]) -> Result<ReplacementPreview<'_>, crate::Text>,
+}
+
+pub struct Query {
+    pub text: String,
+    pub options: SearchOptions,
+    pub backwards: bool,
+    pub replacement: String,
+    pub current: bool,
+}
+
+impl Query {
+    pub fn target(&self, selection: Option<Range<usize>>, cursor: usize) -> Option<PreviewTarget> {
+        self.current.then_some(PreviewTarget {
+            selection,
+            cursor,
+            backwards: self.backwards,
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preview<T> {
+    generation: u64,
+    pub revision: u64,
+    pub data: T,
+}
+
+impl<T> Preview<T> {
+    pub fn new(generation: u64, revision: u64, data: T) -> Self {
+        Self {
+            generation,
+            revision,
+            data,
+        }
+    }
+
+    pub fn current(&self, generation: u64, revision: Option<u64>) -> bool {
+        self.generation == generation && revision == Some(self.revision)
+    }
+}

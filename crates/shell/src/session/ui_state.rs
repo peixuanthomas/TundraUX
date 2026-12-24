@@ -177,7 +177,7 @@ pub(super) struct SystemStatusWidgetDragState {
     pub(super) grab_row: u16,
 }
 
-pub(super) use crate::process_host::registry::editor_files::Reload as EditorReloadPolicy;
+pub(super) use tundra_sdk::document::files::Reload as EditorReloadPolicy;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct EditorReadSession {

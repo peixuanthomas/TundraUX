@@ -19,7 +19,7 @@ pub(in crate::session) mod tasks;
 pub(in crate::session) mod video;
 mod view;
 mod vim;
-use crate::process_host::registry::editor_dialog;
+use crate::process_host::registry::DOCUMENT;
 use crate::process_host::registry::editor_recovery;
 use crate::session::*;
 pub(in crate::session) use markdown_reading::EditorMarkdownReadingJob;
@@ -210,7 +210,7 @@ pub(in crate::session) fn editor_load_status(load: &EditorLoadState) -> String {
 pub(in crate::session) fn editor_line_ending_label(
     metadata: document_engine::TextMetadata,
 ) -> String {
-    editor_dialog::line_ending_label(metadata.preferred_line_ending, metadata.mixed_line_endings)
+    (DOCUMENT.dialog.line_ending_label)(metadata.preferred_line_ending, metadata.mixed_line_endings)
 }
 
 pub(in crate::session) fn editor_recovery_metadata(

@@ -1,7 +1,7 @@
 //! UI data belongs to a page instance, even while another page covers it.
 use super::*;
-use crate::process_host::registry::editor_search::Preview as SearchPreview;
 use session_core::PageInstances;
+use tundra_sdk::document::search::Preview as SearchPreview;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct CommonPageState {
@@ -368,7 +368,7 @@ pub(super) struct EditorPageState {
     pub(super) script: super::controller::script::ScriptPageState,
     pub(super) editor_selected_menu: ui::EditorMenu,
     pub(super) editor_menu_index: usize,
-    pub(super) editor_options: crate::process_host::registry::editor_dialog::Options,
+    pub(super) editor_options: tundra_sdk::document::dialog::Options,
     pub(super) editor_exit_group: bool,
     pub(super) editor_search_bar: Option<ui::EditorSearchBar>,
     pub(super) editor_search_memory: Option<ui::EditorSearchBar>,

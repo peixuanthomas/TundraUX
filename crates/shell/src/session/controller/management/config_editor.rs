@@ -1,6 +1,6 @@
 use super::editor_config::Effect as ConfigEffect;
 use super::*;
-use crate::process_host::registry::editor_search;
+use tundra_sdk::document::search::Preview;
 
 /// Private editor state. Configuration contents never enter recovery drafts or task output.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -59,10 +59,10 @@ impl ShellSession {
             .editor_state()
             .and_then(|s| s.selected_text())
             .unwrap_or_default();
-        let fields = editor_search::fields(replace, &selected, remembered);
+        let fields = (DOCUMENT.search.fields)(replace, &selected, remembered);
         self.config_form(
             if replace { "replace" } else { "find" },
-            editor_search::help(),
+            (DOCUMENT.search.help)(),
             fields,
         );
     }
@@ -108,7 +108,7 @@ impl ShellSession {
             self.reveal_source_caret();
             return;
         }
-        let query = editor_search::Query::read(&fields);
+        let query = (DOCUMENT.search.read)(&fields);
         let engine = match SearchEngine::new(&query.text, query.options) {
             Ok(engine) => engine,
             Err(error) => {
@@ -129,8 +129,8 @@ impl ShellSession {
             self.pages.editor.editor_preview_task.cancel();
             self.pages.editor.editor_preview_request = None;
             self.pages.editor.editor_replace_preview = None;
-            if editor_search::background_preview(source.len_bytes()) {
-                self.pages.editor.editor_preview_request = Some(editor_search::Preview::new(
+            if (DOCUMENT.search.background_preview)(source.len_bytes()) {
+                self.pages.editor.editor_preview_request = Some(Preview::new(
                     self.pages.editor.editor_document_generation,
                     revision,
                     fields.clone(),
@@ -225,7 +225,7 @@ impl ShellSession {
             return;
         };
         let revision = state.revision();
-        let message = editor_search::preview(&replacements).map(|preview| {
+        let message = (DOCUMENT.search.preview)(&replacements).map(|preview| {
             ui::editor_replacement_message(preview, |offset| {
                 state.source_position(offset).map(|(line, _)| line)
             })
@@ -233,7 +233,7 @@ impl ShellSession {
         self.pages.editor.editor_search_fields = fields;
         match message {
             Ok(message) => {
-                self.pages.editor.editor_replace_preview = Some(editor_search::Preview::new(
+                self.pages.editor.editor_replace_preview = Some(Preview::new(
                     self.pages.editor.editor_document_generation,
                     revision,
                     replacements,
@@ -289,7 +289,7 @@ impl ShellSession {
         self.pages.management.management_state.form = Some(ManagementEditor {
             instance: next_management_form_instance(),
             input_states: Default::default(),
-            title: if let Some(dialog) = EditorDialog::from_id(action) {
+            title: if let Some(dialog) = (DOCUMENT.dialog.from_id)(action) {
                 dialog.title()
             } else if action.starts_with("edit-") {
                 i18n::tr!(format!("config-editor-{action}"))

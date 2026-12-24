@@ -1,6 +1,7 @@
-use crate::process_host::registry::{FILE_TYPES, editor_config, editor_files, editor_recovery};
+use crate::process_host::registry::{DOCUMENT, FILE_TYPES, editor_config, editor_recovery};
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
+use tundra_sdk::document::files::{Open, Target};
 use tundra_sdk::document::{
     Content, Effect as DocumentEffect, Event as DocumentEvent, Next, ScriptEvent,
 };
@@ -27,16 +28,17 @@ impl ShellSession {
             return Ok(());
         }
         let path = reload.path().to_path_buf();
-        self.begin_editor_open_task(path, editor_files::Open::diagnostics(reload))
+        self.begin_editor_open_task(path, (DOCUMENT.files.diagnostics)(reload))
     }
 
     pub(in crate::session) fn begin_editor_open_task(
         &mut self,
         path: std::path::PathBuf,
-        request: editor_files::Open,
+        request: Open,
     ) -> Result<(), i18n::LocalizedText> {
         if self.editor_open_reuses_document() {
-            request.check_replacement(
+            (DOCUMENT.files.check_replacement)(
+                &request,
                 self.app.editor_state().is_some_and(EditorState::is_dirty),
                 self.pages.editor.editor_load_state.is_some(),
                 self.pages.editor.editor_save_state.is_some(),
@@ -466,10 +468,10 @@ impl ShellSession {
                         ui::NotificationTone::Error,
                     );
                 }
-                self.notify_status(editor_files::saved(&completion.path));
+                self.notify_status((DOCUMENT.files.saved)(&completion.path));
             }
             Err(error) => {
-                let message = error.message(&completion.path, true);
+                let message = (DOCUMENT.files.save_error)(&error, &completion.path, true);
                 self.notify_status(i18n::msg!("shell-ready"));
                 self.notify_alert_with_tone(message, ui::NotificationTone::Error);
             }
@@ -490,7 +492,7 @@ impl ShellSession {
             result
                 .as_ref()
                 .map(|_| path.clone())
-                .map_err(|error| error.reason().render_current()),
+                .map_err(|error| (DOCUMENT.files.reason)(&error).render_current()),
         );
         if self.pages.editor.editor_vim_write_pending {
             if let Ok(fingerprint) = result {
@@ -533,7 +535,7 @@ impl ShellSession {
                 self.pages.editor.editor_fingerprint = Some(fingerprint);
                 self.pages.common.error_message = None;
                 self.resolve_page_alert(EDITOR_ALERT_KEY);
-                self.notify_status(editor_files::saved(&path));
+                self.notify_status((DOCUMENT.files.saved)(&path));
                 let clean = self
                     .app
                     .editor_state()
@@ -557,7 +559,7 @@ impl ShellSession {
             }
             Err(error) => {
                 self.pages.editor.cancel_document_save();
-                self.report_editor_error(error.message(&path, false));
+                self.report_editor_error((DOCUMENT.files.save_error)(&error, &path, false));
             }
         }
     }
@@ -653,7 +655,7 @@ impl ShellSession {
                     .app
                     .editor_state()
                     .is_some_and(EditorState::is_read_only);
-                self.notify_status(editor_files::opened(&path, read_only));
+                self.notify_status((DOCUMENT.files.opened)(&path, read_only));
             }
             EditorLoadOperation::Reload {
                 session,
@@ -695,7 +697,7 @@ impl ShellSession {
                 });
                 self.pages.editor.editor_quick_menu_anchor = None;
                 self.pages.editor.editor_drag_anchor = None;
-                self.notify_status(editor_files::reloaded(&path));
+                self.notify_status((DOCUMENT.files.reloaded)(&path));
             }
         }
         if self.active_screen() == ShellScreen::Editor {
@@ -721,7 +723,7 @@ impl ShellSession {
         if self.route_window_launch(WindowLaunch::EditorPath(path.as_os_str().to_owned())) {
             return true;
         }
-        let editor_files::Target::Document(request) = editor_files::Open::file(
+        let Target::Document(request) = (DOCUMENT.files.file)(
             &path,
             FILE_TYPES,
             platform::management::is_system_config_path(&path),
@@ -968,9 +970,11 @@ impl ShellSession {
             self.app.auth_session().map(|s| s.user_id.clone()),
         ) {
             self.pages.editor.cancel_document_save();
-            self.report_editor_error(
-                EditorSaveTaskError::Write(error.to_string()).message(&path, false),
-            );
+            self.report_editor_error((DOCUMENT.files.save_error)(
+                &EditorSaveTaskError::Write(error.to_string()),
+                &path,
+                false,
+            ));
             return false;
         }
         self.register_page_task(
