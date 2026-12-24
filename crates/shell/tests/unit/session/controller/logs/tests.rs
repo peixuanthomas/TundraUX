@@ -395,6 +395,93 @@ fn paused_live_capture_keeps_the_view_and_counts_new_records() {
 }
 
 #[test]
+fn logs_filter_uses_the_screen_keyboard_for_text_and_search() {
+    use ui::ScreenKeyboardAction as Action;
+
+    let tap = |state: &mut ShellSession, area: Rect| {
+        assert!(!area.is_empty());
+        let point = (area.x + area.width / 2, area.y + area.height / 2);
+        state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
+        state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
+    };
+    let tap_key = |state: &mut ShellSession, action: Action| {
+        let button = state
+            .input_keyboard_layout()
+            .buttons
+            .into_iter()
+            .find(|button| button.action == action)
+            .unwrap();
+        tap(state, button.area);
+    };
+    let paste = |state: &mut ShellSession, value: &str| {
+        state.text_clipboard().write(value.into()).unwrap();
+        tap_key(state, Action::Paste);
+        assert_eq!(
+            state.last_command(),
+            Some(&ShellCommand::LogsFormInput(InputEvent::Paste(
+                value.into()
+            )))
+        );
+    };
+
+    let mut state = state(UserRole::Admin);
+    state.open_logs();
+    state.pages.logs.logs_state.job = None;
+    assert!(state.keyboard_launcher_area().is_none());
+    let layout = ui::logs_layout(state.logs_main_area().unwrap(), &state.to_logs_view_model());
+    let filters = layout
+        .controls
+        .iter()
+        .find(|control| control.target == ui::LogsHitTarget::Filters)
+        .unwrap()
+        .area;
+    tap(&mut state, filters);
+
+    let launcher = state
+        .keyboard_launcher_area()
+        .expect("the Unit field accepts text");
+    tap(&mut state, launcher);
+    state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
+    state.refresh_hit_map();
+    assert!(state.input_keyboard_open());
+
+    tap_key(&mut state, Action::Letter('s'));
+    paste(&mut state, "shd.\nservice");
+    let form = state.pages.logs.logs_state.filter_form.as_ref().unwrap();
+    assert_eq!(form.fields[form.selected].id, "unit");
+    assert_eq!(form.fields[form.selected].value, "sshd.service");
+
+    let scope = form
+        .fields
+        .iter()
+        .position(|field| field.id == "scope")
+        .unwrap();
+    let layout = ui::logs_layout(state.logs_main_area().unwrap(), &state.to_logs_view_model());
+    let scope_area = layout
+        .filter_form
+        .unwrap()
+        .fields
+        .into_iter()
+        .find(|(index, _)| *index == scope)
+        .unwrap()
+        .1;
+    tap(&mut state, scope_area);
+    assert!(state.input_keyboard_open());
+
+    paste(&mut state, "user");
+    let form = state.pages.logs.logs_state.filter_form.as_ref().unwrap();
+    let choice = form.choice.as_ref().unwrap();
+    assert_eq!(choice.field, scope);
+    assert_eq!(choice.search, "user");
+    tap_key(&mut state, Action::Enter);
+
+    let form = state.pages.logs.logs_state.filter_form.as_ref().unwrap();
+    assert!(form.choice.is_none());
+    assert_eq!(form.fields[scope].value, "user");
+    assert!(state.keyboard_launcher_area().is_none());
+}
+
+#[test]
 fn visible_filters_button_applies_service_boot_and_file_choices() {
     let mut state = state(UserRole::Admin);
     state.open_logs();
