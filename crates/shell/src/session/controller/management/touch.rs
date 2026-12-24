@@ -215,6 +215,7 @@ impl ShellSession {
         if let Some(query) = &mut state.query
             && query.filter != state.filter_input
         {
+            state.selection_anchor.set(None);
             state
                 .application
                 .update(AppEvent::Filter(state.filter_input.clone()));
@@ -541,6 +542,9 @@ impl ShellSession {
                     state.application.page().record_key,
                     &state.snapshot.rows[index],
                 );
+                if !state.selection().contains(&id) {
+                    state.selection_anchor.set(Some(id.clone()));
+                }
                 state.application.update(AppEvent::Context(id));
                 state.selected = index;
             }

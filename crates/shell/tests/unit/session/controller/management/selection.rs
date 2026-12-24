@@ -476,6 +476,21 @@ fn selection_survives_sorting_and_refresh_but_clears_on_a_different_list() {
     assert_eq!(session.to_management_view_model().selected_rows, None);
 }
 
+fn click_list_row(session: &mut ShellSession, index: u16, modifiers: ui::KeyModifiers) {
+    let layout = ui::management_layout(
+        session.management_main(),
+        &session.to_management_view_model(),
+    );
+    session.handle_management_pointer(
+        MouseInput::new(
+            layout.list_rows.x,
+            layout.list_rows.y + index,
+            ui::MouseEventKind::Down(PointerButton::Left),
+        )
+        .with_modifiers(modifiers),
+    );
+}
+
 #[test]
 fn management_modifier_clicks_toggle_items_and_extend_a_stable_range() {
     for kind in [
@@ -491,43 +506,75 @@ fn management_modifier_clicks_toggle_items_and_extend_a_stable_range() {
             },
         ] {
             let mut session = list_state(kind);
-            let click = |session: &mut ShellSession, index: u16, modifiers| {
-                let layout = ui::management_layout(
-                    session.management_main(),
-                    &session.to_management_view_model(),
-                );
-                session.handle_management_pointer(
-                    MouseInput::new(
-                        layout.list_rows.x,
-                        layout.list_rows.y + index,
-                        ui::MouseEventKind::Down(PointerButton::Left),
-                    )
-                    .with_modifiers(modifiers),
-                );
-            };
-            click(&mut session, 0, ui::KeyModifiers::NONE);
-            click(&mut session, 2, modifier);
+            click_list_row(&mut session, 0, ui::KeyModifiers::NONE);
+            click_list_row(&mut session, 2, modifier);
             assert_eq!(
                 session.to_management_view_model().selected_rows,
                 Some(vec![0, 2])
             );
-            click(&mut session, 0, ui::KeyModifiers::SHIFT);
+            click_list_row(&mut session, 0, ui::KeyModifiers::SHIFT);
             assert_eq!(
                 session.to_management_view_model().selected_rows,
                 Some(vec![0, 1, 2])
             );
-            click(&mut session, 1, ui::KeyModifiers::SHIFT);
+            click_list_row(&mut session, 1, ui::KeyModifiers::SHIFT);
             assert_eq!(
                 session.to_management_view_model().selected_rows,
                 Some(vec![1, 2])
             );
-            click(&mut session, 1, modifier);
+            click_list_row(&mut session, 1, modifier);
             assert_eq!(
                 session.to_management_view_model().selected_rows,
                 Some(vec![2])
             );
         }
     }
+}
+
+#[test]
+fn management_shift_range_tracks_row_ids_across_list_changes() {
+    let mut session = list_state(ManagementKind::Services);
+    let refresh = |session: &mut ShellSession, snapshot| {
+        let (job, _) = session.management_job();
+        *job.0.snapshot.lock().unwrap() = Some(Ok(snapshot));
+        session.register_management_job(&job, TaskDomain::ManagementQuery, TaskClass::Query);
+        session.pages.management.management_state.query_job = Some(job);
+        session.poll_management();
+    };
+    click_list_row(&mut session, 0, ui::KeyModifiers::NONE);
+    click_list_row(&mut session, 1, ui::KeyModifiers::SHIFT);
+    session.sort_management(0);
+    session.sort_management(0);
+    let snapshot = session.pages.management.management_state.snapshot.clone();
+    assert_eq!(snapshot.rows[2].id, "worker-0.service");
+    refresh(&mut session, snapshot.clone());
+    click_list_row(&mut session, 0, ui::KeyModifiers::SHIFT);
+    assert_eq!(
+        session.to_management_view_model().selected_rows,
+        Some(vec![0, 1, 2])
+    );
+
+    let mut missing_anchor = snapshot.clone();
+    missing_anchor
+        .rows
+        .retain(|row| row.id != "worker-0.service");
+    refresh(&mut session, missing_anchor);
+    refresh(&mut session, snapshot);
+    click_list_row(&mut session, 0, ui::KeyModifiers::SHIFT);
+    assert_eq!(
+        session.to_management_view_model().selected_rows,
+        Some(vec![0])
+    );
+
+    click_list_row(&mut session, 2, ui::KeyModifiers::NONE);
+    click_list_row(&mut session, 0, ui::KeyModifiers::SHIFT);
+    session.pages.management.management_state.filter_input = "worker-2".into();
+    session.apply_management_filter();
+    click_list_row(&mut session, 0, ui::KeyModifiers::SHIFT);
+    assert_eq!(
+        session.to_management_view_model().selected_rows,
+        Some(vec![0])
+    );
 }
 
 #[test]

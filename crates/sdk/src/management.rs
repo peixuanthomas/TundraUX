@@ -63,7 +63,6 @@ pub struct Records {
 pub struct State {
     pub records: Option<Arc<Records>>,
     pub selection: Selection,
-    pub anchor: Option<String>,
     pub filter: String,
     pub scope: String,
     pub expert_open: bool,
@@ -87,9 +86,9 @@ pub enum Event {
         previous: Option<String>,
         toggle: bool,
     },
+    /// Apply the record IDs resolved by the list in its current order.
     Range {
         id: String,
-        anchor: String,
         records: Vec<String>,
         additive: bool,
     },
@@ -771,17 +770,14 @@ impl State {
         match event {
             Event::Scope(scope) => {
                 self.scope = scope;
-                self.anchor = None;
                 *selection = Selection::default();
             }
             Event::Filter(filter) => {
                 self.filter = filter;
-                self.anchor = None;
                 selection.batch = selection.mode.then(BTreeSet::new);
             }
             Event::ToggleExpert => self.expert_open = !self.expert_open,
             Event::ToggleSelection => {
-                self.anchor = None;
                 selection.mode = !selection.mode;
                 selection.batch = selection.mode.then(BTreeSet::new);
             }
@@ -789,27 +785,15 @@ impl State {
                 id,
                 previous,
                 toggle,
-            } => {
-                self.anchor = Some(id.clone());
-                selection.choose(id, previous, toggle);
-            }
+            } => selection.choose(id, previous, toggle),
             Event::Range {
                 id,
-                anchor,
                 records,
                 additive,
-            } => {
-                self.anchor = Some(anchor);
-                selection.choose_range(id, records, additive);
-            }
+            } => selection.choose_range(id, records, additive),
             Event::Context(id) => {
-                if !selection
-                    .batch
-                    .as_ref()
-                    .map_or(selection.current.as_ref() == Some(&id), |s| s.contains(&id))
-                {
+                if !selection.contains(&id) {
                     selection.batch = selection.mode.then(|| BTreeSet::from([id.clone()]));
-                    self.anchor = Some(id.clone());
                 }
                 selection.current = Some(id);
             }
@@ -830,13 +814,6 @@ impl State {
                         .filter(|row| batch.contains(&row.id))
                         .map(|row| row.id.clone())
                         .collect();
-                }
-                if self
-                    .anchor
-                    .as_ref()
-                    .is_some_and(|anchor| !records.rows.iter().any(|row| row.id == *anchor))
-                {
-                    self.anchor = None;
                 }
                 self.records = Some(records);
             }

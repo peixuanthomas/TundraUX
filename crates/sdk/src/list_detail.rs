@@ -10,6 +10,15 @@ pub struct Selection {
 }
 
 impl Selection {
+    /// Check whether the row is among the current action targets.
+    pub fn contains(&self, id: &str) -> bool {
+        self.batch
+            .as_ref()
+            .map_or(self.current.as_deref() == Some(id), |batch| {
+                batch.contains(id)
+            })
+    }
+
     pub fn choose(&mut self, id: String, previous: Option<String>, toggle: bool) {
         if toggle || self.mode {
             let batch = self

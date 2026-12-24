@@ -1,6 +1,6 @@
 # app-processes
 
-A process is identified by the PID and the backend identity, so reusing a PID cannot transfer selection to a new process. A paused process can be resumed. Process details link to open files, services and logs.
+A process is identified by the PID and the backend identity, so reusing a PID cannot transfer selection to a new process. For a range selection, the app receives the process IDs resolved by the list and keeps only valid targets when records refresh. A paused process can be resumed. Process details link to open files, services and logs.
 
 The process list identifies names, process IDs, percentages and byte sizes by service field ID. The host sizes each column. Both CPU column names use the same localized label.
 

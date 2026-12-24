@@ -15,7 +15,8 @@ use self::commands::CommandId;
 use self::input::{LastClick, Press, ScrollDrag};
 use self::layout::Hit;
 use crate::components::{
-    BusyIndicator, ContextMenu, DetailPane, FormDialog, SelectionList, SelectionListItem, TextInput,
+    BusyIndicator, ContextMenu, DetailPane, FormDialog, ListRangeAnchor, SelectionList,
+    SelectionListItem, TextInput,
 };
 use crate::{ColorCapability, MotionFrame, TableSort};
 
@@ -47,7 +48,7 @@ pub struct ListDetailController {
     positions: HashMap<String, usize>,
     sort: Option<TableSort>,
     current: Option<String>,
-    anchor: Option<String>,
+    anchor: ListRangeAnchor,
     top_record: Option<String>,
     list_scroll: usize,
     list_viewport: usize,
@@ -83,7 +84,7 @@ impl Default for ListDetailController {
             positions: HashMap::new(),
             sort: None,
             current: None,
-            anchor: None,
+            anchor: ListRangeAnchor::default(),
             top_record: None,
             list_scroll: 0,
             list_viewport: 0,
@@ -135,7 +136,7 @@ impl ListDetailController {
             self.list_scroll = 0;
             self.summary_scroll = 0;
             self.top_record = None;
-            self.anchor = None;
+            self.anchor.set(None);
             self.close_details();
             self.cancel_pointer();
             if category_changed {
@@ -162,13 +163,7 @@ impl ListDetailController {
             {
                 self.list_scroll = *top;
             }
-            if self
-                .anchor
-                .as_ref()
-                .is_some_and(|id| !self.positions.contains_key(id))
-            {
-                self.anchor = None;
-            }
+            self.anchor.retain(|id| self.positions.contains_key(id));
             self.cancel_pointer();
         }
         let current_changed = self.current != page.selection.current;
