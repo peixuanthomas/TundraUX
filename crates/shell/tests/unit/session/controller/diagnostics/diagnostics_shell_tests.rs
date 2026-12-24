@@ -669,11 +669,7 @@ fn unsupported_default_image_mode_is_persisted_as_ascii_at_startup() {
 fn first_setup_keeps_all_steps_free_of_graphics_dialogs() {
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 30));
     state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
-    for step in [
-        ui::SetupStep::LanguageTime,
-        ui::SetupStep::ThemeFrame,
-        ui::SetupStep::IconsMotion,
-    ] {
+    for step in ["language-time", "theme-frame", "icons-motion"] {
         state.pages.setup.set_step(step);
         state.apply_terminal_graphics_startup_policy(&ui::TerminalGraphicsProbeStatus::Unsupported);
         assert!(state.to_notification_view_model().is_none());

@@ -8,8 +8,7 @@ enum TouchScroll {
     SettingsUpdateTree,
     Clock,
     SetupPage,
-    SetupZones,
-    SetupThemes,
+    SetupList(tundra_sdk::wizard::Id),
 }
 
 #[cfg(test)]
@@ -29,7 +28,7 @@ mod tests {
     fn focus_setup_theme(state: &mut ShellSession) {
         state.apply_input(InputEvent::from_key_label("F10"));
         for _ in 0..state.focus_order().len() {
-            if state.focused_component() == ShellComponent::SetupTheme {
+            if state.focused_component() == ShellComponent::Wizard("SetupTheme") {
                 return;
             }
             state.apply_input(InputEvent::from_key_label("Tab"));
@@ -41,7 +40,7 @@ mod tests {
     fn setup_scrollbar_drag_reaches_hidden_fields_without_activating_them() {
         let mut state = state(ShellScreen::FirstRunSetup);
         state.terminal_size.1 = 7;
-        state.pages.setup.set_step(ui::SetupStep::ThemeFrame);
+        state.pages.setup.set_step("theme-frame");
         state.refresh_hit_map();
         let region = state
             .touch_regions()
@@ -58,8 +57,8 @@ mod tests {
             region.track.bottom() - 1,
             ui::MouseEventKind::Drag(PointerButton::Left),
         ));
-        assert!(state.pages.common.page_touch.setup_scroll > 0);
-        assert_eq!(state.pages.setup.model().step, ui::SetupStep::ThemeFrame);
+        assert!(state.pages.setup.interaction.page_offset > 0);
+        assert_eq!(state.pages.setup.model().step, "theme-frame");
         state.handle_touch_pages_pointer(MouseInput::new(
             0,
             0,
@@ -93,11 +92,11 @@ mod tests {
         );
         clock.cancel_touch_pages_pointer();
         let mut setup = state(ShellScreen::FirstRunSetup);
-        setup.pages.setup.set_step(ui::SetupStep::ThemeFrame);
-        setup.pages.common.page_touch.setup_scroll = u16::MAX;
+        setup.pages.setup.set_step("theme-frame");
+        setup.pages.setup.interaction.page_offset = u16::MAX;
         setup.refresh_hit_map();
         let view = setup.to_setup_view_model();
-        let previous = ui::setup_layout(setup.touch_main(), &view).field(ui::SetupField::Back);
+        let previous = ui::setup_layout(setup.touch_main(), &view).field("SetupBack");
         assert!(!previous.is_empty());
         for kind in [ui::MouseEventKind::Down, ui::MouseEventKind::Up] {
             setup.apply_input(InputEvent::Mouse(MouseInput::new(
@@ -107,18 +106,21 @@ mod tests {
             )));
         }
         assert_eq!(setup.active_screen(), ShellScreen::FirstRunSetup);
-        assert_eq!(setup.pages.setup.model().step, ui::SetupStep::LanguageTime);
+        assert_eq!(setup.pages.setup.model().step, "language-time");
 
         setup.apply_input(InputEvent::from_key_label("F10"));
         for _ in 0..setup.focus_order().len() {
-            if setup.focused_component() == ShellComponent::SetupBack {
+            if setup.focused_component() == ShellComponent::Wizard("SetupBack") {
                 break;
             }
             setup.apply_input(InputEvent::from_key_label("Tab"));
         }
-        assert_eq!(setup.focused_component(), ShellComponent::SetupBack);
+        assert_eq!(
+            setup.focused_component(),
+            ShellComponent::Wizard("SetupBack")
+        );
         setup.apply_input(InputEvent::from_key_label("Enter"));
-        assert_eq!(setup.pages.setup.model().step, ui::SetupStep::LanguageTime);
+        assert_eq!(setup.pages.setup.model().step, "language-time");
     }
 
     #[test]
@@ -128,16 +130,56 @@ mod tests {
         focus_setup_theme(&mut state);
         state.apply_input(InputEvent::from_key_label("End"));
         let model = state.to_setup_view_model();
-        assert_eq!(model.focused_field, ui::SetupField::Theme);
-        assert_eq!(model.color_scheme, ascii_assets::color_schemes().len() - 1);
+        assert_eq!(model.interaction.focused, Some("SetupTheme"));
+        assert_eq!(
+            model
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap(),
+            ascii_assets::color_schemes().len() - 1
+        );
         let layout = ui::setup_layout(state.touch_main(), &model);
-        assert!(layout.theme_start > 0 && layout.theme_start < model.color_scheme);
-        let area = layout.options(ui::SetupField::Theme)[0];
+        assert!(
+            layout.field_layout("SetupTheme").unwrap().start > 0
+                && layout.field_layout("SetupTheme").unwrap().start
+                    < model
+                        .page
+                        .field("SetupTheme")
+                        .unwrap()
+                        .selected_index()
+                        .unwrap()
+        );
+        let area = layout.options("SetupTheme")[0];
         let point = (area.x, area.y);
         state.apply_input(InputEvent::mouse_down(PointerButton::Left, point));
-        assert_eq!(state.to_setup_view_model().color_scheme, model.color_scheme);
+        assert_eq!(
+            state
+                .to_setup_view_model()
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap(),
+            model
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap()
+        );
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
-        assert_eq!(state.to_setup_view_model().color_scheme, layout.theme_start);
+        assert_eq!(
+            state
+                .to_setup_view_model()
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap(),
+            layout.field_layout("SetupTheme").unwrap().start
+        );
     }
 
     #[test]
@@ -147,39 +189,71 @@ mod tests {
         state.terminal_size = (108, 20);
         state.refresh_hit_map();
         let initial = state.to_setup_view_model();
-        assert_eq!(initial.focused_field, ui::SetupField::Language);
+        assert_eq!(initial.interaction.focused, Some("SetupLanguage"));
         let layout = ui::setup_layout(state.touch_main(), &initial);
-        let row = layout.options(ui::SetupField::Timezone)[0];
+        let row = layout.options("SetupTimezone")[0];
         let mut point = (row.x, row.y);
         for _ in 0..2 {
-            let start = state.to_setup_view_model().timezone_window_start;
+            let start = state
+                .to_setup_view_model()
+                .interaction
+                .list_offset("SetupTimezone");
             state.apply_input(InputEvent::mouse_scroll(ScrollDirection::Down, point));
             let model = state.to_setup_view_model();
-            assert!(model.timezone_window_start > start);
+            assert!(model.interaction.list_offset("SetupTimezone") > start);
             assert_eq!(
-                model.selected_timezone_index,
-                initial.selected_timezone_index
+                model
+                    .page
+                    .field("SetupTimezone")
+                    .unwrap()
+                    .selected_index()
+                    .unwrap(),
+                initial
+                    .page
+                    .field("SetupTimezone")
+                    .unwrap()
+                    .selected_index()
+                    .unwrap()
             );
             assert_eq!(
-                model.selected_language_index,
-                initial.selected_language_index
+                model
+                    .page
+                    .field("SetupLanguage")
+                    .unwrap()
+                    .selected_index()
+                    .unwrap(),
+                initial
+                    .page
+                    .field("SetupLanguage")
+                    .unwrap()
+                    .selected_index()
+                    .unwrap()
             );
             let region = state
                 .touch_regions()
                 .into_iter()
-                .find(|region| region.kind == TouchScroll::SetupZones)
+                .find(|region| region.kind == TouchScroll::SetupList("SetupTimezone"))
                 .unwrap();
             let (thumb, _) =
                 ui::components::Scrollbar::new(region.content, region.viewport, region.offset)
                     .thumb_range(region.track);
             point = (region.track.x, region.track.y + thumb);
         }
-        let scrolled = state.to_setup_view_model().timezone_window_start;
+        let scrolled = state
+            .to_setup_view_model()
+            .interaction
+            .list_offset("SetupTimezone");
         state.apply_input(InputEvent::Resize {
             width: 109,
             height: 20,
         });
-        assert_eq!(state.to_setup_view_model().timezone_window_start, scrolled);
+        assert_eq!(
+            state
+                .to_setup_view_model()
+                .interaction
+                .list_offset("SetupTimezone"),
+            scrolled
+        );
     }
 
     #[test]
@@ -188,21 +262,41 @@ mod tests {
         state.terminal_size = (108, 20);
         focus_setup_theme(&mut state);
         let initial = state.to_setup_view_model();
-        assert_eq!(initial.focused_field, ui::SetupField::Theme);
+        assert_eq!(initial.interaction.focused, Some("SetupTheme"));
         state.toggle_input_keyboard();
         state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
         state.refresh_hit_map();
         let main = state.touch_main();
         let layout = ui::setup_layout(main, &initial);
-        let track = layout.theme_scrollbar.unwrap();
+        let track = layout
+            .field_layout("SetupTheme")
+            .unwrap()
+            .scroll
+            .as_ref()
+            .unwrap()
+            .track;
         let blank = (main.right() - 1, main.y);
         assert_eq!(state.hit_map.target_at(blank), None);
         state.apply_input(InputEvent::mouse_scroll(ScrollDirection::Down, blank));
-        let wheel_start = state.to_setup_view_model().theme_window_start;
-        assert!(wheel_start > initial.theme_window_start);
+        let wheel_start = state
+            .to_setup_view_model()
+            .interaction
+            .list_offset("SetupTheme");
+        assert!(wheel_start > initial.interaction.list_offset("SetupTheme"));
         assert_eq!(
-            state.to_setup_view_model().color_scheme,
-            initial.color_scheme
+            state
+                .to_setup_view_model()
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap(),
+            initial
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap()
         );
 
         let point = (track.x, track.bottom() - 1);
@@ -213,19 +307,57 @@ mod tests {
         state.apply_input(InputEvent::mouse_drag(PointerButton::Left, point));
         state.apply_input(InputEvent::mouse_up(PointerButton::Left, point));
         let dragged = state.to_setup_view_model();
-        assert!(dragged.theme_window_start > wheel_start);
-        assert_eq!(dragged.color_scheme, initial.color_scheme);
+        assert!(dragged.interaction.list_offset("SetupTheme") > wheel_start);
+        assert_eq!(
+            dragged
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap(),
+            initial
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap()
+        );
         state.ensure_setup_focus_visible_in(main);
         state.refresh_hit_map();
         assert_eq!(
-            state.to_setup_view_model().theme_window_start,
-            dragged.theme_window_start
+            state
+                .to_setup_view_model()
+                .interaction
+                .list_offset("SetupTheme"),
+            dragged.interaction.list_offset("SetupTheme")
         );
 
         state.apply_input(InputEvent::from_key_label("Right"));
         let selected = state.to_setup_view_model();
-        assert_eq!(selected.color_scheme, initial.color_scheme + 1);
-        assert!(selected.theme_window_start <= selected.color_scheme);
+        assert_eq!(
+            selected
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap(),
+            initial
+                .page
+                .field("SetupTheme")
+                .unwrap()
+                .selected_index()
+                .unwrap()
+                + 1
+        );
+        assert!(
+            selected.interaction.list_offset("SetupTheme")
+                <= selected
+                    .page
+                    .field("SetupTheme")
+                    .unwrap()
+                    .selected_index()
+                    .unwrap()
+        );
     }
 }
 
@@ -238,8 +370,6 @@ struct TouchDrag {
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(in crate::session) struct PageTouchState {
-    pub(in crate::session) setup_scroll: u16,
-    pub(in crate::session) setup_scrolled_by_pointer: bool,
     drag: Option<TouchDrag>,
 }
 
@@ -352,20 +482,17 @@ impl ShellSession {
                     usize::from(page.area.height),
                     usize::from(page.offset),
                 );
-                add(
-                    TouchScroll::SetupZones,
-                    layout.timezone_scrollbar,
-                    model.timezones.len(),
-                    layout.timezone_visible_rows,
-                    layout.timezone_start,
-                );
-                add(
-                    TouchScroll::SetupThemes,
-                    layout.theme_scrollbar,
-                    ascii_assets::color_schemes().len(),
-                    layout.theme_visible_rows,
-                    layout.theme_start,
-                );
+                for field in &layout.fields {
+                    if let Some(scroll) = &field.scroll {
+                        add(
+                            TouchScroll::SetupList(field.id),
+                            Some(scroll.track),
+                            scroll.content_len,
+                            scroll.viewport_len,
+                            scroll.offset,
+                        );
+                    }
+                }
             }
             _ => {}
         }
@@ -392,17 +519,14 @@ impl ShellSession {
         {
             return Some(region);
         }
-        let list_scroll = |component| match component {
-            ShellComponent::SetupLanguage => Some(TouchScroll::SetupPage),
-            ShellComponent::SetupTimezone => Some(TouchScroll::SetupZones),
-            ShellComponent::SetupTheme => Some(TouchScroll::SetupThemes),
-            _ => None,
-        };
-        let kind = self
-            .hit_map
-            .target_at(point)
-            .and_then(list_scroll)
-            .or_else(|| list_scroll(self.setup_active_key_component()))
+        let model = self.to_setup_view_model();
+        let layout = ui::setup_layout(self.touch_main(), &model);
+        let kind = layout
+            .fields
+            .iter()
+            .find(|field| rect_contains(field.group, point))
+            .map(|field| TouchScroll::SetupList(field.id))
+            .or_else(|| model.interaction.focused.map(TouchScroll::SetupList))
             .unwrap_or(TouchScroll::SetupPage);
         regions
             .iter()
@@ -571,12 +695,6 @@ impl ShellSession {
     }
 
     fn set_touch_offset(&mut self, kind: TouchScroll, offset: usize) {
-        if matches!(
-            kind,
-            TouchScroll::SetupPage | TouchScroll::SetupZones | TouchScroll::SetupThemes
-        ) {
-            self.pages.common.page_touch.setup_scrolled_by_pointer = true;
-        }
         match kind {
             TouchScroll::Settings => {
                 if let Some(state) = self.pages.settings.settings_state.as_mut() {
@@ -607,11 +725,10 @@ impl ShellSession {
                 );
             }
             TouchScroll::Clock => self.pages.clock.clock_entry_window_start = offset,
-            TouchScroll::SetupPage => {
-                self.pages.common.page_touch.setup_scroll = offset.min(usize::from(u16::MAX)) as u16
+            TouchScroll::SetupPage => self.pages.setup.interaction.scroll_to(None, offset),
+            TouchScroll::SetupList(field) => {
+                self.pages.setup.interaction.scroll_to(Some(field), offset)
             }
-            TouchScroll::SetupZones => self.pages.setup.setup_timezone_window_start = offset,
-            TouchScroll::SetupThemes => self.pages.setup.setup_theme_window_start = offset,
         }
     }
 
@@ -623,48 +740,13 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn reveal_setup_focus(&mut self) {
-        self.pages.common.page_touch.setup_scrolled_by_pointer = false;
+        self.pages.setup.interaction.pointer_scrolled = false;
         self.ensure_touch_auth_focus_visible();
     }
 
     pub(in crate::session) fn ensure_setup_focus_visible_in(&mut self, main: Rect) {
-        if self.pages.common.page_touch.setup_scrolled_by_pointer {
-            return;
-        }
-        let _language = i18n::enter_snapshot(self.language.clone());
-        self.sync_setup_list_window_in(main);
         let model = self.to_setup_view_model();
         let layout = ui::setup_layout(main, &model);
-        let page = layout.viewport;
-        let mut field = if model.focused_field == ui::SetupField::Language {
-            layout.unclipped_language_row(model.selected_language_index)
-        } else {
-            layout.unclipped_field(model.focused_field)
-        };
-        if field.is_empty() {
-            return;
-        }
-        let index = match model.focused_field {
-            ui::SetupField::Timezone => Some(
-                model
-                    .selected_timezone_index
-                    .saturating_sub(layout.timezone_start),
-            ),
-            ui::SetupField::Theme => Some(model.color_scheme.saturating_sub(layout.theme_start)),
-            _ => None,
-        };
-        if let Some(index) = index {
-            field.y = field.y.saturating_add(index as u16);
-            field.height = 1;
-        }
-        let offset = if field.y < page.offset {
-            field.y
-        } else if field.bottom() > page.offset + page.area.height {
-            field.bottom().saturating_sub(page.area.height)
-        } else {
-            page.offset
-        };
-        self.pages.common.page_touch.setup_scroll =
-            offset.min(page.content.height.saturating_sub(page.area.height));
+        layout.ensure_focus_visible(&model, &mut self.pages.setup.interaction);
     }
 }

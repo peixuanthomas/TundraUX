@@ -299,7 +299,7 @@ fn refresh_hit_map_normalizes_an_illegal_focus_to_the_order_start() {
 
     assert_eq!(
         state.pages.common.focused_component,
-        ShellComponent::SetupLanguage
+        ShellComponent::Wizard("SetupLanguage")
     );
 }
 

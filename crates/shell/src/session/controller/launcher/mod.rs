@@ -3,7 +3,6 @@ mod grid;
 mod input;
 mod settings;
 pub(in crate::session) mod tasks;
-use crate::process_host::registry::launcher_entries;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::{
@@ -59,10 +58,15 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn launcher_controller(&self) -> LauncherController {
-        LauncherController::new(
-            PermissionService::new(self.debug_policy),
-            crate::process_host::registry::plan_launch,
-        )
+        LauncherController::new(PermissionService::new(self.debug_policy), |target| {
+            use tundra_sdk::grid::LaunchPlan;
+            let mut app = crate::process_host::registry::Entry::Launcher
+                .model::<tundra_sdk::grid::GridTemplate>();
+            match app.update(Event::ResolveLaunch(target)).into_iter().next() {
+                Some(Effect::LaunchPlan(plan)) => plan,
+                _ => LaunchPlan::Unavailable,
+            }
+        })
     }
 
     pub(in crate::session) fn can_manage_launcher(&self) -> bool {
@@ -169,7 +173,7 @@ impl ShellSession {
             .map(|c| c.launcher.order)
             .unwrap_or_default();
         self.load_launcher_shortcuts();
-        self.notify_status(i18n::msg!("app-launcher-name"));
+        self.notify_status(self.launcher_grid().page().title);
         self.load_launcher_view_preference();
         self.refresh_launcher(platform);
         self.pages.launcher.launcher_pending_confirmation = None;
@@ -200,7 +204,9 @@ impl ShellSession {
         };
         if let Ok(state) = storage.load_state() {
             self.pages.launcher.launcher_view_mode =
-                launcher_entries::view(state.values.get(&key).map(String::as_str));
+                tundra_sdk::grid::LauncherViewMode::from_preference(
+                    state.values.get(&key).map(String::as_str),
+                );
         }
     }
 
@@ -215,13 +221,20 @@ impl ShellSession {
         let destination = source
             .saturating_add_signed(delta)
             .min(model.items.len().saturating_sub(1));
-        self.reorder_launcher_item(model.items[source].id.clone(), destination, platform);
+        self.reorder_launcher_item(
+            Event::Move {
+                id: model.items[source].id.clone(),
+                target: tundra_sdk::grid::Placement {
+                    neighbor: model.items[destination].id.clone(),
+                    after: source < destination,
+                },
+            },
+            platform,
+        );
     }
 
-    fn reorder_launcher_item(&mut self, id: String, destination: usize, platform: &dyn Platform) {
-        if let Some(Effect::SaveOrder(order)) =
-            self.launcher_action(Event::Move { id, destination })
-        {
+    fn reorder_launcher_item(&mut self, event: Event, platform: &dyn Platform) {
+        if let Some(Effect::SaveOrder(order)) = self.launcher_action(event) {
             self.save_launcher_order(order, platform);
         }
     }
@@ -259,12 +272,10 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn toggle_launcher_view(&mut self) {
-        let Some((mode, name)) = launcher_entries::toggle_view(
-            self.pages.launcher.launcher_view_mode,
-            self.pages.launcher.organizing(),
-        ) else {
+        let Some(Effect::ViewMode(mode)) = self.launcher_action(Event::ToggleView) else {
             return;
         };
+        let name = mode.preference();
         self.pages.launcher.launcher_drag = None;
         if matches!(
             self.scrollbar_drag,
@@ -349,12 +360,10 @@ impl ShellSession {
         let Some(index) = model.selected_index else {
             return;
         };
-        let row = index / layout.columns;
-        let last_row = model.items.len().saturating_sub(1) / layout.columns;
-        if (delta < 0 && row == 0) || (delta > 0 && row == last_row) {
-            return;
+        let next = layout.next_row(index, model.items.len(), delta);
+        if next != index {
+            self.select_launcher_index(next);
         }
-        self.select_launcher_delta(delta * layout.columns as isize);
     }
 
     pub(in crate::session) fn select_launcher_last(&mut self) {
@@ -553,7 +562,11 @@ impl ShellSession {
             confirmed,
         ) {
             Ok(LauncherEffect::None) => {
-                self.notify_page_error(i18n::msg!("app-launcher-not-approved"))
+                if let Some(Effect::Invalid(message)) =
+                    self.launcher_grid().update(Event::LaunchDenied).pop()
+                {
+                    self.notify_page_error(message);
+                }
             }
             Ok(effect) => self.finish_launcher_effect(effect, Some(id), new_session, platform),
             Err(error) => self.notify_page_error(error.localized().message),
@@ -664,18 +677,20 @@ impl ShellSession {
                     });
             }
             LauncherEffect::Added(results) => {
-                let (selected, message) = launcher_entries::additions(results.iter().map(
-                    |result| match &result.outcome {
-                        LauncherAddOutcome::Added { id } => Some(id.as_str()),
-                        LauncherAddOutcome::Duplicate | LauncherAddOutcome::Rejected { .. } => None,
-                    },
-                ));
-                if let Some(id) = selected
-                    && self.active_screen() == ShellScreen::Launcher
-                {
-                    self.launcher_action(Event::Select(id.to_owned()));
+                let event = Event::Additions(
+                    results
+                        .into_iter()
+                        .map(|result| match result.outcome {
+                            LauncherAddOutcome::Added { id } => Some(id),
+                            LauncherAddOutcome::Duplicate | LauncherAddOutcome::Rejected { .. } => {
+                                None
+                            }
+                        })
+                        .collect(),
+                );
+                if let Some(Effect::Notice(message)) = self.launcher_action(event) {
+                    self.notify_status(message);
                 }
-                self.notify_status(message);
             }
         }
     }
@@ -732,6 +747,11 @@ impl ShellSession {
         let Some(id) = grid.page().selected.map(str::to_owned) else {
             return;
         };
+        self.open_launcher_item(id, platform, new_session);
+    }
+
+    fn open_launcher_item(&mut self, id: String, platform: &dyn Platform, new_session: bool) {
+        let grid = self.launcher_grid();
         let Some(Effect::Open { id, new_session }) =
             self.launcher_action(Event::Open { id, new_session })
         else {
@@ -908,10 +928,8 @@ impl ShellSession {
                     .get(index)
                     .filter(|item| item.capabilities.reorderable)
                 {
-                    self.pages.launcher.launcher_drag = Some(LauncherDragState {
-                        item_id: item.id.clone(),
-                        target: None,
-                    });
+                    self.pages.launcher.launcher_drag =
+                        Some(ui::components::GridDrag::new(item.id.clone()));
                 }
             }
             Some(ui::LauncherHitTarget::Toolbar(action)) => {
@@ -968,13 +986,7 @@ impl ShellSession {
         if delta == 0 || layout.visible_capacity == 0 {
             return;
         }
-        let max_start = layout
-            .scroll_content_len
-            .saturating_sub(layout.visible_capacity);
-        let start = layout
-            .visible_start
-            .saturating_add_signed(delta * layout.visible_capacity as isize)
-            .min(max_start);
+        let start = layout.page_start(delta);
         self.pages.launcher.launcher_viewport_offset = start;
         self.select_launcher_index(
             start.min(self.to_launcher_view_model().items.len().saturating_sub(1)),
@@ -1007,25 +1019,9 @@ impl ShellSession {
                 let Some(layout) = self.launcher_content_layout() else {
                     return false;
                 };
-                let Some(track) = layout.scrollbar else {
+                let Some(grab_offset) = layout.scrollbar_offset_at(mouse.coordinates()) else {
                     return false;
                 };
-                if !ScrollbarOrientation::VerticalRight.hit_test(track, mouse.coordinates()) {
-                    return false;
-                }
-                let (start, height) = ui::components::Scrollbar::new(
-                    layout.scroll_content_len,
-                    layout.visible_capacity,
-                    layout.visible_start,
-                )
-                .thumb_range(track);
-                let thumb = Rect::new(track.x, track.y.saturating_add(start), track.width, height);
-                let grab_offset =
-                    if ScrollbarOrientation::VerticalRight.hit_test(thumb, mouse.coordinates()) {
-                        mouse.coordinates().1.saturating_sub(thumb.y)
-                    } else {
-                        height / 2
-                    };
                 self.scrollbar_drag = Some(ScrollbarDragState::Launcher { grab_offset });
                 self.pages.launcher.launcher_drag = None;
                 self.interaction.button_capture = None;
@@ -1052,40 +1048,16 @@ impl ShellSession {
         let Some(layout) = self.launcher_content_layout() else {
             return;
         };
-        let Some(track) = layout.scrollbar else {
+        let Some(start) = layout.scroll_to(coordinates, grab_offset) else {
             self.scrollbar_drag = None;
             return;
         };
-        let (_, height) = ui::components::Scrollbar::new(
-            layout.scroll_content_len,
-            layout.visible_capacity,
-            layout.visible_start,
-        )
-        .thumb_range(track);
-        let requested = scrollbar_window_start(
-            coordinates.1,
-            grab_offset,
-            track.y,
-            track.height,
-            height,
-            layout.scroll_content_len,
-            layout.visible_capacity,
-        );
-        self.pages.launcher.launcher_viewport_offset = requested / layout.columns * layout.columns;
-        let count = self.to_launcher_view_model().items.len();
-        if count > 0 {
-            let last = self
-                .pages
-                .launcher
-                .launcher_viewport_offset
-                .saturating_add(layout.visible_capacity)
-                .saturating_sub(1)
-                .min(count - 1);
-            let index = self
-                .to_launcher_view_model()
-                .selected_index
-                .unwrap_or(0)
-                .clamp(self.pages.launcher.launcher_viewport_offset.min(last), last);
+        self.pages.launcher.launcher_viewport_offset = start;
+        let model = self.to_launcher_view_model();
+        if !model.items.is_empty() {
+            let index = layout
+                .selection_within(model.selected_index.unwrap_or(0), start)
+                .min(model.items.len() - 1);
             self.select_launcher_index(index);
         }
     }
@@ -1104,7 +1076,9 @@ impl ShellSession {
         let target =
             ui::launcher_layout(main, &model).large_icon_drop_target(coordinates.0, coordinates.1);
         if let Some(drag) = self.pages.launcher.launcher_drag.as_mut() {
-            drag.target = target;
+            drag.update(target, |index| {
+                model.items.get(index).map(|item| item.id.clone())
+            });
         }
     }
 
@@ -1116,9 +1090,6 @@ impl ShellSession {
         let Some(drag) = self.pages.launcher.launcher_drag.take() else {
             return;
         };
-        if drag.target.is_none() {
-            return;
-        }
         if !self.launcher_icons_reorderable() {
             return;
         }
@@ -1127,15 +1098,21 @@ impl ShellSession {
             return;
         };
         let model = self.to_launcher_view_model();
-        let Some(target) =
-            ui::launcher_layout(main, &model).large_icon_drop_target(coordinates.0, coordinates.1)
-        else {
-            return;
-        };
-        let Some(source) = model.items.iter().position(|item| item.id == drag.item_id) else {
-            return;
-        };
-        self.reorder_launcher_item(drag.item_id, target.destination(source), platform);
+        let target =
+            ui::launcher_layout(main, &model).large_icon_drop_target(coordinates.0, coordinates.1);
+        if let Some(event) = drag.finish(target, |index| {
+            model.items.get(index).map(|item| item.id.clone())
+        }) {
+            self.reorder_launcher_item(event, platform);
+        }
+    }
+
+    fn launcher_prompt(&self, event: Event) -> Option<tundra_sdk::grid::Prompt> {
+        let mut app = self.launcher_grid();
+        match app.update(event).into_iter().next()? {
+            Effect::Prompt(prompt) => Some(prompt),
+            _ => None,
+        }
     }
 
     pub fn to_launcher_view_model(&self) -> ui::LauncherViewModel {
@@ -1157,42 +1134,38 @@ impl ShellSession {
             .map(|state| state.menu.clone());
         model.entry_editor = self.pages.launcher.entry_editor.clone();
         model.viewport_offset = self.pages.launcher.launcher_viewport_offset;
-        model.drop_target = self
-            .pages
-            .launcher
-            .launcher_drag
-            .as_ref()
-            .and_then(|drag| drag.target);
+        model.drop_target = self.pages.launcher.launcher_drag.as_ref().and_then(|drag| {
+            drag.indicator(|id| model.items.iter().position(|item| item.id == id))
+        });
         model.confirmation = self
             .pages
             .launcher
             .launcher_pending_confirmation
             .as_ref()
-            .map(|pending| match pending {
-                LauncherPendingConfirmation::Launch { path, kind, .. } => {
-                    ui::LauncherConfirmationViewModel {
-                        kind: ui::LauncherConfirmationKind::Launch,
-                        title: i18n::tr!("app-launcher-confirm-launch"),
-                        message: launcher_entries::confirm_launch(
-                            path,
-                            launch_service::executable_target_kind(Some(*kind)),
-                        )
-                        .render_current(),
-                        confirm_label: i18n::tr!("app-launcher-launch"),
-                        cancel_label: i18n::tr!("shell-cancel"),
-                        confirm_selected: self.pages.launcher.launcher_confirm_selected,
-                    }
-                }
-                LauncherPendingConfirmation::Remove { label, .. } => {
-                    ui::LauncherConfirmationViewModel {
-                        kind: ui::LauncherConfirmationKind::Remove,
-                        title: i18n::tr!("app-launcher-remove-title"),
-                        message: i18n::tr!("app-launcher-remove-message", name = label),
-                        confirm_label: grid.page().remove.render_current(),
-                        cancel_label: i18n::tr!("shell-cancel"),
-                        confirm_selected: self.pages.launcher.launcher_confirm_selected,
-                    }
-                }
+            .and_then(|pending| {
+                let (kind, event) = match pending {
+                    LauncherPendingConfirmation::Launch { path, kind, .. } => (
+                        ui::LauncherConfirmationKind::Launch,
+                        Event::LaunchPrompt {
+                            path: path.clone(),
+                            kind: Some(*kind),
+                            new_session: false,
+                        },
+                    ),
+                    LauncherPendingConfirmation::Remove { label, .. } => (
+                        ui::LauncherConfirmationKind::Remove,
+                        Event::RemovePrompt(label.clone()),
+                    ),
+                };
+                let prompt = self.launcher_prompt(event)?;
+                Some(ui::LauncherConfirmationViewModel {
+                    kind,
+                    title: prompt.title.render_current(),
+                    message: prompt.message.render_current(),
+                    confirm_label: prompt.action.render_current(),
+                    cancel_label: i18n::tr!("shell-cancel"),
+                    confirm_selected: self.pages.launcher.launcher_confirm_selected,
+                })
             });
         model
     }

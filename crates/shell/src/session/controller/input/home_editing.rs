@@ -75,23 +75,32 @@ impl ShellSession {
         let destination = source
             .saturating_add_signed(delta)
             .min(self.user_home_entries().len().saturating_sub(1));
-        self.reorder_home_entry(source, destination);
+        let entries = self.user_home_entries();
+        if let (Some(item), Some(neighbor)) = (entries.get(source), entries.get(destination)) {
+            self.reorder_home_entry(Event::Move {
+                id: item.icon_identity().into(),
+                target: tundra_sdk::grid::Placement {
+                    neighbor: neighbor.icon_identity().into(),
+                    after: source < destination,
+                },
+            });
+        }
     }
 
-    fn reorder_home_entry(&mut self, source: usize, destination: usize) {
-        let grid = self.home_grid();
-        let Some(item) = grid.page().items.get(source) else {
+    fn reorder_home_entry(&mut self, event: Event) {
+        let Event::Move { id, .. } = &event else {
             return;
         };
-        let Some(Effect::SaveOrder(order)) = self.home_action(Event::Move {
-            id: item.id.clone(),
-            destination,
-        }) else {
+        let id = id.clone();
+        let Some(Effect::SaveOrder(order)) = self.home_action(event) else {
             return;
         };
         if self.save_home_preference("order", &order) {
             self.home_action(Event::OrderSaved(order));
-            self.select_home_entry(destination);
+            if let Some(Effect::Notice(message)) = self.home_action(Event::Select(id)) {
+                self.notify_status(message);
+            }
+            self.sync_home_viewport();
         }
     }
 
@@ -105,7 +114,7 @@ impl ShellSession {
                 self.notify_alert_with_tone(
                     i18n::msg!(
                         "shell-could-not-save-arg1-error",
-                        arg1 = i18n::tr!("app-home-name"),
+                        arg1 = self.home_grid().page().title,
                         error = error.to_string()
                     ),
                     ui::NotificationTone::Error,
@@ -202,10 +211,9 @@ impl ShellSession {
         }
         let entries = self.user_home_entries();
         if entries.len() > 1 {
-            self.pages.home.drag = entries.get(index).map(|entry| HomeDragState {
-                entry_id: entry.icon_identity().to_owned(),
-                target: None,
-            });
+            self.pages.home.drag = entries
+                .get(index)
+                .map(|entry| ui::components::GridDrag::new(entry.icon_identity().into()));
         }
     }
 
@@ -213,8 +221,11 @@ impl ShellSession {
         let target = self
             .home_content_layout()
             .and_then(|layout| layout.drop_target(coordinates));
+        let entries = self.user_home_entries();
         if let Some(drag) = self.pages.home.drag.as_mut() {
-            drag.target = target;
+            drag.update(target, |index| {
+                entries.get(index).map(|entry| entry.icon_identity().into())
+            });
         }
     }
 
@@ -222,22 +233,17 @@ impl ShellSession {
         let Some(drag) = self.pages.home.drag.take() else {
             return;
         };
-        if !self.pages.home.editing() || drag.target.is_none() {
+        if !self.pages.home.editing() {
             return;
         }
-        let Some(target) = self
+        let target = self
             .home_content_layout()
-            .and_then(|layout| layout.drop_target(coordinates))
-        else {
-            return;
-        };
+            .and_then(|layout| layout.drop_target(coordinates));
         let entries = self.user_home_entries();
-        let Some(source) = entries
-            .iter()
-            .position(|entry| entry.icon_identity() == drag.entry_id)
-        else {
-            return;
-        };
-        self.reorder_home_entry(source, target.destination(source));
+        if let Some(event) = drag.finish(target, |index| {
+            entries.get(index).map(|entry| entry.icon_identity().into())
+        }) {
+            self.reorder_home_entry(event);
+        }
     }
 }

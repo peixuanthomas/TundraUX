@@ -6,7 +6,13 @@ use tundra_sdk::{
 
 #[test]
 fn launch_policy_is_identical_with_or_without_a_window() {
-    use app_launcher::plan_launch;
+    fn plan_launch(target: tundra_sdk::grid::LaunchTarget) -> tundra_sdk::grid::LaunchPlan {
+        let mut app = create();
+        match app.update(Event::ResolveLaunch(target)).remove(0) {
+            Effect::LaunchPlan(plan) => plan,
+            other => panic!("unexpected launch decision {other:?}"),
+        }
+    }
     use tundra_sdk::grid::{LaunchPlan, LaunchTarget, TargetKind};
     let target = LaunchTarget {
         kind: TargetKind::NativeBinary,
@@ -355,7 +361,10 @@ fn open_remove_and_reorder_recheck_visibility_and_permissions() {
     app.update(Event::Organize(true));
     let change = Event::Move {
         id: "custom".into(),
-        destination: 1,
+        target: tundra_sdk::grid::Placement {
+            neighbor: "builtin.settings".into(),
+            after: true,
+        },
     };
     assert_eq!(
         app.update(change.clone()),

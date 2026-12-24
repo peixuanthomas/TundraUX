@@ -460,7 +460,12 @@ impl ShellSession {
                         || region.id.as_str().starts_with("editor.video.")
                         || region.id.as_str().starts_with("web.")
                         || region.id.as_str().starts_with("script.");
+                    let wizard_event = (self.active_screen() == ShellScreen::FirstRunSetup)
+                        .then(|| self.setup_control_at(mouse.coordinates()))
+                        .flatten()
+                        .map(|control| control.event);
                     self.interaction.button_capture = Some(ButtonPointerCapture {
+                        wizard_event,
                         region,
                         page: self.active_page_id(),
                         overlay: self
@@ -487,7 +492,11 @@ impl ShellSession {
                                 .active_overlay_descriptor()
                                 .filter(|overlay| overlay.kind != ui::MotionOverlayKind::Toast)
                                 .map(|overlay| overlay.id)
-                        && self.button_at(mouse.coordinates()).as_ref() == Some(&capture.region);
+                        && self.button_at(mouse.coordinates()).as_ref() == Some(&capture.region)
+                        && capture.wizard_event.as_ref().is_none_or(|event| {
+                            self.setup_control_at(mouse.coordinates())
+                                .is_some_and(|control| &control.event == event)
+                        });
                     if capture.native_release {
                         if capture.activate_on_release && matches_button {
                             return Some(InputEvent::Mouse(MouseInput {

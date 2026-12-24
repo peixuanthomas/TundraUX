@@ -103,14 +103,14 @@ fn linux_state(manager: &StorageManager, images: bool) -> ShellSession {
 }
 
 fn advance_to_theme(state: &mut ShellSession) {
+    assert_eq!(state.to_setup_view_model().page.step, "language-time");
     assert_eq!(
-        state.to_setup_view_model().step,
-        ui::SetupStep::LanguageTime
+        state.focused_component(),
+        ShellComponent::Wizard("SetupLanguage")
     );
-    assert_eq!(state.focused_component(), ShellComponent::SetupLanguage);
     state.apply_input(InputEvent::from_key_label("Down"));
     state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
     assert!(state.auth_session().is_none());
 }
 
@@ -125,9 +125,9 @@ fn focus_setup(state: &mut ShellSession, component: ShellComponent) {
 }
 
 fn advance_to_icons(state: &mut ShellSession) {
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
     state.apply_input(InputEvent::from_key_label("Enter"));
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::IconsMotion);
+    assert_eq!(state.to_setup_view_model().page.step, "icons-motion");
 }
 
 #[test]
@@ -139,8 +139,15 @@ fn linux_first_login_requires_personalization_and_persists_terminal_safe_choices
         assert!(!state.graphical_icons_enabled());
         state.attach_system_session(session.clone());
         assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
-        assert!(state.to_setup_view_model().system_timezone);
-        assert!(!state.focus_order().contains(&ShellComponent::SetupTimezone));
+        assert!(matches!(
+            state.to_setup_view_model().page.preview,
+            tundra_sdk::wizard::Preview::Clock { system: true, .. }
+        ));
+        assert!(
+            !state
+                .focus_order()
+                .contains(&ShellComponent::Wizard("SetupTimezone"))
+        );
         advance_to_theme(&mut state);
         expected_config.language = state.selected_setup_language_value();
         assert!(state.auth_session().is_none());
@@ -149,7 +156,7 @@ fn linux_first_login_requires_personalization_and_persists_terminal_safe_choices
         // Home shortcuts cannot bypass setup. Appearance input uses existing routing.
         state.apply_input(InputEvent::from_key_label("e"));
         assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
-        focus_setup(&mut state, ShellComponent::SetupBorder);
+        focus_setup(&mut state, ShellComponent::Wizard("SetupBorder"));
         state.apply_input(InputEvent::from_key_label("Right"));
         advance_to_icons(&mut state);
         assert!(manager.load_profile(&session.username).unwrap().is_none());
@@ -208,10 +215,13 @@ fn setup_image_icons_accept_only_verified_terminal_graphics() {
         advance_to_theme(&mut state);
         advance_to_icons(&mut state);
         let model = state.to_setup_view_model();
-        assert_eq!(model.icon_support, support);
-        assert!(!model.image_icons);
+        assert_eq!(state.setup_icon_support(), support);
+        assert!(!(model.page.selection("SetupIcons") == Some("image")));
         assert!(!state.notification_has_active_modal());
-        assert_eq!(model.option_enabled(ui::SetupField::Icons, 0), images);
+        assert_eq!(
+            model.page.field("SetupIcons").unwrap().choices[0].enabled,
+            images
+        );
 
         let _language = i18n::enter_snapshot(state.language.clone());
         let mut compositor = ScreenCompositor::default();
@@ -279,20 +289,27 @@ fn setup_image_icons_accept_only_verified_terminal_graphics() {
                 compositor.dispatch_input(&mut state, input, &platform, at);
             }
             if delay.is_zero() {
-                assert!(!state.to_setup_view_model().image_icons);
+                assert!(
+                    !(state.to_setup_view_model().page.selection("SetupIcons") == Some("image"))
+                );
             }
         }
-        assert_eq!(state.to_setup_view_model().image_icons, images);
+        assert_eq!(
+            (state.to_setup_view_model().page.selection("SetupIcons") == Some("image")),
+            images
+        );
         if !images {
-            focus_setup(&mut state, ShellComponent::SetupIcons);
+            focus_setup(&mut state, ShellComponent::Wizard("SetupIcons"));
             for key in ["Left", "Right", " "] {
                 state.apply_input(InputEvent::from_key_label(key));
-                assert!(!state.to_setup_view_model().image_icons);
+                assert!(
+                    !(state.to_setup_view_model().page.selection("SetupIcons") == Some("image"))
+                );
             }
         }
-        focus_setup(&mut state, ShellComponent::SetupMotion);
+        focus_setup(&mut state, ShellComponent::Wizard("SetupMotion"));
         state.apply_input(InputEvent::from_key_label("Right"));
-        assert!(state.to_setup_view_model().reduced_motion);
+        assert!((state.to_setup_view_model().page.selection("SetupMotion") == Some("reduced")));
         state.apply_input(InputEvent::from_key_label("Enter"));
         assert_eq!(state.active_screen(), ShellScreen::Home);
 
@@ -335,12 +352,12 @@ fn finishing_setup_shows_the_guide_immediately_and_returns_focus_to_home_on_clos
         state.attach_system_session(session);
         advance_to_theme(&mut state);
         advance_to_icons(&mut state);
-        focus_setup(&mut state, ShellComponent::SetupMotion);
+        focus_setup(&mut state, ShellComponent::Wizard("SetupMotion"));
         if draft_motion == Reduced {
             state.apply_input(InputEvent::key(InputKey::Right));
         }
         assert_eq!(
-            state.to_setup_view_model().reduced_motion,
+            (state.to_setup_view_model().page.selection("SetupMotion") == Some("reduced")),
             draft_motion == Reduced
         );
 
@@ -421,28 +438,37 @@ fn setup_f9_keeps_locale_and_saves_default_appearance() {
     advance_to_theme(&mut state);
     let language = state.selected_setup_language_value();
     assert_ne!(language, manager.load_config().unwrap().language);
-    focus_setup(&mut state, ShellComponent::SetupTheme);
+    focus_setup(&mut state, ShellComponent::Wizard("SetupTheme"));
     state.apply_input(InputEvent::from_key_label("Right"));
-    assert_ne!(state.to_setup_view_model().color_scheme, 0);
-    focus_setup(&mut state, ShellComponent::SetupColorMode);
-    state.apply_input(InputEvent::from_key_label("Right"));
-    assert_eq!(
-        state.to_setup_view_model().color_mode,
-        ui::SetupColorMode::Classic
+    assert_ne!(
+        state
+            .to_setup_view_model()
+            .page
+            .field("SetupTheme")
+            .unwrap()
+            .selected_index(),
+        Some(0)
     );
-    focus_setup(&mut state, ShellComponent::SetupBorder);
+    focus_setup(&mut state, ShellComponent::Wizard("SetupColorMode"));
     state.apply_input(InputEvent::from_key_label("Right"));
-    assert_eq!(
-        state.to_setup_view_model().border_shape,
-        ui::BorderShape::Square
+    assert!(
+        !state
+            .to_setup_view_model()
+            .page
+            .appearance
+            .unwrap()
+            .full_color
     );
+    focus_setup(&mut state, ShellComponent::Wizard("SetupBorder"));
+    state.apply_input(InputEvent::from_key_label("Right"));
+    assert!(state.to_setup_view_model().page.appearance.unwrap().square);
     advance_to_icons(&mut state);
-    focus_setup(&mut state, ShellComponent::SetupIcons);
+    focus_setup(&mut state, ShellComponent::Wizard("SetupIcons"));
     state.apply_input(InputEvent::from_key_label("Right"));
-    assert!(state.to_setup_view_model().image_icons);
-    focus_setup(&mut state, ShellComponent::SetupMotion);
+    assert!((state.to_setup_view_model().page.selection("SetupIcons") == Some("image")));
+    focus_setup(&mut state, ShellComponent::Wizard("SetupMotion"));
     state.apply_input(InputEvent::from_key_label("Right"));
-    assert!(state.to_setup_view_model().reduced_motion);
+    assert!((state.to_setup_view_model().page.selection("SetupMotion") == Some("reduced")));
 
     state.apply_input(InputEvent::key(InputKey::F(9)));
     assert_eq!(state.active_screen(), ShellScreen::Home);
@@ -569,7 +595,7 @@ fn save_failure_keeps_linux_personalization_pending_and_allows_retry() {
     let original_config = manager.load_config().unwrap();
     state.attach_system_session(session);
     advance_to_theme(&mut state);
-    focus_setup(&mut state, ShellComponent::SetupBorder);
+    focus_setup(&mut state, ShellComponent::Wizard("SetupBorder"));
     state.apply_input(InputEvent::from_key_label("Right"));
     advance_to_icons(&mut state);
     let profiles_path = &manager.layout().profiles_path;
@@ -578,7 +604,7 @@ fn save_failure_keeps_linux_personalization_pending_and_allows_retry() {
     std::fs::create_dir(profiles_path).unwrap();
     state.apply_input(InputEvent::from_key_label("Enter"));
     assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::IconsMotion);
+    assert_eq!(state.to_setup_view_model().page.step, "icons-motion");
     assert!(state.auth_session().is_none());
     assert!(state.pending_personalization_session.is_some());
     let failed = state.to_setup_view_model();

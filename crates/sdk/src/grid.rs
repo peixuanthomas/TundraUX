@@ -9,6 +9,23 @@ pub enum LauncherViewMode {
     Details,
 }
 
+impl LauncherViewMode {
+    pub fn from_preference(value: Option<&str>) -> Self {
+        if value == Some("details") {
+            Self::Details
+        } else {
+            Self::LargeIcons
+        }
+    }
+
+    pub fn preference(self) -> &'static str {
+        match self {
+            Self::LargeIcons => "large_icons",
+            Self::Details => "details",
+        }
+    }
+}
+
 pub const LAUNCHER_ICON_WIDTH: usize = 5;
 pub const LAUNCHER_ICON_HEIGHT: usize = 2;
 
@@ -115,6 +132,8 @@ pub struct Catalog {
     pub can_run_scripts: bool,
     pub sort: Option<Sort>,
     pub form: Option<FormKind>,
+    pub view_mode: LauncherViewMode,
+    pub account_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,6 +210,12 @@ pub enum Edit<C = String> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placement {
+    pub neighbor: String,
+    pub after: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     Preferences {
         order: Vec<String>,
@@ -227,7 +252,7 @@ pub enum Event {
     },
     Move {
         id: String,
-        destination: usize,
+        target: Placement,
     },
     Edit {
         id: String,
@@ -239,6 +264,16 @@ pub enum Event {
         wait_for_enter: bool,
     },
     Remove(String),
+    ToggleView,
+    ResolveLaunch(LaunchTarget),
+    LaunchDenied,
+    LaunchPrompt {
+        path: std::path::PathBuf,
+        kind: Option<TargetKind>,
+        new_session: bool,
+    },
+    RemovePrompt(String),
+    Additions(Vec<Option<String>>),
     Back,
 }
 
@@ -273,8 +308,19 @@ pub enum Effect {
         name: String,
     },
     Invalid(Text),
+    Notice(Text),
+    ViewMode(LauncherViewMode),
+    LaunchPlan(LaunchPlan),
+    Prompt(Prompt),
     Return,
     PowerMenu,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prompt {
+    pub title: Text,
+    pub message: Text,
+    pub action: Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -295,10 +341,60 @@ pub struct Terminal {
     pub wait_for_enter: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Labels {
+    Shortcuts(ShortcutLabels),
+    Catalog(CatalogLabels),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShortcutLabels {
+    pub summary: String,
+    pub organize: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CatalogLabels {
+    pub actions: Vec<(Action, ActionLabel)>,
+    pub search: String,
+    pub no_matches: String,
+    pub empty: String,
+    pub empty_action: String,
+    pub view_mode: String,
+    pub count: String,
+    pub columns: [String; 4],
+    pub status: [String; 6],
+    pub edit: EntryLabels,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActionLabel {
+    pub label: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EntryLabels {
+    pub add_to_home: String,
+    pub name: String,
+    pub command: String,
+    pub icon: String,
+    pub ico: String,
+    pub ico_path: String,
+    pub keep_screen: String,
+    pub command_help: String,
+    pub icon_help: String,
+    pub ico_help: String,
+}
+
 pub struct Page<'a> {
     pub id: &'static str,
     pub title: Text,
     pub items: &'a [Entry],
+    pub shortcuts: &'a [String],
+    pub label_source: fn(&Page<'_>) -> Labels,
+    pub account_name: Option<&'a str>,
+    pub view_mode: LauncherViewMode,
     pub toolbar: Vec<(Action, bool)>,
     pub form: Option<Form>,
     pub back: Back,
@@ -311,6 +407,10 @@ pub struct Page<'a> {
 }
 
 impl Page<'_> {
+    pub fn labels(&self) -> Labels {
+        (self.label_source)(self)
+    }
+
     pub fn item(&self, id: &str) -> Option<&Entry> {
         self.items.iter().find(|entry| entry.id == id)
     }
@@ -320,11 +420,17 @@ impl Page<'_> {
         self.items.iter().position(|item| item.id == selected)
     }
 
-    pub fn moved(&self, id: &str, destination: usize) -> Option<Vec<String>> {
-        if !self.reorderable || destination >= self.items.len() {
+    pub fn moved(&self, id: &str, target: &Placement) -> Option<Vec<String>> {
+        if !self.reorderable {
             return None;
         }
         let source = self.items.iter().position(|entry| entry.id == id)?;
+        let neighbor = self
+            .items
+            .iter()
+            .position(|entry| entry.id == target.neighbor)?;
+        let boundary = neighbor + usize::from(target.after);
+        let destination = boundary - usize::from(source < boundary);
         if source == destination {
             return None;
         }

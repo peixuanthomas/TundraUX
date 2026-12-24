@@ -33,7 +33,7 @@ impl NavigationCheckpoint {
 
 pub(super) fn screen_focus(screen: ShellScreen) -> ShellComponent {
     match screen {
-        ShellScreen::FirstRunSetup => ShellComponent::SetupLanguage,
+        ShellScreen::FirstRunSetup => ShellComponent::Wizard("Wizard"),
         ShellScreen::Home => ShellComponent::Home,
         ShellScreen::Browser => ShellComponent::Browser,
         ShellScreen::Clock => ShellComponent::ClockNewButton,
@@ -525,14 +525,14 @@ impl ShellSession {
                 Some((BackAction::PowerMenu, command(ShellCommand::RequestExit)))
             }
             ShellScreen::FirstRunSetup
-                if self.window_owner != window_launch::WindowOwner::Shell
-                    && !self.pages.setup.model().actions[ui::SetupField::Back as usize]
-                        .is_empty() =>
+                if self.window_owner != window_launch::WindowOwner::Shell =>
             {
-                Some((
-                    BackAction::PreviousPage,
-                    command(ShellCommand::SetupPreviousStep),
-                ))
+                self.to_setup_view_model().command("back").map(|event| {
+                    (
+                        BackAction::PreviousPage,
+                        command(ShellCommand::WizardInput(ui::WizardInput::Event(event))),
+                    )
+                })
             }
             ShellScreen::SystemStatus => {
                 let route = self.route_system_status_key(&escape);

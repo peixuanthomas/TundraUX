@@ -47,7 +47,7 @@ fn critical_modal_preempts_and_then_restores_the_previous_modal() {
 fn exit_confirmation_keeps_setup_as_the_content_screen() {
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
     state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
-    state.pages.common.focused_component = ShellComponent::SetupLanguage;
+    state.pages.common.focused_component = ShellComponent::Wizard("SetupLanguage");
     state.refresh_hit_map();
 
     state.apply_input(InputEvent::from_key_label("Esc"));
@@ -81,7 +81,7 @@ fn exit_confirmation_keeps_setup_as_the_content_screen() {
             .hit_map()
             .regions()
             .iter()
-            .any(|region| region.component == ShellComponent::SetupLanguage)
+            .any(|region| region.component == ShellComponent::Wizard("SetupLanguage"))
     );
     assert!(
         state
@@ -95,7 +95,10 @@ fn exit_confirmation_keeps_setup_as_the_content_screen() {
 
     assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
     assert_eq!(state.content_screen(), ShellScreen::FirstRunSetup);
-    assert_eq!(state.focused_component(), ShellComponent::SetupLanguage);
+    assert_eq!(
+        state.focused_component(),
+        ShellComponent::Wizard("SetupLanguage")
+    );
 }
 
 #[test]
@@ -1166,7 +1169,7 @@ fn previous_unclean_exit_does_not_interrupt_setup() {
         ShellHomeMode::User,
     );
     state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
-    state.pages.common.focused_component = ShellComponent::SetupLanguage;
+    state.pages.common.focused_component = ShellComponent::Wizard("SetupLanguage");
     let report_path = std::path::PathBuf::from("/reports/previous-run.txt");
 
     show_watchdog_incident(
@@ -1196,7 +1199,10 @@ fn previous_unclean_exit_does_not_interrupt_setup() {
     );
 
     assert_eq!(state.active_screen(), ShellScreen::FirstRunSetup);
-    assert_eq!(state.focused_component(), ShellComponent::SetupLanguage);
+    assert_eq!(
+        state.focused_component(),
+        ShellComponent::Wizard("SetupLanguage")
+    );
     assert!(state.to_notification_view_model().is_none());
     assert_eq!(state.latest_watchdog_report.as_ref(), Some(&report_path));
     assert!(

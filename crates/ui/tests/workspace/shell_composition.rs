@@ -1,5 +1,7 @@
 #[path = "../screens/role_messages.rs"]
 mod role_messages;
+#[path = "../support/setup.rs"]
+mod setup_sample;
 
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, widgets::Paragraph};
 use ui::*;
@@ -226,38 +228,7 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         "09:30",
         vec![ShellEntry::new("Editor", "Edit text")],
     );
-    let mut setup = SetupViewModel {
-        launch_note: None,
-        locked_fields: Vec::new(),
-        preview_theme: None,
-        scroll_offset: 0,
-        step: SetupStep::LanguageTime,
-        last_completed_step: None,
-        languages: setup_language_options(),
-        timezones: setup_timezone_options(),
-        selected_language_index: 0,
-        selected_timezone_index: 0,
-        timezone_window_start: 0,
-        focused_field: SetupField::Language,
-        system_timezone: false,
-        local_time: "09:30".into(),
-        color_mode: SetupColorMode::Full,
-        full_color_available: true,
-        border_shape: BorderShape::Rounded,
-        color_scheme: 0,
-        theme_window_start: 0,
-        icon_support: SetupIconSupport::Available,
-        icon_samples: [
-            ("builtin.explorer", "Explorer".into()),
-            ("builtin.settings", "Settings".into()),
-        ],
-        actions: std::array::from_fn(|_| 0..usize::MAX),
-        icon_assets: None,
-        image_icons: true,
-        reduced_motion: false,
-        saving: false,
-        error: None,
-    };
+    let setup = setup_sample::sample_model("language-time");
     let mut explorer = ExplorerViewModel::new("/tmp", Vec::new(), None);
     let mut launcher = LauncherViewModel::from_parts(
         Vec::new(),
@@ -338,9 +309,8 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
     ] {
         assert_page_leaves_shell_chrome_untouched(content);
     }
-    for step in [SetupStep::ThemeFrame, SetupStep::IconsMotion] {
-        setup.step = step;
-        assert_page_leaves_shell_chrome_untouched(&setup);
+    for step in ["theme-frame", "icons-motion"] {
+        assert_page_leaves_shell_chrome_untouched(&setup_sample::sample_model(step));
     }
     explorer.overlay = Some(ExplorerOverlayViewModel::Properties(
         ExplorerPropertiesViewModel {

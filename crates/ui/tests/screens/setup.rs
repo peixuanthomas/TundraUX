@@ -1,53 +1,16 @@
 use crate::composition as ui;
 use crate::support::terminal_output;
 use ratatui::{Terminal, backend::TestBackend, layout::Rect, style::Color};
-use ui::{
-    BorderShape, ColorCapability, RenderContext, RuntimeAsciiAssets, SetupColorMode, SetupField,
-    SetupIconSupport, SetupStep, SetupViewModel, setup_language_options, setup_layout,
-    setup_timezone_options,
+use tundra_sdk::wizard::{
+    Action, ActionKind, Choice, Event, Field, FieldKind, Page, Preview, Step,
 };
+use ui::{ColorCapability, RenderContext, RuntimeAsciiAssets, SetupViewModel, setup_layout};
+
+#[path = "../support/setup.rs"]
+mod sample;
+use sample::sample_model;
 
 const WINDOW: Rect = Rect::new(0, 0, 108, 20);
-
-fn sample_model(step: SetupStep) -> SetupViewModel {
-    let timezones = setup_timezone_options();
-    let selected_timezone_index = timezones
-        .iter()
-        .position(|zone| zone.id == "Asia/Tokyo")
-        .unwrap();
-    SetupViewModel {
-        launch_note: None,
-        locked_fields: Vec::new(),
-        preview_theme: None,
-        scroll_offset: 0,
-        step,
-        last_completed_step: None,
-        languages: setup_language_options(),
-        timezones,
-        selected_language_index: 0,
-        selected_timezone_index,
-        timezone_window_start: selected_timezone_index.saturating_sub(2),
-        focused_field: SetupField::Language,
-        system_timezone: false,
-        local_time: "16:42".into(),
-        color_mode: SetupColorMode::Full,
-        full_color_available: true,
-        border_shape: BorderShape::Rounded,
-        color_scheme: 0,
-        theme_window_start: 0,
-        icon_support: SetupIconSupport::Available,
-        icon_samples: [
-            ("builtin.explorer", "Explorer".into()),
-            ("builtin.settings", "Settings".into()),
-        ],
-        actions: std::array::from_fn(|_| 0..usize::MAX),
-        icon_assets: None,
-        image_icons: true,
-        reduced_motion: false,
-        saving: false,
-        error: None,
-    }
-}
 
 fn draw(terminal: &mut Terminal<TestBackend>, area: Rect, model: &SetupViewModel) {
     terminal
@@ -58,13 +21,13 @@ fn draw(terminal: &mut Terminal<TestBackend>, area: Rect, model: &SetupViewModel
 #[test]
 fn setup_rail_automation_shares_the_visible_row_above_the_keyboard() {
     let _messages = crate::role_messages::english();
-    let mut model = sample_model(SetupStep::LanguageTime);
-    model.last_completed_step = Some(SetupStep::ThemeFrame);
-    model.focused_field = SetupField::ReviewThemeFrame;
-    model.scroll_offset = 2;
+    let mut model = sample_model("language-time");
+    model.page.steps[1].complete = true;
+    model.interaction.focused = Some("SetupReviewThemeFrame");
+    model.interaction.page_offset = 2;
     let area = Rect::new(0, 1, WINDOW.width, 9);
     let layout = setup_layout(area, &model);
-    let row = layout.field(SetupField::ReviewThemeFrame);
+    let row = layout.field("SetupReviewThemeFrame");
     assert_eq!(row.height, 1);
     assert!(row.bottom() <= area.bottom());
 
@@ -94,45 +57,52 @@ fn setup_rail_automation_shares_the_visible_row_above_the_keyboard() {
 #[test]
 fn wide_installed_language_names_use_scrollable_rows_at_minimum_size() {
     let _messages = crate::role_messages::english();
-    let mut model = sample_model(SetupStep::LanguageTime);
+    let mut model = sample_model("language-time");
     let layout = setup_layout(WINDOW, &model);
-    let bundled = layout.options(SetupField::Language);
+    let bundled = layout.options("SetupLanguage");
     assert_eq!(bundled[0].y, bundled[1].y);
 
-    model
-        .languages
-        .extend((0..16).map(|index| ui::SetupLanguageOption {
-            code: format!("custom-{index:02}"),
-            label: format!("自定义界面语言资源包 {index:02}"),
-        }));
-    model.selected_language_index = model.languages.len() - 1;
+    let language = &mut model.page.fields[0];
+    language.choices.extend((0..16).map(|index| Choice {
+        value: format!("custom-{index:02}"),
+        automation_id: format!("setup.language.{}", index + 2),
+        label: format!("自定义界面语言资源包 {index:02}").into(),
+        enabled: true,
+    }));
+    language.selected = language.choices.last().map(|choice| choice.value.clone());
     let layout = setup_layout(WINDOW, &model);
     assert!(layout.viewport.scrollbar.is_some());
-    let options = layout.options(SetupField::Language);
+    let options = layout.options("SetupLanguage");
     assert_eq!(options[2].y + 1, options[3].y);
     assert!(options.last().unwrap().is_empty());
-    let footer = layout.field(SetupField::Next);
+    let footer = layout.field("SetupNext");
     assert!(footer.y >= layout.viewport.area.bottom());
 
-    let selected = model.selected_language_index;
-    let row = layout.unclipped_language_row(selected);
-    model.scroll_offset = row.bottom() - layout.viewport.area.height;
+    let mut interaction = model.interaction.clone();
+    layout.ensure_focus_visible(&model, &mut interaction);
+    model.interaction = interaction;
+    let selected = model.page.fields[0].selected_index().unwrap();
     let layout = setup_layout(WINDOW, &model);
-    let expected = layout.options(SetupField::Language)[selected];
-    assert_eq!(layout.field(SetupField::Next), footer);
+    let expected = layout.options("SetupLanguage")[selected];
+    assert_eq!(layout.field("SetupNext"), footer);
     assert!(!expected.is_empty());
 
     let capture = ui::automation::FrameCapture::begin(WINDOW, "setup");
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
     draw(&mut terminal, WINDOW, &model);
     let snapshot = capture.finish(terminal.backend().buffer());
-    let id = model.button_id(SetupField::Language, selected);
+    let id = &model.page.fields[0].choices[selected].automation_id;
     let language = snapshot
         .nodes
         .iter()
         .find(|node| node.id.ends_with(&id))
         .unwrap();
-    assert_eq!(language.name, model.languages[selected].label);
+    assert_eq!(
+        language.name,
+        model.page.fields[0].choices[selected]
+            .label
+            .render_current()
+    );
     assert!(language.actionable && language.focused && language.selected);
     assert_eq!(
         (
@@ -148,23 +118,22 @@ fn wide_installed_language_names_use_scrollable_rows_at_minimum_size() {
 #[test]
 fn setup_time_shows_selected_zone_and_clock_and_linux_uses_the_system_zone() {
     let _messages = crate::role_messages::english();
-    let mut model = sample_model(SetupStep::LanguageTime);
+    let mut model = sample_model("language-time");
     let layout = setup_layout(WINDOW, &model);
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
     let capture = ui::automation::FrameCapture::begin(WINDOW, "setup");
     draw(&mut terminal, WINDOW, &model);
     let snapshot = capture.finish(terminal.backend().buffer());
+    let timezone = model.page.field("SetupTimezone").unwrap();
+    let index = timezone.selected_index().unwrap();
     let zone = snapshot
         .nodes
         .iter()
-        .find(|node| {
-            node.id
-                .ends_with(&model.button_id(SetupField::Timezone, model.selected_timezone_index))
-        })
+        .find(|node| node.id.ends_with(&timezone.choices[index].automation_id))
         .unwrap();
     assert!(zone.selected);
-    let expected =
-        layout.options(SetupField::Timezone)[model.selected_timezone_index - layout.timezone_start];
+    let field = layout.field_layout(timezone.id).unwrap();
+    let expected = field.options[index - field.start];
     assert_eq!(
         (zone.rect.x, zone.rect.y, zone.rect.width, zone.rect.height),
         (expected.x, expected.y, expected.width, expected.height)
@@ -179,12 +148,16 @@ fn setup_time_shows_selected_zone_and_clock_and_linux_uses_the_system_zone() {
             .any(|node| node.id.ends_with("setup.back"))
     );
 
-    model.system_timezone = true;
-    model.actions[SetupField::Timezone as usize] = 0..0;
-    assert!(!model.field_enabled(SetupField::Timezone));
+    let text = i18n::msg!("app-setup-system-timezone").into();
+    if let Preview::Clock { system, zone, .. } = &mut model.page.preview {
+        *system = true;
+        *zone = text;
+    }
+    model.page.fields[1].choices.clear();
+    assert!(!model.page.fields[1].enabled());
     assert!(
         setup_layout(WINDOW, &model)
-            .options(SetupField::Timezone)
+            .options("SetupTimezone")
             .is_empty()
     );
     draw(&mut terminal, WINDOW, &model);
@@ -197,24 +170,28 @@ fn setup_time_shows_selected_zone_and_clock_and_linux_uses_the_system_zone() {
 fn theme_and_footer_controls_fit_above_the_open_keyboard() {
     let _messages = crate::role_messages::english();
     let area = Rect::new(0, 1, 108, 9);
-    let mut model = sample_model(SetupStep::ThemeFrame);
+    let mut model = sample_model("theme-frame");
     let count = ascii_assets::color_schemes().len();
-    model.color_scheme = count - 1;
-    model.theme_window_start = usize::MAX;
-    model.focused_field = SetupField::Theme;
+    model.page.fields[1].selected = Some(ascii_assets::color_schemes()[count - 1].id.clone());
+    model
+        .interaction
+        .list_offsets
+        .insert("SetupTheme", usize::MAX);
+    model.interaction.focused = Some("SetupTheme");
     let layout = setup_layout(area, &model);
-    assert_eq!(layout.theme_visible_rows, 2);
-    assert_eq!(layout.theme_start + layout.theme_visible_rows, count);
+    let theme = layout.field_layout("SetupTheme").unwrap();
+    assert_eq!(theme.visible_rows, 2);
+    assert_eq!(theme.start + theme.visible_rows, count);
     assert!(layout.viewport.scrollbar.is_none());
-    let track = layout.theme_scrollbar.unwrap();
+    let track = theme.scroll.as_ref().unwrap().track;
     assert_eq!(track.height, 2);
-    let target = layout.field(SetupField::Next);
+    let target = layout.field("SetupNext");
     assert_eq!(target.bottom(), area.bottom());
-    let expected = *layout.options(SetupField::Theme).last().unwrap();
+    let expected = *layout.options("SetupTheme").last().unwrap();
     let capture = ui::automation::FrameCapture::begin(WINDOW, "setup");
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
     draw(&mut terminal, area, &model);
-    let id = model.button_id(SetupField::Theme, model.color_scheme);
+    let id = &model.page.fields[1].choices[count - 1].automation_id;
     let snapshot = capture.finish(terminal.backend().buffer());
     let selected = snapshot
         .nodes
@@ -245,16 +222,20 @@ fn theme_and_footer_controls_fit_above_the_open_keyboard() {
 #[test]
 fn window_sample_uses_selected_border_and_classic_colors() {
     let _messages = crate::role_messages::english();
-    let mut model = sample_model(SetupStep::ThemeFrame);
+    let mut model = sample_model("theme-frame");
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
     draw(&mut terminal, WINDOW, &model);
     assert!(terminal_output(&terminal).contains('╭'));
-    model.border_shape = BorderShape::Square;
-    model.color_mode = SetupColorMode::Classic;
-    model.actions[SetupField::Theme as usize] = 0..0;
+    let appearance = model.page.appearance.as_mut().unwrap();
+    appearance.square = true;
+    appearance.full_color = false;
+    let field = &mut model.page.fields[1];
+    field.kind = FieldKind::Summary;
+    field.choices.truncate(1);
+    field.choices[0].enabled = false;
     draw(&mut terminal, WINDOW, &model);
     assert!(terminal_output(&terminal).contains('┌'));
-    assert!(!model.field_enabled(SetupField::Theme));
+    assert!(!model.page.field("SetupTheme").unwrap().enabled());
     let context = ui::setup_render_context(&model, &RenderContext::default());
     assert_eq!(context.capabilities.color, ColorCapability::Ansi);
     assert!(
@@ -267,13 +248,16 @@ fn window_sample_uses_selected_border_and_classic_colors() {
 #[test]
 fn setup_preview_displays_the_session_colors_and_lock_note() {
     let _messages = crate::role_messages::english();
-    let mut model = sample_model(SetupStep::ThemeFrame);
+    let mut model = sample_model("theme-frame");
     model.preview_theme = Some(
         ui::TundraTheme::default_dark()
             .with_border_color(Color::Rgb(0x12, 0x34, 0x56))
             .with_accent_color(Color::Rgb(0xab, 0xcd, 0xef)),
     );
-    model.locked_fields = vec![SetupField::Border];
+    model.page.fields[2]
+        .choices
+        .iter_mut()
+        .for_each(|choice| choice.enabled = false);
     model.launch_note = Some("Set by launch options".into());
     let area = Rect::new(0, 0, 108, 28);
     let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
@@ -288,32 +272,31 @@ fn setup_preview_displays_the_session_colors_and_lock_note() {
 fn icon_preview_uses_ascii_without_a_native_renderer_and_keeps_image_choice_in_classic_colors() {
     let _messages = crate::role_messages::english();
     let assets = RuntimeAsciiAssets::load_default().unwrap();
-    let mut model = sample_model(SetupStep::IconsMotion);
+    let mut model = sample_model("icons-motion");
     model.icon_assets = Some(assets);
     assert!(model.native_icon_previews_enabled());
     let mut terminal = Terminal::new(TestBackend::new(WINDOW.width, WINDOW.height)).unwrap();
     draw(&mut terminal, WINDOW, &model);
     assert!(!terminal_output(&terminal).contains('▀'));
     assert!(terminal_output(&terminal).contains("|_____|"));
-    model.color_mode = SetupColorMode::Classic;
-    model.actions[SetupField::Theme as usize] = 0..0;
+    model.page.appearance.as_mut().unwrap().full_color = false;
+    if let Preview::Icons { images, .. } = &mut model.page.preview {
+        *images = false;
+    }
     draw(&mut terminal, WINDOW, &model);
     assert!(terminal_output(&terminal).contains("|_____|"));
     assert!(!model.native_icon_previews_enabled());
-    assert!(model.image_icons && model.option_enabled(SetupField::Icons, 0));
+    assert_eq!(model.page.fields[0].selected.as_deref(), Some("image"));
+    assert!(model.page.fields[0].choices[0].enabled);
 
-    for (support, message) in [
-        (
-            SetupIconSupport::Unsupported,
-            i18n::tr!("app-setup-images-unsupported"),
-        ),
-        (
-            SetupIconSupport::Unresponsive,
-            i18n::tr!("app-setup-images-unresponsive"),
-        ),
+    for message in [
+        i18n::tr!("app-setup-images-unsupported"),
+        i18n::tr!("app-setup-images-unresponsive"),
     ] {
-        model.icon_support = support;
-        model.actions[SetupField::Icons as usize] = 1..2;
+        let field = &mut model.page.fields[0];
+        field.selected = Some("ascii".into());
+        field.choices[0].enabled = false;
+        field.note = Some(message.clone().into());
         assert!(!model.native_icon_previews_enabled());
         let capture = ui::automation::FrameCapture::begin(WINDOW, "setup");
         draw(&mut terminal, WINDOW, &model);
@@ -325,5 +308,100 @@ fn icon_preview_uses_ascii_without_a_native_renderer_and_keeps_image_choice_in_c
             .unwrap();
         assert!(!image.enabled && !image.selected);
         assert!(terminal_output(&terminal).contains(&message));
+    }
+}
+
+#[test]
+fn a_second_wizard_uses_the_same_keyboard_and_pointer_layout() {
+    use tundra_sdk::help::Key;
+    for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+        let area = Rect::new(0, 0, width, height);
+        let mut page = Page::new("backup", "Backup", "destination", "Choose a destination");
+        page.steps = vec![
+            Step {
+                id: "destination",
+                label: "Destination".into(),
+                complete: false,
+                review: None,
+            },
+            Step {
+                id: "schedule",
+                label: "Schedule".into(),
+                complete: false,
+                review: None,
+            },
+        ];
+        page.fields.push(Field {
+            id: "disk",
+            label: "备份位置".into(),
+            kind: FieldKind::List,
+            choices: [
+                ("local", "本地 e\u{301}"),
+                ("offline", "离线"),
+                ("archive", "Archive"),
+            ]
+            .into_iter()
+            .map(|(id, label)| Choice {
+                value: id.into(),
+                label: label.into(),
+                enabled: id != "offline",
+                automation_id: format!("backup.disk.{id}"),
+            })
+            .collect(),
+            selected: Some("local".into()),
+            note: None,
+        });
+        page.actions.push(Action {
+            id: "continue",
+            automation_id: "backup.next",
+            label: "Continue".into(),
+            kind: ActionKind::Primary,
+            command: Some("submit"),
+            enabled: true,
+        });
+        let model = SetupViewModel::new(page);
+        let layout = setup_layout(area, &model);
+        let expected = Event::Choose {
+            field: "disk",
+            value: "archive".into(),
+        };
+        assert_eq!(
+            model.keyboard_action("list", Key::Down, true, &layout),
+            Some(ui::WizardInput::Event(expected.clone())),
+        );
+        assert_eq!(model.activate_focus(true), Some(Event::Invoke("continue")));
+        let archive = layout
+            .controls
+            .iter()
+            .find(|control| control.event == expected)
+            .unwrap();
+        assert_eq!(
+            layout.button_at((archive.area.x, archive.area.y)),
+            Some(archive)
+        );
+        let offline = layout
+            .controls
+            .iter()
+            .find(|control| control.automation_id == "backup.disk.offline")
+            .unwrap();
+        assert!(!offline.enabled && !model.page.permits(&offline.event));
+        let capture = ui::automation::FrameCapture::begin(area, "wizard");
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        draw(&mut terminal, area, &model);
+        let snapshot = capture.finish(terminal.backend().buffer());
+        let node = snapshot
+            .nodes
+            .iter()
+            .find(|node| node.id.ends_with("backup.disk.archive"))
+            .unwrap();
+        assert_eq!(
+            (node.rect.x, node.rect.y, node.rect.width, node.rect.height),
+            (
+                archive.area.x,
+                archive.area.y,
+                archive.area.width,
+                archive.area.height
+            )
+        );
     }
 }

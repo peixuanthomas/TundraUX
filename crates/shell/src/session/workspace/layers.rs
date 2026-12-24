@@ -88,7 +88,14 @@ impl Workspace {
             state.attach_system_session(session);
             if state.content_screen() == ShellScreen::Home {
                 state.pages.common.first_run_guide = true;
-                state.notify_status(i18n::msg!("app-setup-complete"));
+                use tundra_sdk::App;
+                if let Some(message) = crate::process_host::registry::Entry::Setup
+                    .model::<tundra_sdk::wizard::WizardTemplate>()
+                    .page()
+                    .complete_notice
+                {
+                    state.notify_status(message);
+                }
                 self.request_close(id);
             }
         }

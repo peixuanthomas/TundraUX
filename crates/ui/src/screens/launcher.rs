@@ -5,9 +5,9 @@ use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::components::{
-    Button, ComponentTone, DataTable, DialogLayout, FormLayout, PageAction, PageActionBar,
-    PageActionStatus, Scrollbar, ScrollbarOrientation, Surface, terminal_width,
-    truncate_to_terminal_width,
+    Button, ComponentTone, DataTable, DialogLayout, FormLayout, GridDensity, GridLayout,
+    PageAction, PageActionBar, PageActionStatus, Scrollbar, ScrollbarOrientation, Surface,
+    terminal_width, truncate_to_terminal_width,
 };
 use crate::{RenderContext, RuntimeAsciiAssets};
 
@@ -17,10 +17,6 @@ pub use edit::*;
 const GRID_TILE_MIN_WIDTH: u16 = 20;
 const GRID_TILE_HEIGHT: u16 = 7;
 const GRID_TILE_GAP: u16 = 1;
-fn empty_message() -> String {
-    i18n::tr!("app-launcher-empty")
-}
-
 pub use tundra_sdk::grid::{LauncherViewMode, Status as LauncherItemStatus};
 
 /// Describes where the Launcher entry originates. Built-in entries are supplied by
@@ -39,6 +35,7 @@ pub enum LauncherItemSource {
 /// external ones without accidentally exposing destructive management actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LauncherItemCapabilities {
+    pub open: bool,
     pub removable: bool,
     pub reorderable: bool,
     pub configurable: bool,
@@ -46,12 +43,14 @@ pub struct LauncherItemCapabilities {
 
 impl LauncherItemCapabilities {
     pub const EXTERNAL: Self = Self {
+        open: true,
         removable: true,
         reorderable: true,
         configurable: false,
     };
 
     pub const BUILT_IN: Self = Self {
+        open: true,
         removable: false,
         reorderable: false,
         configurable: false,
@@ -89,7 +88,10 @@ impl LauncherItemViewModel {
             custom_icon: None,
             ico_path: None,
             source: LauncherItemSource::External,
-            capabilities: LauncherItemCapabilities::EXTERNAL,
+            capabilities: LauncherItemCapabilities {
+                open: status == LauncherItemStatus::Ready,
+                ..LauncherItemCapabilities::EXTERNAL
+            },
             selected: false,
         }
     }
@@ -101,30 +103,6 @@ impl LauncherItemViewModel {
 
 pub use tundra_sdk::grid::Action as LauncherToolbarAction;
 
-fn toolbar_label(action: LauncherToolbarAction) -> String {
-    match action {
-        LauncherToolbarAction::Organize => i18n::tr!("app-launcher-organize"),
-        LauncherToolbarAction::Add => i18n::tr!("app-launcher-add"),
-        LauncherToolbarAction::Open => i18n::tr!("app-launcher-open"),
-        LauncherToolbarAction::Remove => i18n::tr!("app-launcher-remove"),
-        LauncherToolbarAction::Refresh => i18n::tr!("app-launcher-refresh"),
-        LauncherToolbarAction::ToggleView => i18n::tr!("app-launcher-view"),
-        LauncherToolbarAction::RunSettings => i18n::tr!("app-launcher-run-settings"),
-    }
-}
-
-fn toolbar_description(action: LauncherToolbarAction) -> String {
-    match action {
-        LauncherToolbarAction::Organize => i18n::tr!("app-launcher-organize"),
-        LauncherToolbarAction::Add => i18n::tr!("app-launcher-add"),
-        LauncherToolbarAction::Open => i18n::tr!("app-launcher-open-description"),
-        LauncherToolbarAction::Remove => i18n::tr!("app-launcher-remove-description"),
-        LauncherToolbarAction::Refresh => i18n::tr!("app-launcher-refresh-description"),
-        LauncherToolbarAction::ToggleView => i18n::tr!("app-launcher-view-description"),
-        LauncherToolbarAction::RunSettings => i18n::tr!("app-launcher-run-settings-description"),
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherToolbarButtonViewModel {
     pub action: LauncherToolbarAction,
@@ -134,11 +112,18 @@ pub struct LauncherToolbarButtonViewModel {
 }
 
 impl LauncherToolbarButtonViewModel {
-    pub fn new(action: LauncherToolbarAction, enabled: bool) -> Self {
+    pub fn from_labels(
+        action: LauncherToolbarAction,
+        enabled: bool,
+        labels: &tundra_sdk::grid::CatalogLabels,
+    ) -> Self {
+        let text = labels.actions.iter().find(|(value, _)| *value == action);
         Self {
             action,
-            label: toolbar_label(action),
-            description: toolbar_description(action),
+            label: text.map(|(_, text)| text.label.clone()).unwrap_or_default(),
+            description: text
+                .map(|(_, text)| text.description.clone())
+                .unwrap_or_default(),
             enabled,
         }
     }
@@ -167,6 +152,7 @@ pub use crate::components::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherViewModel {
     pub search: crate::components::TextInput,
+    pub labels: tundra_sdk::grid::CatalogLabels,
     pub organizing: bool,
     pub items: Vec<LauncherItemViewModel>,
     pub sort: Option<crate::TableSort>,
@@ -189,6 +175,7 @@ impl LauncherViewModel {
         ascii_assets: RuntimeAsciiAssets,
     ) -> Self {
         let selected_index = page.selected_index();
+        let labels = page.labels();
         let items = page
             .items
             .iter()
@@ -207,6 +194,7 @@ impl LauncherViewModel {
                     LauncherItemSource::External
                 },
                 capabilities: LauncherItemCapabilities {
+                    open: item.actions.open,
                     configurable: item.actions.configure,
                     removable: item.actions.remove,
                     reorderable: page.reorderable,
@@ -222,6 +210,10 @@ impl LauncherViewModel {
             page.toolbar,
             ascii_assets,
         )
+        .with_labels(match labels {
+            tundra_sdk::grid::Labels::Catalog(labels) => labels,
+            tundra_sdk::grid::Labels::Shortcuts(_) => Default::default(),
+        })
     }
 
     pub fn from_parts(
@@ -232,14 +224,11 @@ impl LauncherViewModel {
         actions: Vec<(LauncherToolbarAction, bool)>,
         ascii_assets: RuntimeAsciiAssets,
     ) -> Self {
+        let labels = tundra_sdk::grid::CatalogLabels::default();
         let toolbar = actions
             .into_iter()
             .map(|(action, enabled)| {
-                let mut button = LauncherToolbarButtonViewModel::new(action, enabled);
-                if action == LauncherToolbarAction::Organize && organizing {
-                    button.label = i18n::tr!("app-launcher-organize-done");
-                }
-                button
+                LauncherToolbarButtonViewModel::from_labels(action, enabled, &labels)
             })
             .collect();
         Self {
@@ -249,6 +238,7 @@ impl LauncherViewModel {
             selected_index,
             view_mode,
             toolbar,
+            labels,
             ascii_assets,
             organizing,
             viewport_offset: 0,
@@ -258,6 +248,24 @@ impl LauncherViewModel {
             context_menu: None,
             entry_editor: None,
             drop_target: None,
+        }
+    }
+
+    pub fn with_labels(mut self, labels: tundra_sdk::grid::CatalogLabels) -> Self {
+        for button in &mut self.toolbar {
+            *button =
+                LauncherToolbarButtonViewModel::from_labels(button.action, button.enabled, &labels);
+        }
+        self.labels = labels;
+        self
+    }
+
+    fn status_label(&self, status: LauncherItemStatus) -> String {
+        let label = &self.labels.status[status as usize];
+        if label.is_empty() {
+            status.localized_label().render_current()
+        } else {
+            label.clone()
         }
     }
 
@@ -323,12 +331,7 @@ pub struct LauncherToolbarButtonLayout {
     pub area: Rect,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LauncherItemLayout {
-    pub index: usize,
-    pub area: Rect,
-    pub icon_area: Rect,
-}
+pub use crate::components::GridItemLayout as LauncherItemLayout;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LauncherConfirmationLayout {
@@ -356,18 +359,14 @@ impl std::ops::Deref for LauncherRunSettingsLayout {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherLayout {
     pub search: Rect,
+    pub search_input: Rect,
     pub panel: Rect,
     pub toolbar: Rect,
     pub content: Rect,
+    grid: GridLayout,
     pub footer: Rect,
     pub toolbar_buttons: Vec<LauncherToolbarButtonLayout>,
     pub action_bar: crate::components::PageActionBarLayout,
-    pub items: Vec<LauncherItemLayout>,
-    pub visible_start: usize,
-    pub visible_capacity: usize,
-    pub columns: usize,
-    pub scroll_content_len: usize,
-    pub scrollbar: Option<Rect>,
     pub drop_indicator: Option<Rect>,
     pub confirmation: Option<LauncherConfirmationLayout>,
     pub run_settings: Option<LauncherRunSettingsLayout>,
@@ -376,6 +375,14 @@ pub struct LauncherLayout {
     pub sort_headers: Vec<(usize, Rect)>,
     details: Rect,
     detail_widths: [u16; 4],
+}
+
+impl std::ops::Deref for LauncherLayout {
+    type Target = GridLayout;
+
+    fn deref(&self) -> &GridLayout {
+        &self.grid
+    }
 }
 
 impl LauncherLayout {
@@ -442,19 +449,14 @@ impl LauncherLayout {
         {
             return Some(LauncherHitTarget::Scrollbar);
         }
-        if let Some(item) = self.items.iter().find(|item| contains(item.area, x, y)) {
-            return Some(LauncherHitTarget::Item(item.index));
+        if let Some(index) = self.entry_at((x, y)) {
+            return Some(LauncherHitTarget::Item(index));
         }
         contains(self.content, x, y).then_some(LauncherHitTarget::EmptyContent)
     }
 
     pub fn large_icon_drop_target(&self, x: u16, y: u16) -> Option<LauncherDropTarget> {
-        crate::components::grid_drop_target(
-            self.content,
-            self.items.iter().map(|item| (item.index, item.area)),
-            self.scrollbar,
-            (x, y),
-        )
+        self.drop_target((x, y))
     }
 }
 
@@ -496,6 +498,14 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
             .saturating_sub(refresh_width + u16::from(refresh_width > 0) * 2),
         controls_height,
     );
+    let prefix_width = u16::try_from(terminal_width(&model.labels.search)).unwrap_or(u16::MAX);
+    let prefix_width = prefix_width.min(search.width);
+    let search_input = Rect::new(
+        search.x + prefix_width,
+        search.y,
+        search.width - prefix_width,
+        search.height,
+    );
     let content_y = search
         .bottom()
         .saturating_add(u16::from(search.bottom().saturating_add(1) < footer.y));
@@ -530,21 +540,50 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
             ),
         });
     }
-    let (items, visible_start, visible_capacity, scrollbar) = match model.view_mode {
-        LauncherViewMode::LargeIcons => launcher_grid_layout(content, model),
-        LauncherViewMode::Details => launcher_details_layout(content, model),
-    };
-    let columns = match model.view_mode {
-        LauncherViewMode::LargeIcons => usize::from(
-            (content
-                .width
-                .saturating_sub(u16::from(scrollbar.is_some()) * 2)
-                / GRID_TILE_MIN_WIDTH)
-                .max(1),
+    let (rows_area, density) = match model.view_mode {
+        LauncherViewMode::LargeIcons => (
+            content,
+            GridDensity::Fixed {
+                min_width: GRID_TILE_MIN_WIDTH,
+                row_height: GRID_TILE_HEIGHT,
+                gap: GRID_TILE_GAP,
+            },
         ),
-        LauncherViewMode::Details => 1,
+        LauncherViewMode::Details => (
+            Rect::new(
+                content.x,
+                content.y.saturating_add(u16::from(content.height > 0)),
+                content.width,
+                content.height.saturating_sub(1),
+            ),
+            GridDensity::Fixed {
+                min_width: u16::MAX,
+                row_height: 1,
+                gap: 0,
+            },
+        ),
     };
-    let scroll_content_len = model.items.len().div_ceil(columns).saturating_mul(columns);
+    let grid = GridLayout::measure(
+        rows_area,
+        density,
+        model.items.len(),
+        model.selected_index,
+        model.viewport_offset,
+        |index, area| match model.view_mode {
+            LauncherViewMode::LargeIcons => {
+                let label_rows =
+                    1 + u16::from(model.items[index].status != LauncherItemStatus::Ready);
+                Rect {
+                    height: area.height.saturating_sub(label_rows).min(4),
+                    ..area
+                }
+            }
+            LauncherViewMode::Details => Rect {
+                width: 3.min(area.width),
+                ..area
+            },
+        },
+    );
     let confirmation = model
         .confirmation
         .as_ref()
@@ -567,7 +606,7 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
     let details = Rect {
         width: content
             .width
-            .saturating_sub(u16::from(scrollbar.is_some()) * 2),
+            .saturating_sub(u16::from(grid.scrollbar.is_some()) * 2),
         ..content
     };
     let detail_widths = detail_widths(details.width);
@@ -583,7 +622,7 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
     };
     let drop_indicator = if model.view_mode == LauncherViewMode::LargeIcons {
         model.drop_target.and_then(|target| {
-            items
+            grid.items
                 .iter()
                 .find(|item| item.index == target.item_index)
                 .map(|item| target.indicator(item.area))
@@ -593,18 +632,14 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
     };
     LauncherLayout {
         search,
+        search_input,
         panel,
         toolbar,
         content,
+        grid,
         footer,
         toolbar_buttons,
         action_bar,
-        items,
-        visible_start,
-        visible_capacity,
-        columns,
-        scroll_content_len,
-        scrollbar,
         drop_indicator,
         confirmation,
         run_settings,
@@ -619,13 +654,8 @@ pub fn launcher_layout(main: Rect, model: &LauncherViewModel) -> LauncherLayout 
 fn launcher_action_bar(model: &LauncherViewModel) -> PageActionBar {
     let mut actions = Vec::new();
     if model.items.is_empty() && model.search.value().is_empty() {
-        actions.push(
-            PageAction::new(
-                "empty.explorer",
-                i18n::tr!("app-launcher-empty-open-explorer"),
-            )
-            .primary(),
-        );
+        actions
+            .push(PageAction::new("empty.explorer", model.labels.empty_action.clone()).primary());
     }
     for action in [
         LauncherToolbarAction::Open,
@@ -636,13 +666,11 @@ fn launcher_action_bar(model: &LauncherViewModel) -> PageActionBar {
         LauncherToolbarAction::Organize,
     ] {
         if let Some(button) = model.toolbar.iter().find(|button| button.action == action) {
-            let mode_label = (action == LauncherToolbarAction::ToggleView).then(|| {
-                i18n::tr!(
-                    "app-launcher-view-mode",
-                    mode = launcher_view_mode_label(model.view_mode)
-                )
-            });
-            let label = mode_label.as_deref().unwrap_or(&button.label);
+            let label = if action == LauncherToolbarAction::ToggleView {
+                &model.labels.view_mode
+            } else {
+                &button.label
+            };
             let page = PageAction::new(
                 format!("toolbar.{action:?}"),
                 format!("{} {label}", action.shortcut()),
@@ -656,11 +684,7 @@ fn launcher_action_bar(model: &LauncherViewModel) -> PageActionBar {
         }
     }
     let mut status = vec![PageActionStatus {
-        text: if model.organizing {
-            i18n::tr!("app-launcher-organizing-count", count = model.items.len())
-        } else {
-            i18n::tr!("app-launcher-item-count", count = model.items.len())
-        },
+        text: model.labels.count.clone(),
         tone: ComponentTone::Muted,
     }];
     if let Some(item) = model.selected_item().filter(|item| !item.is_builtin()) {
@@ -672,173 +696,6 @@ fn launcher_action_bar(model: &LauncherViewModel) -> PageActionBar {
     PageActionBar::new("launcher")
         .with_status(status)
         .with_actions(actions)
-}
-
-fn launcher_grid_layout(
-    content: Rect,
-    model: &LauncherViewModel,
-) -> (Vec<LauncherItemLayout>, usize, usize, Option<Rect>) {
-    let mut columns = usize::from((content.width / GRID_TILE_MIN_WIDTH).max(1));
-    let rows = usize::from((content.height / GRID_TILE_HEIGHT).max(1));
-    let needs_scrollbar =
-        model.items.len() > columns.saturating_mul(rows) && content.width > 0 && content.height > 0;
-    let grid_width = content.width.saturating_sub(u16::from(needs_scrollbar) * 2);
-    if needs_scrollbar {
-        columns = usize::from((grid_width / GRID_TILE_MIN_WIDTH).max(1));
-    }
-    let capacity = columns.saturating_mul(rows).max(1);
-    let start = visible_start(
-        model.items.len(),
-        model.selected_index,
-        model.viewport_offset,
-        capacity,
-        columns,
-    );
-    let column_width = if columns == 0 {
-        grid_width
-    } else {
-        grid_width / u16::try_from(columns).unwrap_or(u16::MAX).max(1)
-    };
-    let mut items = Vec::new();
-    for (slot, index) in (start..model.items.len()).take(capacity).enumerate() {
-        if grid_width == 0 || content.height == 0 {
-            break;
-        }
-        let column = slot % columns;
-        let row = slot / columns;
-        let x = content.x.saturating_add(
-            u16::try_from(column)
-                .unwrap_or(u16::MAX)
-                .saturating_mul(column_width),
-        );
-        let y = content.y.saturating_add(
-            u16::try_from(row)
-                .unwrap_or(u16::MAX)
-                .saturating_mul(GRID_TILE_HEIGHT),
-        );
-        let width = if column + 1 == columns {
-            grid_width.saturating_sub(x.saturating_sub(content.x))
-        } else {
-            column_width
-        };
-        let area = Rect::new(
-            x,
-            y,
-            width.saturating_sub(if columns > 1 { GRID_TILE_GAP } else { 0 }),
-            GRID_TILE_HEIGHT
-                .saturating_sub(GRID_TILE_GAP)
-                .min(content.bottom().saturating_sub(y)),
-        );
-        let label_rows = 1 + u16::from(model.items[index].status != LauncherItemStatus::Ready);
-        let icon_area = Rect::new(
-            area.x,
-            area.y,
-            area.width,
-            area.height.saturating_sub(label_rows).min(4),
-        );
-        items.push(LauncherItemLayout {
-            index,
-            area,
-            icon_area,
-        });
-    }
-    let scrollbar = needs_scrollbar.then(|| {
-        Rect::new(
-            content.right().saturating_sub(1),
-            content.y,
-            1,
-            content.height,
-        )
-    });
-    (items, start, capacity, scrollbar)
-}
-
-fn launcher_details_layout(
-    content: Rect,
-    model: &LauncherViewModel,
-) -> (Vec<LauncherItemLayout>, usize, usize, Option<Rect>) {
-    let rows_area = Rect::new(
-        content.x,
-        content.y.saturating_add(u16::from(content.height > 0)),
-        content.width,
-        content.height.saturating_sub(1),
-    );
-    let capacity = usize::from(rows_area.height).max(1);
-    let start = visible_start(
-        model.items.len(),
-        model.selected_index,
-        model.viewport_offset,
-        capacity,
-        1,
-    );
-    let needs_scrollbar = model.items.len() > capacity;
-    let row_width = rows_area
-        .width
-        .saturating_sub(u16::from(needs_scrollbar) * 2);
-    let items = (start..model.items.len())
-        .take(capacity)
-        .take(usize::from(rows_area.height))
-        .enumerate()
-        .map(|(slot, index)| {
-            let area = Rect::new(
-                rows_area.x,
-                rows_area
-                    .y
-                    .saturating_add(u16::try_from(slot).unwrap_or(u16::MAX)),
-                row_width,
-                1,
-            );
-            LauncherItemLayout {
-                index,
-                area,
-                icon_area: Rect::new(area.x, area.y, 3.min(area.width), area.height),
-            }
-        })
-        .collect();
-    let scrollbar = needs_scrollbar.then(|| {
-        Rect::new(
-            rows_area.right().saturating_sub(1),
-            rows_area.y,
-            1,
-            rows_area.height,
-        )
-    });
-    (items, start, capacity, scrollbar)
-}
-
-fn visible_start(
-    item_count: usize,
-    selected_index: Option<usize>,
-    requested: usize,
-    capacity: usize,
-    columns: usize,
-) -> usize {
-    if item_count == 0 || capacity == 0 {
-        return 0;
-    }
-    let columns = columns.max(1);
-    // Count the final partial row so the bottom scrollbar position can reveal
-    // the last entry without placing it outside the grid.
-    let max_start = item_count
-        .div_ceil(columns)
-        .saturating_mul(columns)
-        .saturating_sub(capacity);
-    let mut start = requested.min(max_start);
-    start -= start % columns;
-    if let Some(selected) = selected_index.filter(|selected| *selected < item_count) {
-        if selected < start {
-            start = selected - selected % columns;
-        } else if selected >= start.saturating_add(capacity) {
-            let selected_row = selected / columns;
-            let visible_rows = (capacity / columns).max(1);
-            start = selected_row
-                .saturating_sub(visible_rows.saturating_sub(1))
-                .saturating_mul(columns)
-                .min(max_start);
-            start -= start % columns;
-        }
-    }
-    start
 }
 
 fn launcher_confirmation_layout(
@@ -902,7 +759,7 @@ pub fn render_launcher_content_with_layout(
         frame,
         layout.search,
         &input_theme,
-        &format!("{} ", i18n::tr!("app-launcher-search")),
+        &model.labels.search,
     );
     match model.view_mode {
         LauncherViewMode::LargeIcons => render_launcher_grid(frame, layout, model, context, icons),
@@ -967,9 +824,9 @@ fn render_launcher_grid(
     if model.items.is_empty() {
         frame.render_widget(
             Paragraph::new(if model.search.value().is_empty() {
-                empty_message()
+                model.labels.empty.as_str()
             } else {
-                i18n::tr!("app-launcher-no-matches")
+                model.labels.no_matches.as_str()
             })
             .style(theme.muted_style())
             .alignment(HorizontalAlignment::Center)
@@ -986,7 +843,7 @@ fn render_launcher_grid(
         let mut surface = Button::new(format!("launcher.item.{}", item.id), item.name.clone())
             .with_current(selected)
             .with_surface_border(false);
-        surface.set_disabled(!model.organizing && item.status != LauncherItemStatus::Ready);
+        surface.set_disabled(!model.organizing && !item.capabilities.open);
         surface.set_focused(
             !model.search.state.focused && model.selected_index == Some(item_layout.index),
         );
@@ -1019,7 +876,7 @@ fn render_launcher_grid(
                 status_style = status_style.fg(context.theme.muted);
             }
             frame.render_widget(
-                Paragraph::new(launcher_status_label(item.status))
+                Paragraph::new(model.status_label(item.status))
                     .style(status_style)
                     .alignment(HorizontalAlignment::Center),
                 Rect::new(area.x, status_y, area.width, 1),
@@ -1073,9 +930,9 @@ fn render_launcher_details(
     if model.items.is_empty() {
         frame.render_widget(
             Paragraph::new(if model.search.value().is_empty() {
-                empty_message()
+                model.labels.empty.as_str()
             } else {
-                i18n::tr!("app-launcher-no-matches")
+                model.labels.no_matches.as_str()
             })
             .style(theme.muted_style())
             .alignment(HorizontalAlignment::Center)
@@ -1086,17 +943,17 @@ fn render_launcher_details(
     }
     let widths = layout.detail_widths;
     let header = [
-        fit_text(&i18n::tr!("app-launcher-column-name"), widths[0]),
-        fit_text(&i18n::tr!("app-launcher-type"), widths[1]),
-        fit_text(&i18n::tr!("app-launcher-integrity"), widths[2]),
-        fit_text(&i18n::tr!("app-launcher-path"), widths[3]),
+        fit_text(&model.labels.columns[0], widths[0]),
+        fit_text(&model.labels.columns[1], widths[1]),
+        fit_text(&model.labels.columns[2], widths[2]),
+        fit_text(&model.labels.columns[3], widths[3]),
     ];
     let rows = layout.items.iter().map(|row| {
         let item = &model.items[row.index];
         vec![
             fit_text(&format!("    {}", item.name), widths[0]),
             fit_text(&item.type_label, widths[1]),
-            fit_text(&launcher_status_label(item.status), widths[2]),
+            fit_text(&model.status_label(item.status), widths[2]),
             fit_text(&item.path, widths[3]),
         ]
     });
@@ -1140,12 +997,7 @@ fn render_launcher_details(
     crate::render_table_headers(
         frame,
         &layout.sort_headers,
-        &[
-            i18n::tr!("app-launcher-column-name"),
-            i18n::tr!("app-launcher-type"),
-            i18n::tr!("app-launcher-integrity"),
-            i18n::tr!("app-launcher-path"),
-        ],
+        &model.labels.columns,
         model.sort,
         "launcher",
         context,
@@ -1212,24 +1064,6 @@ fn render_launcher_confirmation(
     );
     cancel.state.selected = !dialog.confirm_selected;
     cancel.render_inline_frame(frame, layout.cancel, theme);
-}
-
-fn launcher_view_mode_label(mode: LauncherViewMode) -> String {
-    match mode {
-        LauncherViewMode::LargeIcons => i18n::tr!("app-launcher-large-icons"),
-        LauncherViewMode::Details => i18n::tr!("app-launcher-details"),
-    }
-}
-
-fn launcher_status_label(status: LauncherItemStatus) -> String {
-    match status {
-        LauncherItemStatus::Ready => i18n::tr!("app-launcher-ready"),
-        LauncherItemStatus::Checking => i18n::tr!("app-launcher-checking"),
-        LauncherItemStatus::Changed => i18n::tr!("app-launcher-changed"),
-        LauncherItemStatus::Missing => i18n::tr!("app-launcher-missing"),
-        LauncherItemStatus::NeedsApproval => i18n::tr!("app-launcher-needs-approval"),
-        LauncherItemStatus::Unsupported => i18n::tr!("app-launcher-unsupported"),
-    }
 }
 
 fn fit_text(value: &str, width: u16) -> String {

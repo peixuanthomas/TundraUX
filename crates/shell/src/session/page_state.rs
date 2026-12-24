@@ -37,7 +37,7 @@ pub(super) struct HomePageState {
     pub(super) revision: u64,
     pub(super) order_user_id: Option<String>,
     pub(super) context_menu: Option<(String, ui::components::ContextMenu)>,
-    pub(super) drag: Option<HomeDragState>,
+    pub(super) drag: Option<ui::components::GridDrag>,
     pub(super) home_viewport_offset: usize,
 }
 impl HomePageState {
@@ -89,26 +89,14 @@ impl Default for ClockPageState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct SetupPageState {
     app: std::sync::OnceLock<tundra_sdk::Instance<tundra_sdk::wizard::WizardTemplate>>,
-    pub(super) setup_focused_field: ui::SetupField,
-    pub(super) setup_timezone_window_start: usize,
-    pub(super) setup_theme_window_start: usize,
-}
-impl Default for SetupPageState {
-    fn default() -> Self {
-        Self {
-            app: Default::default(),
-            setup_focused_field: ui::SetupField::Language,
-            setup_timezone_window_start: 0,
-            setup_theme_window_start: 0,
-        }
-    }
+    pub(super) interaction: ui::WizardInteraction,
 }
 
 impl SetupPageState {
-    pub(super) fn model(&self) -> tundra_sdk::wizard::Page<'_> {
+    pub(super) fn model(&self) -> tundra_sdk::wizard::Page {
         use tundra_sdk::App;
         self.app
             .get_or_init(|| crate::process_host::registry::Entry::Setup.model())
@@ -130,15 +118,16 @@ impl SetupPageState {
     }
 
     #[cfg(test)]
-    pub(super) fn set_step(&mut self, step: ui::SetupStep) {
+    pub(super) fn set_step(&mut self, step: &str) {
         use tundra_sdk::wizard::Event;
-        let draft = self.model().draft;
-        self.update(Event::Initialize(draft));
-        for _ in 0..step.index() {
-            self.update(Event::Choose {
-                field: ui::SetupField::Next,
-                index: 0,
-            });
+        for _ in 0..self.model().steps.len() {
+            let page = self.model();
+            if page.step == step {
+                break;
+            }
+            if let Some(next) = page.command("submit") {
+                self.update(Event::Invoke(next.id));
+            }
         }
     }
 }
@@ -255,7 +244,7 @@ pub(super) struct LauncherPageState {
     pub(super) launcher_viewport_offset: usize,
     pub(super) launcher_confirm_selected: bool,
     pub(super) launcher_pending_confirmation: Option<LauncherPendingConfirmation>,
-    pub(super) launcher_drag: Option<LauncherDragState>,
+    pub(super) launcher_drag: Option<ui::components::GridDrag>,
     pub(super) launcher_refresh_request: Option<u64>,
     pub(super) launcher_run_settings: Option<LauncherRunSettingsState>,
 }

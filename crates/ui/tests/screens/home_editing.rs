@@ -92,6 +92,19 @@ fn home_edit_controls_and_indicator_render_in_both_languages_without_covering_ic
                     item_index: 0,
                     side: GridDropSide::Before,
                 });
+                let organize = if editing {
+                    i18n::tr!("app-home-edit-done")
+                } else {
+                    i18n::tr!("app-home-edit")
+                };
+                let home = home.with_labels(
+                    i18n::tr!("app-home-name"),
+                    tundra_sdk::grid::ShortcutLabels {
+                        summary: String::new(),
+                        organize,
+                    },
+                    true,
+                );
                 let layout = ui::home_layout(main, &home);
                 let button = ui::home_edit_area(main, &home).unwrap();
                 assert!(
@@ -274,4 +287,40 @@ fn home_tiles_stand_out_from_the_static_account_summary() {
             }
         }
     }
+}
+
+#[test]
+fn grid_drag_rejects_a_target_replaced_before_release() {
+    use tundra_sdk::grid::{Event, Placement};
+    use ui::components::GridDrag;
+
+    let area = Rect::new(0, 0, 108, 20);
+    let home = model(5);
+    let layout = ui::home_layout(area, &home);
+    let tile = layout.items[2].area;
+    let point = (tile.x, tile.y);
+    let mut drag = GridDrag::new("source".into());
+    drag.update(layout.drop_target(point), |_| Some("neighbor".into()));
+
+    assert!(
+        drag.clone()
+            .finish(layout.drop_target(point), |_| Some("replacement".into()))
+            .is_none()
+    );
+    assert_eq!(
+        drag.indicator(|id| (id == "neighbor").then_some(3))
+            .unwrap()
+            .item_index,
+        3
+    );
+    assert_eq!(
+        drag.finish(layout.drop_target(point), |_| Some("neighbor".into())),
+        Some(Event::Move {
+            id: "source".into(),
+            target: Placement {
+                neighbor: "neighbor".into(),
+                after: false
+            },
+        }),
+    );
 }

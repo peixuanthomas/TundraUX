@@ -89,8 +89,8 @@ impl ShellSession {
             .overlay_manager
             .synchronize(screen, &overlays, focus, ready);
         self.pages.common.focused_component = focus;
-        if let Some(field) = setup_field_for_component(focus) {
-            self.pages.setup.setup_focused_field = field;
+        if let ShellComponent::Wizard(field) = focus {
+            self.pages.setup.interaction.focused = Some(field);
         }
         if changed {
             self.cancel_pointer_gestures_for_modal();

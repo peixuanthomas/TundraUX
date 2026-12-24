@@ -16,17 +16,17 @@ pub enum LauncherEntryAction {
 }
 
 impl LauncherEntryAction {
-    pub fn label(self) -> String {
+    pub fn label(self, text: &tundra_sdk::grid::EntryLabels) -> String {
         match self {
-            Self::Toolbar(action) => toolbar_label(action),
+            Self::Toolbar(_) => String::new(),
             Self::NewSession => i18n::tr!("ui-workspace-new-session"),
             Self::Move => i18n::tr!("shell-move"),
-            Self::AddToHome => i18n::tr!("app-launcher-add-to-home"),
-            Self::Name => i18n::tr!("app-launcher-change-name"),
-            Self::Command => i18n::tr!("app-launcher-change-command"),
-            Self::Icon => i18n::tr!("app-launcher-change-icon"),
-            Self::IcoPath => i18n::tr!("app-launcher-ico"),
-            Self::WaitForEnter => i18n::tr!("app-launcher-keep-screen"),
+            Self::AddToHome => text.add_to_home.clone(),
+            Self::Name => text.name.clone(),
+            Self::Command => text.command.clone(),
+            Self::Icon => text.icon.clone(),
+            Self::IcoPath => text.ico.clone(),
+            Self::WaitForEnter => text.keep_screen.clone(),
             Self::Remove => i18n::tr!("shell-delete"),
         }
     }
@@ -35,6 +35,7 @@ impl LauncherEntryAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LauncherContextMenu {
     pub editable: bool,
+    pub labels: tundra_sdk::grid::EntryLabels,
     pub image_icons: bool,
     pub new_session: bool,
     pub move_item: Option<bool>,
@@ -78,8 +79,20 @@ impl LauncherContextMenu {
         }
     }
 
+    pub fn label(&self, action: LauncherEntryAction) -> String {
+        if let LauncherEntryAction::Toolbar(action) = action {
+            self.toolbar
+                .iter()
+                .find(|button| button.action == action)
+                .map(|button| button.label.clone())
+                .unwrap_or_default()
+        } else {
+            action.label(&self.labels)
+        }
+    }
+
     fn button(&self, index: usize, action: LauncherEntryAction) -> Button {
-        let label = action.label();
+        let label = self.label(action);
         let mut button = Button::new(format!("launcher.menu.{index}"), label.clone());
         if action == LauncherEntryAction::WaitForEnter {
             let checked = self.wait_for_enter.unwrap_or(false);
@@ -112,12 +125,22 @@ impl LauncherContextMenu {
 pub struct LauncherEntryEditor {
     pub id: String,
     pub action: LauncherEntryAction,
+    pub labels: tundra_sdk::grid::EntryLabels,
     pub inputs: Vec<TextInput>,
     pub selected: usize,
     pub error: Option<String>,
 }
 
 impl LauncherEntryEditor {
+    pub fn paste_rows(start: usize, value: &str) -> Option<Vec<String>> {
+        let value = value.replace("\r\n", "\n");
+        if value.chars().any(|c| c.is_control() && c != '\n') {
+            return None;
+        }
+        let rows: Vec<_> = value.split('\n').map(str::to_owned).collect();
+        (rows.len() <= tundra_sdk::grid::LAUNCHER_ICON_HEIGHT.saturating_sub(start)).then_some(rows)
+    }
+
     pub fn icon_rows(icon: &str) -> Vec<String> {
         use tundra_sdk::grid::{LAUNCHER_ICON_HEIGHT, LAUNCHER_ICON_WIDTH};
         let mut lines = icon.split('\n');
@@ -137,11 +160,11 @@ impl LauncherEntryEditor {
     pub fn form(&self) -> crate::ManagementForm {
         crate::ManagementForm {
             identity: format!("launcher-edit:{}:{:?}", self.id, self.action),
-            title: self.action.label(),
+            title: self.action.label(&self.labels),
             message: self.error.clone().unwrap_or_else(|| match self.action {
-                LauncherEntryAction::Command => i18n::tr!("app-launcher-command-help"),
-                LauncherEntryAction::Icon => i18n::tr!("app-launcher-icon-help"),
-                LauncherEntryAction::IcoPath => i18n::tr!("app-launcher-ico-help"),
+                LauncherEntryAction::Command => self.labels.command_help.clone(),
+                LauncherEntryAction::Icon => self.labels.icon_help.clone(),
+                LauncherEntryAction::IcoPath => self.labels.ico_help.clone(),
                 _ => String::new(),
             }),
             fields: self
@@ -151,9 +174,9 @@ impl LauncherEntryEditor {
                 .map(|(index, input)| crate::ManagementFormField {
                     id: format!("launcher.edit.{index}"),
                     label: if self.action == LauncherEntryAction::IcoPath {
-                        i18n::tr!("app-launcher-ico-path")
+                        self.labels.ico_path.clone()
                     } else {
-                        self.action.label()
+                        self.action.label(&self.labels)
                     },
                     value: input.value().to_owned(),
                     input: Some(input.clone()),
@@ -306,7 +329,7 @@ pub(super) fn render_entry_overlay(
             return true;
         }
         let chrome = &layout.chrome;
-        chrome.render_frame(frame, &editor.action.label(), context);
+        chrome.render_frame(frame, &editor.action.label(&editor.labels), context);
         let message = editor.form().message;
         let canvas = layout.canvas.unwrap();
         frame.render_widget(

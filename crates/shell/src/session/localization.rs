@@ -132,19 +132,15 @@ impl ShellSession {
     ) {
         self.language_catalog = catalog;
         self.language = Arc::new(loaded.snapshot);
-        let language_index = self
-            .language_catalog
-            .options()
-            .iter()
-            .position(|option| option.code == self.language.code())
-            .unwrap_or(0);
         if self.window_owner != window_launch::WindowOwner::Shell
             && self.content_screen() == ShellScreen::FirstRunSetup
         {
+            self.configure_setup();
             self.pages
                 .setup
-                .update(tundra_sdk::wizard::Event::LanguageChanged(language_index));
-            self.configure_setup();
+                .update(tundra_sdk::wizard::Event::LanguageChanged(
+                    self.language.code().to_owned(),
+                ));
         }
         let _language = i18n::enter_snapshot(self.language.clone());
         self.notification_pointer_capture = None;
@@ -152,7 +148,7 @@ impl ShellSession {
         self.scroll_notification_message(0, false);
         self.clamp_settings_scroll();
         self.clamp_system_status_dashboard_scroll();
-        self.sync_setup_list_window();
+        self.ensure_touch_auth_focus_visible();
         if self
             .app
             .editor_state()

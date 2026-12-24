@@ -29,21 +29,76 @@ impl GridDropTarget {
         }
     }
 
-    pub const fn destination(self, source: usize) -> usize {
-        let boundary = self.insertion_index();
-        if source < boundary {
-            boundary - 1
-        } else {
-            boundary
-        }
-    }
-
     pub fn indicator(self, area: Rect) -> Rect {
         let x = match self.side {
             GridDropSide::Before => area.x,
             GridDropSide::After => area.right().saturating_sub(1),
         };
         Rect::new(x, area.y, u16::from(area.width > 0), area.height)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GridDrag {
+    source: String,
+    target: Option<tundra_sdk::grid::Placement>,
+}
+
+impl GridDrag {
+    pub fn new(source: String) -> Self {
+        Self {
+            source,
+            target: None,
+        }
+    }
+
+    pub fn update(
+        &mut self,
+        hit: Option<GridDropTarget>,
+        id_at: impl FnOnce(usize) -> Option<String>,
+    ) {
+        self.target = Self::placement(hit, id_at);
+    }
+
+    pub fn indicator(
+        &self,
+        index_of: impl FnOnce(&str) -> Option<usize>,
+    ) -> Option<GridDropTarget> {
+        let target = self.target.as_ref()?;
+        Some(GridDropTarget {
+            item_index: index_of(&target.neighbor)?,
+            side: if target.after {
+                GridDropSide::After
+            } else {
+                GridDropSide::Before
+            },
+        })
+    }
+
+    pub fn finish(
+        self,
+        hit: Option<GridDropTarget>,
+        id_at: impl FnOnce(usize) -> Option<String>,
+    ) -> Option<tundra_sdk::grid::Event> {
+        let target = self.target?;
+        // A refresh between the last drag event and release can replace the tile under the pointer.
+        (Self::placement(hit, id_at).as_ref() == Some(&target)).then_some(
+            tundra_sdk::grid::Event::Move {
+                id: self.source,
+                target,
+            },
+        )
+    }
+
+    fn placement(
+        hit: Option<GridDropTarget>,
+        id_at: impl FnOnce(usize) -> Option<String>,
+    ) -> Option<tundra_sdk::grid::Placement> {
+        let hit = hit?;
+        Some(tundra_sdk::grid::Placement {
+            neighbor: id_at(hit.item_index)?,
+            after: hit.side == GridDropSide::After,
+        })
     }
 }
 

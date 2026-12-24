@@ -4,7 +4,7 @@ mod save;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use tundra_sdk::RequestId;
-use tundra_sdk::wizard::{Choices, Effect, Environment, Event, Field, Preferences};
+use tundra_sdk::wizard::{Capabilities, Effect, Environment, Event, Preferences};
 
 impl ShellSession {
     pub(in crate::session) fn set_setup_graphics_support(
@@ -41,15 +41,12 @@ impl ShellSession {
         self.terminal_capabilities.color == ui::ColorCapability::TrueColor
     }
 
-    fn select_setup_language(&mut self, index: usize) {
-        let Some(option) = self.language_catalog.options().get(index) else {
-            return;
-        };
-        if option.code == self.language.code() {
-            self.pages.setup.update(Event::LanguageChanged(index));
+    fn select_setup_language(&mut self, code: String) {
+        if code == self.language.code() {
+            self.pages.setup.update(Event::LanguageChanged(code));
             return;
         }
-        match self.prepare_language(&option.code) {
+        match self.prepare_language(&code) {
             Ok((catalog, loaded)) => {
                 self.pages.common.error_message = None;
                 self.publish_language(catalog, loaded);
@@ -59,13 +56,9 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn configure_setup(&mut self) {
-        let choices = Choices {
-            languages: self
-                .language_catalog
-                .options()
-                .iter()
-                .map(|option| option.code.clone())
-                .collect(),
+        let page = self.pages.setup.model();
+        let choices = Capabilities {
+            languages: self.language_options(),
             themes: ascii_assets::color_schemes()
                 .iter()
                 .map(|scheme| scheme.id.clone())
@@ -73,194 +66,92 @@ impl ShellSession {
             local_time: self.platform_kind == PlatformKind::Linux,
             timezone_override: storage::selected_at_launch("timezone"),
             full_color: self.setup_full_color_available(),
-            images: self.setup_icon_support() == ui::SetupIconSupport::Available,
-            locked: Self::setup_field_locks().map(|(_, field)| field).collect(),
+            graphics: self.setup_icon_support(),
+            locked: page
+                .preference_keys
+                .iter()
+                .copied()
+                .filter(|key| storage::fields::locked(key))
+                .collect(),
         };
         self.pages.setup.update(Event::Configure(choices));
     }
 
-    pub(in crate::session) fn setup_field_locks() -> impl Iterator<Item = (&'static str, Field)> {
-        crate::process_host::registry::SETUP_FIELDS
-            .into_iter()
-            .filter(|(key, _)| storage::fields::locked(key))
-    }
-
-    pub(in crate::session) fn setup_select_language_delta(&mut self, delta: isize) {
-        self.setup_input(Event::Adjust(Field::Language, delta));
-    }
-
-    pub(in crate::session) fn setup_select_timezone_delta(&mut self, delta: isize) {
-        self.setup_input(Event::Adjust(Field::Timezone, delta));
-    }
-
-    pub(in crate::session) fn sync_setup_list_window(&mut self) {
-        self.sync_setup_list_window_in(self.touch_main());
-    }
-
-    pub(in crate::session) fn sync_setup_list_window_in(&mut self, main: Rect) {
-        if self.window_owner == WindowOwner::Shell
-            || self.content_screen() != ShellScreen::FirstRunSetup
-            || self.pages.common.page_touch.setup_scrolled_by_pointer
-        {
-            return;
-        }
-        use ui::SetupStep;
-        let model = self.to_setup_view_model();
-        let layout = ui::setup_layout(main, &model);
-        let setup = &mut *self.pages.setup;
-        let (selected, start, visible, count) = match model.step {
-            SetupStep::LanguageTime if !model.system_timezone => (
-                model.selected_timezone_index,
-                &mut setup.setup_timezone_window_start,
-                layout.timezone_visible_rows,
-                model.timezones.len(),
-            ),
-            SetupStep::ThemeFrame => (
-                model.color_scheme,
-                &mut setup.setup_theme_window_start,
-                layout.theme_visible_rows,
-                ascii_assets::color_schemes().len(),
-            ),
-            _ => return,
-        };
-        let visible = visible.max(1);
-        *start = (*start)
-            .clamp(selected.saturating_add(1).saturating_sub(visible), selected)
-            .min(count.saturating_sub(visible));
-    }
-
-    pub(in crate::session) fn setup_move_list_page(&mut self, direction: isize) {
-        let model = self.to_setup_view_model();
-        let layout = ui::setup_layout(self.touch_main(), &model);
-        let rows = match model.focused_field {
-            ui::SetupField::Timezone => layout.timezone_visible_rows,
-            ui::SetupField::Theme => layout.theme_visible_rows,
-            _ => return,
-        };
-        self.setup_change_choice(direction * rows.max(1) as isize);
-    }
-
-    pub(in crate::session) fn setup_select_theme_delta(&mut self, delta: isize) {
-        self.setup_input(Event::Adjust(Field::Theme, delta));
-    }
-
-    pub(in crate::session) fn setup_previous_step(&mut self) {
-        self.activate_setup_option(Field::Back, 0);
-    }
-
-    pub(in crate::session) fn setup_use_defaults(&mut self) {
-        self.activate_setup_option(Field::Defaults, 0);
-    }
-
-    pub(in crate::session) fn setup_primary_action(&mut self) {
-        self.activate_setup_option(Field::Next, 0);
-    }
-
     fn open_setup_step(&mut self) {
-        self.pages.common.page_touch.setup_scroll = 0;
+        let page = self.pages.setup.model();
         self.pages.common.error_message = None;
-        let setup = self.pages.setup.model();
-        self.pages.setup.setup_focused_field = setup
-            .fields
-            .iter()
-            .copied()
-            .find(|field| !setup.actions[*field as usize].is_empty())
-            .unwrap_or(Field::Next);
+        self.pages.setup.interaction.begin_step(&page);
         self.pages.common.focused_component = self.setup_active_key_component();
         self.reveal_setup_focus();
         self.refresh_hit_map();
     }
 
     pub(in crate::session) fn setup_focus_order(&self) -> Vec<ShellComponent> {
-        let model = self.to_setup_view_model();
-        SETUP_FIELDS
-            .into_iter()
-            .filter(|field| model.field_enabled(*field))
-            .map(setup_component_for_field)
+        self.to_setup_view_model()
+            .focus_order()
+            .map(ShellComponent::Wizard)
             .collect()
     }
 
-    pub(in crate::session) fn move_setup_focus(&mut self, direction: isize) {
-        let order = self.setup_focus_order();
-        if order.is_empty() {
-            return;
-        }
-        let next = order
-            .iter()
-            .position(|component| *component == self.setup_active_key_component())
-            .map_or(if direction < 0 { order.len() - 1 } else { 0 }, |current| {
-                (current as isize + direction).rem_euclid(order.len() as isize) as usize
-            });
-        let component = order[next];
-        if let Some(field) = setup_field_for_component(component) {
-            self.pages.setup.setup_focused_field = field;
-            self.pages.common.focused_component = component;
-            self.reveal_setup_focus();
-            self.refresh_hit_map();
-        }
-    }
-
     pub(in crate::session) fn setup_active_key_component(&self) -> ShellComponent {
-        setup_component_for_field(self.pages.setup.setup_focused_field)
-    }
-
-    pub(in crate::session) fn setup_change_choice(&mut self, direction: isize) {
-        let field = self.pages.setup.setup_focused_field;
-        self.setup_input(Event::Adjust(field, direction));
-    }
-
-    pub(in crate::session) fn setup_activate_focused(&mut self, enter: bool) {
-        if let Some(event) = crate::process_host::registry::activate_setup_field(
-            self.pages.setup.setup_focused_field,
-            enter,
-        ) {
-            self.setup_input(event);
-        }
+        ShellComponent::Wizard(
+            self.to_setup_view_model()
+                .interaction
+                .focused
+                .unwrap_or("Wizard"),
+        )
     }
 
     pub(in crate::session) fn activate_setup(
         &mut self,
         target: ShellComponent,
-        coordinates: CellPosition,
+        point: CellPosition,
     ) {
-        let model = self.to_setup_view_model();
-        let layout = ui::setup_layout(self.touch_main(), &model);
-        let Some(field) = setup_field_for_component(target) else {
+        let ShellComponent::Wizard(id) = target else {
             return;
         };
-        let Some((index, _)) = setup_option_at(&layout, field, coordinates) else {
-            return;
-        };
-        self.activate_setup_option(field, index);
+        let view = self.to_setup_view_model();
+        let layout = ui::setup_layout(self.touch_main(), &view);
+        if let Some(control) = layout
+            .button_at(point)
+            .filter(|control| control.field == id && control.enabled)
+        {
+            self.setup_input(ui::WizardInput::Event(control.event.clone()));
+        }
     }
 
-    fn activate_setup_option(&mut self, field: ui::SetupField, index: usize) {
-        self.setup_input(Event::Choose { field, index });
-    }
-
-    fn setup_input(&mut self, event: Event) {
-        let field = match event {
-            Event::Choose { field, .. } | Event::Adjust(field, _) => field,
-            _ => return,
-        };
+    pub(in crate::session) fn setup_input(&mut self, input: ui::WizardInput) {
         if self.active_screen() != ShellScreen::FirstRunSetup {
             return;
         }
         self.configure_setup();
         let before = self.pages.setup.model();
-        let actions = &before.actions[field as usize];
-        if actions.is_empty()
-            || matches!(&event, Event::Choose { index, .. } if !actions.contains(index))
-        {
-            return;
-        }
-        let step = before.step;
-        self.pages.setup.setup_focused_field = field;
-        self.pages.common.focused_component = self.setup_active_key_component();
+        let event = match input {
+            ui::WizardInput::Focus(id) => {
+                if self
+                    .setup_focus_order()
+                    .contains(&ShellComponent::Wizard(id))
+                {
+                    self.pages.setup.interaction.focused = Some(id);
+                    self.pages.common.focused_component = ShellComponent::Wizard(id);
+                    self.reveal_setup_focus();
+                    self.refresh_hit_map();
+                }
+                return;
+            }
+            ui::WizardInput::Event(event) if before.permits(&event) => event,
+            ui::WizardInput::Event(_) => return,
+        };
+        let field = match &event {
+            Event::Choose { field, .. } | Event::Invoke(field) => *field,
+            _ => return,
+        };
+        self.pages.setup.interaction.focused = Some(field);
+        self.pages.common.focused_component = ShellComponent::Wizard(field);
         self.pages.common.error_message = None;
         for effect in self.pages.setup.update(event) {
             match effect {
-                Effect::PreviewLanguage(index) => self.select_setup_language(index),
+                Effect::PreviewLanguage(code) => self.select_setup_language(code),
                 Effect::Save {
                     request,
                     preferences,
@@ -268,10 +159,10 @@ impl ShellSession {
                     self.finish_first_run_setup(request, preferences);
                     return;
                 }
-                Effect::Complete => unreachable!("save response only"),
+                Effect::Complete(_) => unreachable!("save response only"),
             }
         }
-        if self.pages.setup.model().step != step {
+        if self.pages.setup.model().step != before.step {
             self.open_setup_step();
         } else {
             self.reveal_setup_focus();
@@ -281,19 +172,25 @@ impl ShellSession {
 
     #[cfg(test)]
     pub(in crate::session) fn setup_language_index_at(&self, point: CellPosition) -> Option<usize> {
-        let layout = ui::setup_layout(self.touch_main(), &self.to_setup_view_model());
-        setup_option_at(&layout, ui::SetupField::Language, point).map(|(index, _)| index)
+        let model = self.to_setup_view_model();
+        let layout = ui::setup_layout(self.touch_main(), &model);
+        let control = layout
+            .button_at(point)
+            .filter(|control| control.field == "SetupLanguage")?;
+        let Event::Choose { ref value, .. } = control.event else {
+            return None;
+        };
+        model
+            .page
+            .field("SetupLanguage")?
+            .choices
+            .iter()
+            .position(|choice| &choice.value == value)
     }
 
     #[cfg(test)]
     pub(in crate::session) fn selected_setup_language_value(&self) -> String {
-        self.pages.setup.model().language.to_owned()
-    }
-
-    pub(in crate::session) fn setup_timezone_options(
-        &self,
-    ) -> Vec<tundra_sdk::wizard::SetupTimezoneOption> {
-        self.pages.setup.model().timezones()
+        self.pages.setup.model().language
     }
 
     fn finish_first_run_setup(&mut self, request: RequestId, preferences: Preferences) {
@@ -301,7 +198,9 @@ impl ShellSession {
             self.storage_manager.clone(),
             self.pending_personalization_session.clone(),
         ) else {
-            self.report_personalization_save_error(request, i18n::tr!("app-setup-save-failed"));
+            if let Some(error) = self.pages.setup.model().save_failed {
+                self.report_personalization_save_error(request, error.render_current());
+            }
             return;
         };
         let mut appearance = self.app.storage_config().appearance.clone();
@@ -375,16 +274,12 @@ impl ShellSession {
             }
             match result {
                 Ok((session, config, profile)) => {
-                    if !state
-                        .pages
-                        .setup
-                        .update(Event::Saved(request, Ok(())))
-                        .contains(&Effect::Complete)
-                    {
+                    let effects = state.pages.setup.update(Event::Saved(request, Ok(())));
+                    let Some(Effect::Complete(message)) = effects.into_iter().next() else {
                         return;
-                    }
+                    };
                     state.replace_storage_config(config);
-                    state.notify_status(i18n::msg!("app-setup-complete"));
+                    state.notify_status(message);
                     if state.window_owner == WindowOwner::App(WindowApplication::Setup) {
                         state
                             .window_launches
@@ -414,7 +309,9 @@ impl ShellSession {
         self.pages
             .setup
             .update(Event::Saved(request, Err(error.to_string().into())));
-        self.notify_status(i18n::msg!("app-setup-save-failed"));
+        if let Some(message) = self.pages.setup.model().save_failed {
+            self.notify_status(message);
+        }
     }
 
     pub(in crate::session) fn attach_system_session(&mut self, session: AuthSession) {
@@ -457,7 +354,9 @@ impl ShellSession {
                 self.pages.setup.update(Event::Load(environment));
                 self.pending_personalization_session = Some(session);
                 self.open_setup_step();
-                self.notify_status(i18n::msg!("app-setup-intro"));
+                if let Some(message) = self.pages.setup.model().initial_notice {
+                    self.notify_status(message);
+                }
             }
             Err(error) => {
                 self.pages.common.error_message = Some(

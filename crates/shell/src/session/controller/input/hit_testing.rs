@@ -55,9 +55,7 @@ pub(in crate::session) fn build_shell_hit_map(
         regions.push(ShellHitRegion::new(page_component, main, layer));
     }
     match content {
-        ContentArea::Wizard(model) => {
-            regions.extend(setup_hit_regions(frame_layout.wizard(model), model))
-        }
+        ContentArea::Wizard(model) => regions.extend(setup_hit_regions(frame_layout.wizard(model))),
         ContentArea::Grid(model) if !frame_layout.is_compact() => {
             if let Some(area) = frame_layout.grid(model).edit_area() {
                 regions.push(ShellHitRegion::new(
@@ -298,88 +296,16 @@ pub(in crate::session) fn build_shell_hit_map(
     ShellHitMap::new(terminal_size, state.hit_map_generation, regions)
 }
 
-pub(in crate::session) const SETUP_FIELDS: [ui::SetupField; 12] = {
-    use ui::SetupField::*;
-    [
-        ReviewLanguageTime,
-        ReviewThemeFrame,
-        Language,
-        Timezone,
-        ColorMode,
-        Theme,
-        Border,
-        Icons,
-        Motion,
-        Defaults,
-        Back,
-        Next,
-    ]
-};
-
-fn setup_hit_regions(layout: &ui::SetupLayout, model: &ui::SetupViewModel) -> Vec<ShellHitRegion> {
-    let mut regions = Vec::new();
-    for field in SETUP_FIELDS {
-        let start = setup_list_start(layout, field);
-        for (index, &area) in layout.options(field).iter().enumerate() {
-            if !area.is_empty() && model.option_enabled(field, start + index) {
-                regions.push(ShellHitRegion {
-                    component: setup_component_for_field(field),
-                    area,
-                    layer: ShellHitLayer::AppContent,
-                });
-            }
-        }
-    }
-    regions
-}
-
-pub(in crate::session) fn setup_option_at(
-    layout: &ui::SetupLayout,
-    field: ui::SetupField,
-    point: CellPosition,
-) -> Option<(usize, Rect)> {
-    let (index, &area) = layout
-        .options(field)
+fn setup_hit_regions(layout: &ui::SetupLayout) -> impl Iterator<Item = ShellHitRegion> + '_ {
+    layout
+        .controls
         .iter()
-        .enumerate()
-        .find(|(_, area)| rect_contains(**area, point))?;
-    Some((index + setup_list_start(layout, field), area))
-}
-
-pub(in crate::session) fn setup_list_start(
-    layout: &ui::SetupLayout,
-    field: ui::SetupField,
-) -> usize {
-    match field {
-        ui::SetupField::Timezone => layout.timezone_start,
-        ui::SetupField::Theme => layout.theme_start,
-        _ => 0,
-    }
-}
-
-pub(in crate::session) fn setup_field_for_component(
-    component: ShellComponent,
-) -> Option<ui::SetupField> {
-    SETUP_FIELDS
-        .into_iter()
-        .find(|field| setup_component_for_field(*field) == component)
-}
-
-pub(in crate::session) fn setup_component_for_field(field: ui::SetupField) -> ShellComponent {
-    match field {
-        ui::SetupField::ReviewLanguageTime => ShellComponent::SetupReviewLanguageTime,
-        ui::SetupField::ReviewThemeFrame => ShellComponent::SetupReviewThemeFrame,
-        ui::SetupField::Language => ShellComponent::SetupLanguage,
-        ui::SetupField::Timezone => ShellComponent::SetupTimezone,
-        ui::SetupField::ColorMode => ShellComponent::SetupColorMode,
-        ui::SetupField::Theme => ShellComponent::SetupTheme,
-        ui::SetupField::Border => ShellComponent::SetupBorder,
-        ui::SetupField::Icons => ShellComponent::SetupIcons,
-        ui::SetupField::Motion => ShellComponent::SetupMotion,
-        ui::SetupField::Defaults => ShellComponent::SetupDefaults,
-        ui::SetupField::Back => ShellComponent::SetupBack,
-        ui::SetupField::Next => ShellComponent::SetupNext,
-    }
+        .filter(|control| control.enabled)
+        .map(|control| ShellHitRegion {
+            component: ShellComponent::Wizard(control.field),
+            area: control.area,
+            layer: ShellHitLayer::AppContent,
+        })
 }
 
 pub(in crate::session) fn popup_rect(terminal_size: CellPosition, anchor: CellPosition) -> Rect {

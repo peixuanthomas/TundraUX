@@ -289,21 +289,10 @@ impl ShellSession {
         };
         let before = self.pages.launcher.search.value().to_owned();
         self.pages.launcher.search.set_focused(true);
-        let prefix = ratatui::text::Line::from(format!("{} ", i18n::tr!("app-launcher-search")))
-            .width() as u16;
-        let area = Rect::new(
-            layout
-                .search
-                .x
-                .saturating_add(prefix.min(layout.search.width)),
-            layout.search.y,
-            layout.search.width.saturating_sub(prefix),
-            layout.search.height,
-        );
         self.pages
             .launcher
             .search
-            .handle_event_borderless(input, area);
+            .handle_event_borderless(input, layout.search_input);
         if before != self.pages.launcher.search.value() {
             self.pages.launcher.launcher_viewport_offset = 0;
             self.pages.launcher.launcher_drag = None;

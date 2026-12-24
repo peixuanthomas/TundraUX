@@ -11,23 +11,20 @@ fn state() -> ShellSession {
 
 #[test]
 fn returning_from_setup_rechecks_the_app_when_a_save_finishes() {
-    use tundra_sdk::wizard::{Effect, Event, Field};
+    use tundra_sdk::wizard::{Effect, Environment, Event};
     let mut state = state();
     state.enter_new_page(ShellScreen::FirstRunSetup);
     let id = state.active_page_id();
     state
         .pages
         .setup
-        .update(Event::Initialize(Default::default()));
+        .update(Event::Load(Environment::default()));
     state.request_page_close(id);
     assert_eq!(state.active_page_id(), id);
     assert!(!state.pending_page_closes.contains(&id));
 
     for success in [false, true] {
-        let save = state.pages.setup.update(Event::Choose {
-            field: Field::Defaults,
-            index: 0,
-        });
+        let save = state.pages.setup.update(Event::Invoke("SetupDefaults"));
         let [Effect::Save { request, .. }] = save.as_slice() else {
             panic!("expected setup save");
         };

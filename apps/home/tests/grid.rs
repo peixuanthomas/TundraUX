@@ -59,7 +59,10 @@ fn changes_are_visible_only_after_a_successful_service_reply() {
     let mut app = create();
     let change = Event::Move {
         id: "explorer".into(),
-        destination: 1,
+        target: tundra_sdk::grid::Placement {
+            neighbor: "launcher".into(),
+            after: true,
+        },
     };
     assert!(app.update(change.clone()).is_empty());
     app.update(Event::Organize(true));

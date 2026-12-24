@@ -57,8 +57,8 @@ fn first_run_keyboard_navigates_setup_at_minimum_size() {
     state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
     state.refresh_hit_map();
     let initial = state.to_setup_view_model();
-    assert_eq!(initial.step, ui::SetupStep::LanguageTime);
-    assert!(initial.languages.len() >= 2);
+    assert_eq!(initial.page.step, "language-time");
+    assert!(initial.page.field("SetupLanguage").unwrap().choices.len() >= 2);
 
     let launcher = state.keyboard_launcher_area().unwrap();
     let point = (launcher.x, launcher.y);
@@ -73,7 +73,14 @@ fn first_run_keyboard_navigates_setup_at_minimum_size() {
     );
 
     assert!(click(&mut state, Action::Functions).is_none());
-    let arrow = if initial.selected_language_index == 0 {
+    let arrow = if initial
+        .page
+        .field("SetupLanguage")
+        .unwrap()
+        .selected_index()
+        .unwrap()
+        == 0
+    {
         Action::Down
     } else {
         Action::Up
@@ -81,12 +88,23 @@ fn first_run_keyboard_navigates_setup_at_minimum_size() {
     let input = click(&mut state, arrow).unwrap();
     state.apply_input(input);
     assert_ne!(
-        initial.selected_language_index,
-        state.to_setup_view_model().selected_language_index
+        initial
+            .page
+            .field("SetupLanguage")
+            .unwrap()
+            .selected_index()
+            .unwrap(),
+        state
+            .to_setup_view_model()
+            .page
+            .field("SetupLanguage")
+            .unwrap()
+            .selected_index()
+            .unwrap()
     );
     let input = click(&mut state, Action::Function(10)).unwrap();
     state.apply_input(input);
-    assert_eq!(state.to_setup_view_model().step, ui::SetupStep::ThemeFrame);
+    assert_eq!(state.to_setup_view_model().page.step, "theme-frame");
     assert!(state.input_keyboard_open());
 
     assert!(click(&mut state, Action::Letters).is_none());
@@ -95,16 +113,13 @@ fn first_run_keyboard_navigates_setup_at_minimum_size() {
     state.apply_input(input);
     assert_eq!(
         state.focused_component(),
-        ShellComponent::SetupReviewLanguageTime
+        ShellComponent::Wizard("SetupReviewLanguageTime")
     );
     assert!(state.screen_keyboard.modifiers.shift);
     assert!(click(&mut state, Action::Shift).is_none());
     let input = click(&mut state, Action::Enter).unwrap();
     state.apply_input(input);
-    assert_eq!(
-        state.to_setup_view_model().step,
-        ui::SetupStep::LanguageTime
-    );
+    assert_eq!(state.to_setup_view_model().page.step, "language-time");
 
     assert!(click(&mut state, Action::ToggleKeyboard).is_none());
     state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));

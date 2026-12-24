@@ -1046,9 +1046,26 @@ impl ShellSession {
             self.ascii_assets.clone(),
         )
         .with_viewport_offset(self.pages.home.home_viewport_offset);
+        let grid = self.home_grid();
+        let page = grid.page();
+        if let tundra_sdk::grid::Labels::Shortcuts(labels) = page.labels() {
+            model = model.with_labels(
+                page.title.render_current(),
+                labels,
+                page.toolbar
+                    .contains(&(tundra_sdk::grid::Action::Organize, true)),
+            );
+        }
         model.editing = self.pages.home.editing();
         model.edit_selected = self.pages.common.focused_component == ShellComponent::HomeEdit;
-        model.drop_target = self.pages.home.drag.as_ref().and_then(|drag| drag.target);
+        model.drop_target = self.pages.home.drag.as_ref().and_then(|drag| {
+            drag.indicator(|id| {
+                model
+                    .entries()
+                    .iter()
+                    .position(|entry| entry.icon_identity() == id)
+            })
+        });
         match self.home_mode {
             ShellHomeMode::Debug => model.with_debug_diagnostics(ui::DebugDiagnosticsViewModel {
                 tick_count: self.tick_count,
@@ -1315,119 +1332,61 @@ impl ShellSession {
     }
 
     pub fn to_setup_view_model(&self) -> ui::SetupViewModel {
-        use ui::{SetupField as Field, SetupStep};
-
+        use tundra_sdk::wizard::Preview;
         let _language = i18n::enter_snapshot(self.language.clone());
-        let setup = self.pages.setup.model();
-        let draft = setup.draft;
-        let locked: Vec<_> = Self::setup_field_locks()
-            .filter(|(_, field)| setup.fields.contains(field))
-            .collect();
-        let locked_fields: Vec<_> = locked.iter().map(|(_, field)| *field).collect();
-        let system_timezone = setup.system_timezone;
-        let full_color_available = self.setup_full_color_available();
-        let timezones = self.setup_timezone_options();
-        let selected_timezone_index = draft.timezone;
-        let now = Utc::now();
-        let local_time = if system_timezone {
-            now.with_timezone(&chrono::Local)
+        let page = self.pages.setup.model();
+        let local_time = match &page.preview {
+            Preview::Clock { system: true, .. } => Utc::now()
+                .with_timezone(&chrono::Local)
                 .format("%H:%M")
-                .to_string()
-        } else {
-            let timezone = timezones
-                .get(selected_timezone_index)
-                .and_then(|zone| zone.id.parse::<chrono_tz::Tz>().ok())
-                .unwrap_or(chrono_tz::UTC);
-            now.with_timezone(&timezone).format("%H:%M").to_string()
+                .to_string(),
+            Preview::Clock { timezone_id, .. } => {
+                let timezone = timezone_id
+                    .as_ref()
+                    .and_then(|id| id.parse::<chrono_tz::Tz>().ok())
+                    .unwrap_or(chrono_tz::UTC);
+                Utc::now()
+                    .with_timezone(&timezone)
+                    .format("%H:%M")
+                    .to_string()
+            }
+            _ => String::new(),
         };
-
-        let mut locked_keys = locked.iter().map(|(key, _)| *key).collect::<Vec<_>>();
-        if setup.step == SetupStep::ThemeFrame {
-            locked_keys.extend(
-                ["appearance.border_color", "appearance.accent_color"]
-                    .into_iter()
-                    .filter(|key| storage::fields::locked(key)),
-            );
-        }
-        let launch_note = (!locked_keys.is_empty()).then(|| {
+        let launch_note = (!page.visible_locks.is_empty()).then(|| {
             format!(
                 "{} · {}",
                 i18n::tr!("launch-locked"),
-                locked_keys.join(", ")
+                page.visible_locks.join(", ")
             )
         });
-        let color_mode = if !draft.classic
-            && (full_color_available || locked_fields.contains(&Field::ColorMode))
-        {
-            ui::SetupColorMode::Full
-        } else {
-            ui::SetupColorMode::Classic
-        };
-        ui::SetupViewModel {
-            preview_theme: storage::selected_at_launch("appearance").then(|| {
+        let preview_theme = page
+            .appearance
+            .as_ref()
+            .filter(|_| storage::selected_at_launch("appearance"))
+            .map(|preview| {
                 let mut appearance = self.app.storage_config().appearance.clone();
-                appearance.color_scheme =
-                    Some(ascii_assets::color_schemes()[draft.theme].id.clone());
+                appearance.color_scheme.clone_from(&preview.scheme);
                 crate::startup::appearance_theme(&appearance)
-            }),
-            launch_note,
-            locked_fields,
-            scroll_offset: self.pages.common.page_touch.setup_scroll,
-            step: setup.step,
-            last_completed_step: setup.completed,
-            languages: self.language_options(),
-            timezones: timezones
-                .into_iter()
-                .map(|mut option| {
-                    option.label = option.localized_label().render_current();
-                    option.description = option.localized_description().render_current();
-                    option
-                })
-                .collect(),
-            selected_language_index: draft.language,
-            selected_timezone_index,
-            timezone_window_start: self.pages.setup.setup_timezone_window_start,
-            focused_field: self.pages.setup.setup_focused_field,
-
-            border_shape: if draft.square {
-                ui::BorderShape::Square
-            } else {
-                ui::BorderShape::Rounded
-            },
-            color_scheme: draft.theme,
-            theme_window_start: self.pages.setup.setup_theme_window_start,
-            full_color_available,
-            color_mode,
-            icon_support: self.setup_icon_support(),
-            image_icons: self.setup_icon_support() == ui::SetupIconSupport::Available
-                && draft.images,
-            actions: setup.actions,
-            icon_samples: {
-                let available = self.available_built_in_applications();
-                setup.samples.map(|id| {
-                    (
-                        id,
-                        available
-                            .iter()
-                            .find(|app| app.id == id)
-                            .map(|app| app.localized_name().render_current())
-                            .unwrap_or_default(),
-                    )
-                })
-            },
-            icon_assets: Some(self.ascii_assets.clone()),
-            reduced_motion: draft.reduced_motion,
-            system_timezone,
-            local_time,
-            saving: setup.saving,
-            error: self
-                .pages
-                .common
-                .error_message
-                .as_ref()
-                .or(setup.error)
-                .map(i18n::LocalizedText::render_current),
-        }
+            });
+        let mut model = ui::SetupViewModel::new(page);
+        let initial = model.interaction.focused;
+        model.interaction = self.pages.setup.interaction.clone();
+        model.interaction.focused = model
+            .interaction
+            .focused
+            .filter(|id| model.focus_order().any(|field| field == *id))
+            .or(initial);
+        model.local_time = local_time;
+        model.launch_note = launch_note;
+        model.preview_theme = preview_theme;
+        model.icon_assets = Some(self.ascii_assets.clone());
+        model.error = self
+            .pages
+            .common
+            .error_message
+            .as_ref()
+            .map(i18n::LocalizedText::render_current);
+        model
     }
 
     pub fn to_explorer_view_model(&self) -> ui::ExplorerViewModel {

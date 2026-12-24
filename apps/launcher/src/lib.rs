@@ -1,12 +1,13 @@
 #![doc = include_str!("../README.md")]
 
-pub mod entries;
+mod entries;
 mod help;
+mod labels;
 pub use help::help;
 
 use tundra_sdk::grid::{
     Action, Actions, Back, Catalog, Command, Edit, Effect, Entry, Event, Form, FormKind,
-    GridTemplate, LaunchPlan, LaunchTarget, Menu, Page, Status, TargetKind, Terminal,
+    GridTemplate, LaunchPlan, LaunchTarget, Menu, Page, Prompt, Status, TargetKind, Terminal,
 };
 use tundra_sdk::{App, Close, Instance, Launch, msg};
 
@@ -20,7 +21,7 @@ pub fn create() -> Instance<GridTemplate> {
 }
 
 /// Home and workspace shortcuts use this decision even without a Launcher window.
-pub fn plan_launch(target: LaunchTarget) -> LaunchPlan {
+fn plan_launch(target: LaunchTarget) -> LaunchPlan {
     match target.kind {
         TargetKind::Unknown => LaunchPlan::Unavailable,
         TargetKind::Command => LaunchPlan::Command {
@@ -222,6 +223,62 @@ impl App<GridTemplate> for Launcher {
 
     fn update(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::ResolveLaunch(target) => return vec![Effect::LaunchPlan(plan_launch(target))],
+            Event::LaunchDenied => {
+                return vec![Effect::Invalid(msg!("app-launcher-not-approved").into())];
+            }
+            Event::LaunchPrompt {
+                path,
+                kind,
+                new_session,
+            } => {
+                let message = if let Some(kind) = kind {
+                    entries::confirm_launch(&path, kind)
+                } else if new_session {
+                    msg!(
+                        "app-launcher-confirm-new-session",
+                        path = path.display().to_string()
+                    )
+                    .into()
+                } else {
+                    path.display().to_string().into()
+                };
+                let action = if new_session {
+                    msg!("app-launcher-new-session")
+                } else if kind.is_some() {
+                    msg!("app-launcher-launch")
+                } else {
+                    msg!("app-launcher-open")
+                };
+                return vec![Effect::Prompt(Prompt {
+                    title: msg!("app-launcher-confirm-launch").into(),
+                    message,
+                    action: action.into(),
+                })];
+            }
+            Event::RemovePrompt(name) => {
+                return vec![Effect::Prompt(Prompt {
+                    title: msg!("app-launcher-remove-title").into(),
+                    message: msg!("app-launcher-remove-message", name = name).into(),
+                    action: msg!("app-launcher-remove").into(),
+                })];
+            }
+            Event::Additions(results) => {
+                let (selected, message) = entries::additions(results.iter().map(Option::as_deref));
+                if let Some(id) = selected.filter(|id| self.entry(id).is_some()) {
+                    self.catalog.selected = Some(id.to_owned());
+                }
+                return vec![Effect::Notice(message)];
+            }
+            Event::ToggleView if !self.organizing => {
+                use tundra_sdk::grid::LauncherViewMode::*;
+                let mode = match self.catalog.view_mode {
+                    LargeIcons => Details,
+                    Details => LargeIcons,
+                };
+                self.catalog.view_mode = mode;
+                return vec![Effect::ViewMode(mode)];
+            }
             Event::Preferences { shortcuts, .. } => {
                 self.shortcuts = tundra_sdk::grid::shortcuts(shortcuts.unwrap_or_default());
                 self.project(false);
@@ -362,8 +419,8 @@ impl App<GridTemplate> for Launcher {
                 .into_iter()
                 .collect();
             }
-            Event::Move { id, destination } => {
-                if let Some(order) = self.page().moved(&id, destination) {
+            Event::Move { id, target } => {
+                if let Some(order) = self.page().moved(&id, &target) {
                     return vec![Effect::SaveOrder(order)];
                 }
             }
@@ -440,6 +497,16 @@ impl App<GridTemplate> for Launcher {
             id: "launcher",
             title: msg!("app-launcher-name").into(),
             items: &self.items,
+            shortcuts: &self.shortcuts,
+            label_source: |page| {
+                tundra_sdk::grid::Labels::Catalog(labels::labels(
+                    page.view_mode,
+                    page.organizing,
+                    page.items.len(),
+                ))
+            },
+            account_name: None,
+            view_mode: self.catalog.view_mode,
             toolbar: self.toolbar(),
             form: self.form(),
             back: self.back(),
