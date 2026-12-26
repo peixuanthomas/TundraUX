@@ -1,6 +1,6 @@
 # TundraUX technical documentation
 
-TundraUX is a Rust terminal workspace. The Shell manages windows and owns the display; every managed application runs in its own process. Application logic, UI rendering, and OS access live in separate crates. For install steps and day-to-day use, see the [documentation index](README.md).
+TundraUX is a Rust terminal workspace. Shell owns the desktop, core tools and final display. Lightweight views share its process. File, document and browser sessions run in supervised workers, as do independent SDK applications. See the [documentation index](README.md) for installation and day-to-day use.
 
 - [Building and running](#building-and-running)
 - [Process architecture](#process-architecture)
@@ -38,7 +38,8 @@ Use an interactive terminal of at least **108 columns × 20 rows**. The bars and
 flowchart LR
     Terminal[Host terminal] <-->|Input and final frame| Shell[Shell worker]
     Guardian[Guardian: tundra-shell entry process] -->|Starts and supervises| Shell
-    Guardian -->|Starts and supervises| AppHost[One AppHost per managed window]
+    Shell <-->|Bounded in-memory queues| Views[Setup, Home, Launcher, Clock and Settings threads]
+    Guardian -->|Starts and supervises| AppHost[Isolated core sessions and SDK apps]
     Guardian -->|Starts and supervises| Services[SessionServices worker]
     Shell <-->|Viewport, input, frames, close| AppHost
     Shell <-->|Shared state and metrics| Services
@@ -53,22 +54,26 @@ flowchart LR
 | Process | Owns | Source entry |
 | --- | --- | --- |
 | Guardian | Worker identities, liveness checks, process-tree cleanup, and terminal recovery if Shell exits unexpectedly | [shell main](../crates/shell/src/main.rs), [process host](../crates/shell/src/process_host/) and [watchdog supervisor](../crates/watchdog/src/supervisor.rs) |
-| Shell worker | Host input and terminal modes, pane and layer placement, global overlays, output, and system snapshot collection | [Shell runtime](../crates/shell/src/session/runtime.rs) and [workspace](../crates/shell/src/session/workspace/) |
-| AppHost worker | Page instances, domain state, task ownership, child terminals, and rendering in pane-local coordinates | [AppHost](../crates/shell/src/session/app_host.rs) and [controllers](../crates/shell/src/session/controller/) |
+| Shell worker | Terminal input and output, workspace and global controls, lightweight views and system snapshots | [Shell runtime](../crates/shell/src/session/runtime.rs) and [workspace](../crates/shell/src/workspace/) |
+| Isolated worker | Explorer, Editor including scripts, Browser or an independent SDK app. Owns page state, rendering, tasks and child processes | [AppHost](../crates/shell/src/app_host/mod.rs) and [controllers](../crates/shell/src/session/controller/) |
 | SessionServices worker | Session-wide configuration, profile, clock, file-operation state, and distribution of system snapshots | [session services](../crates/shell/src/session_services/) |
 | CLI | Standalone commands, the embedded REPL, and internal helper entry points dispatched to the owning crates | [CLI main](../crates/shell/src/command_entry.rs) and [runner](../crates/shell/src/cli/runner.rs) |
 
+Each local view shares Shell’s immutable language and asset snapshots. It receives its own authorization scope, pending writes and input acknowledgements through the existing session connection. The guardian only assigns worker identities to separate processes. Force-closing a local view disconnects its queue and leaves the desktop running.
+
 The OS account that launches the app owns the run. Startup resolves its identity, checks for interrupted updates, starts the workers, then loads assets and saved preferences. A user who has not finished setup sees the appearance setup before Home. Closing an app runs its save and task checks; the guardian can stop an unresponsive worker on its own. See [Shell session lifecycle](../crates/shell/docs/session.md) and [watchdog runtime](../crates/watchdog/docs/runtime.md).
 
-`RunId` identifies a guardian run, `SessionId` one window opening within it, and `PageInstanceId` a screen instance inside an app. `WorkerId` carries a process generation, and `LayoutGeneration` identifies the viewport. The host uses these to discard stale work after a page closes, a process exits, or a pane resizes.
+`RunId` identifies a guardian run, `SessionId` one window opening within it, and `PageInstanceId` a page inside that window. Opening a file picker creates a page in the caller. The caller keeps its window ID, taskbar position and process. `WorkerId` carries a process generation, and `LayoutGeneration` identifies the viewport. The host uses these to discard stale work after a page closes, a process exits, or a pane resizes.
 
 ## Application templates
 
-[The program registry](../crates/shell/src/process_host/registry.rs) is the link between the executable and the [24 App crates](../apps). A platform filter determines which ordinary entries the user can launch. The Setup, Home and Launcher roles use independent AppHosts outside the split tree. Hiding one stops its rendering. A task can still deliver a result to its originating instance.
+Shell contains nine [core components](../crates/shell/src/components/). Home, Launcher and Setup are layers outside the split tree. Clock and Settings are lightweight views. Explorer, Editor, Script Editor and Browser run their full sessions in isolated processes to contain document processing, filesystem work and browser failures. These components call their shared rules directly. They supply metadata for shortcuts, help, translations and supported platforms.
+
+The [application registry](../crates/shell/src/process_host/registry.rs) registers the [15 independent SDK apps](../apps/), including Music, Packages, SSH, Network and Disks. Both sets of entries share a launch catalog, the UI Kit, focus rules and Fluent resources. Hiding a view stops drawing and keeps delivery of background results tied to the originating instance.
 
 An App receives a launch and typed events. It returns page data, operations and service requests through [the SDK](../crates/sdk/README.md). The host validates requests and gives the template the available space, language and theme. The renderer chooses control placement and computes hit areas, focus, masks and accessibility controls. An App has no terminal handle or drawing callback. See the [entry inventory and migration checks](template-migration.md).
 
-The [shared lifecycle](../crates/shell/src/session/app_host/lifecycle.rs) checks the session, tracks visibility and viewport generation, orders input and service replies, negotiates close and emits window frames. The [list and player adapter](../crates/shell/src/session/app_host/controls/) holds only its SDK instance, controls and services. The [page adapter](../crates/shell/src/session/app_host/pages.rs) attaches window-local navigation and the runtimes required by the selected content. Both adapters share the same worker loop and frame transport. The [registry](../crates/shell/src/process_host/registry.rs) links concrete factories, service requirements, resources and SDK rules. A [local list action](app-host-validation.md#adding-an-application) needs one catalog entry and no new protocol message.
+The [shared lifecycle](../crates/shell/src/app_host/lifecycle.rs) checks the session, tracks visibility and viewport generation, orders input and service replies, negotiates close and emits window frames. The [list and player adapter](../crates/shell/src/app_host/controls/) holds only its SDK instance, controls and services. The [page adapter](../crates/shell/src/app_host/pages.rs) attaches window-local navigation and the runtimes required by the selected content. Both adapters use the same event loop. Local windows exchange owned frames in memory. Isolated workers use the bounded window transport. The [registry](../crates/shell/src/process_host/registry.rs) links concrete factories, service requirements, resources and SDK rules. A [local list action](app-host-validation.md#adding-an-application) needs one catalog entry and no new protocol message.
 
 ## Crate responsibilities
 
@@ -107,21 +112,23 @@ The workspace members are declared in [Cargo.toml](../Cargo.toml). Each crate RE
 | Supervision and IPC | [workspace-protocol](../crates/workspace-protocol/README.md) | Private worker IPC, bounded framing, and the separately versioned watchdog CLI messages |
 | Supervision and IPC | [shell-control](../crates/shell-control/README.md) | Public local UI-control request, response, and snapshot types |
 
-Each App depends on the SDK alone. Shell registers the App, delivers events and supplies services. The renderer reads page data and shared preview buffers. Services do not import UI, Shell or any concrete App. For example, Explorer supplies selection and sorting rules through the SDK while the file service reads the directory. The workspace `time` crate is separate from the external package with the same name. See each crate's manifest for its full dependency list.
+Each independent App depends on the SDK alone. For example, Music requests a file or folder through a typed SDK effect. The host presents the Shell Explorer picker inside Music while continuing playback. Editor and Browser use the same picker for document selection, save destinations, uploads and downloads. An open Explorer window is never required. Directory enumeration, clipboard and transfers use the file service.
 
-Shell enables the `system-services/runtime` feature to collect and distribute system and weather data. App and Weathr use the model-only interface. `workspace-protocol` and `shell-control` define wire types; `platform` owns the local transport and peer checks. `watchdog` has no dependency on `platform`.
+While Browser is running, it applies Settings requests to its live profile. When Browser is closed, Shell runs profile changes and engine maintenance in supervised background jobs. Clock reminders also continue independently of a visible Clock window.
+
+Shell enables the `system-services/runtime` feature to collect and distribute system and weather data. Weathr uses the model-only interface. `workspace-protocol` and `shell-control` define wire types. `platform` owns the local transport and peer checks. `watchdog` has no dependency on `platform`.
 
 ## How operations flow through the workspace
 
 ### Input and rendering
 
-Shell handles window controls and global overlays first. It sends page input to the focused AppHost. The host resolves control actions, forwards native keys when required and calls the active application. [Page bindings](../crates/shell/src/session/page_state/bindings.rs) associate focus, key and pointer routes, reflow, content and close checks with the active page. [Presentation](../crates/shell/src/session/presentation/template.rs) reads the selected binding. The list and player templates use the SDK page directly. [UI](../crates/ui/src/screens/shell/content.rs) draws and captures controls together. Shell checks the layout version before composing the returned frame. See [input routing and composition](../crates/shell/docs/session.md#input-and-event-loop).
+Shell handles window controls and global overlays first. It sends page input to the focused view. The host resolves control actions, forwards native keys when required and calls the active application. [Page bindings](../crates/shell/src/session/page_state/bindings.rs) associate focus, key and pointer routes, reflow, content and close checks with the active page. [Presentation](../crates/shell/src/session/presentation/template.rs) reads the selected binding. The list and player templates use the SDK page directly. [UI](../crates/ui/src/screens/shell/content.rs) draws and captures controls together. Shell checks the layout version before composing the returned frame. See [input routing and composition](../crates/shell/docs/session.md#input-and-event-loop).
 
 Opt-in `tundra-shell ui` uses this same input path. It reads snapshots of actual frames and never calls page operations directly. The guardian endpoint used by `tundra-shell watchdog` is separate and stays available when Shell is unresponsive. See [UI control](../crates/shell/docs/ui-control.md) and [watchdog commands](../crates/shell/docs/commands.md#watchdog).
 
 ### Persistent and shared state
 
-The `storage` crate versions application documents and `platform` supplies native paths and file primitives. Managed windows get configuration and profile data through SessionServices, which checks revisions before committing writes and publishes the persisted result. Other processes can use local storage. Search text, a cursor, or an unsaved editor draft is window-local state owned by its page. SessionServices shares the text clipboard across AppHosts for the active login. Explorer windows also share a separate file clipboard and safe move and rename history. See [storage](../crates/storage/README.md) and [Explorer's shared operations](../crates/file-service/README.md).
+The `storage` crate versions application documents and `platform` supplies native paths and file primitives. Managed windows get configuration and profile data through SessionServices, which checks revisions before committing writes and publishes the persisted result. Other processes can use local storage. Search text, a cursor, or an unsaved editor draft is window-local state owned by its page. SessionServices shares the text clipboard across local and isolated views for the active login. Explorer windows also share a separate file clipboard and safe move and rename history. See [storage](../crates/storage/README.md) and [Explorer's shared operations](../crates/file-service/README.md).
 
 Editor saves use a snapshot of one revision. Both the standard editor and Vim go through the application save path, so a successful older save cannot clear newer edits. Recovery drafts stay separate from saved files. Protected OS configuration follows its own validation, authorization, backup, and recovery path. See [editor internals](editor-scalability.md), [Vim runtime](../crates/vim-runtime/README.md), and [system configuration](../crates/platform/docs/system-config.md).
 
@@ -136,7 +143,7 @@ Task history, runtime logs, and incidents serve different needs. Task history st
 | Change | Start here | Verify |
 | --- | --- | --- |
 | New key binding, page transition, or dialog action | Shell's input/router and page controller; shared components in `ui` | Focus, modal priority, key and pointer paths, and ownership of late results |
-| Domain behavior such as an edit, alarm, or file workflow | The owning App in `apps/` and its SDK requests. Shared I/O belongs in the matching service or `platform` | Domain tests for the command and an app-host test for the user flow |
+| Domain behavior such as an edit, alarm, or file workflow | The owning [Shell component](../crates/shell/src/components/) or independent App under `apps/`. Shared I/O belongs in the matching service or `platform` | Domain tests for the command and an app-host test for the user flow |
 | Layout, view model, or new visible text | `ui`, Shell presentation, and paired Fluent resources under `ascii-assets/assets/locales/` | [UI requirements](UI-requirements.md), action geometry, narrow/wide characters, and [localization checks](../crates/i18n/docs/localization.md#validation) |
 | OS query, write, or privileged command | Native `platform` backend and `management` types; use AutoAdmin for task interaction | Target platform tests and isolated acceptance checks for system writes |
 | Configuration or shared-state field | `storage` document; SessionServices and protocol when the field crosses workers | Existing and invalid documents, stale revision handling, and persistence before publication |

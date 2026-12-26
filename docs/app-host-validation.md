@@ -7,10 +7,10 @@ Run from the repository root using temporary configuration, data and cache direc
 An application receives an event and returns the data for a [template](../crates/sdk/README.md#choosing-a-template) plus any requests to the host. For example, the player supplies a queue, the current track and a playback position. The [player controls](../crates/ui/src/player/) decide how to show a timeline and when a drag counts as a seek. The host sends the resulting duration to the player. Both the full player and the notification panel use the same seek calculation.
 
 - To change spacing, focus or pointer geometry, update the template in [UI](../crates/ui/README.md). Keep the action, record and session IDs stable.
-- To change how text, images and controls are painted, update the renderer, the [page bindings](../crates/shell/src/session/page_state/bindings.rs) and any native content adapters. The [workspace](../crates/shell/src/session/workspace/) receives frames. A different frame format would also require changes to transport and composition.
+- To change how text, images and controls are painted, update the renderer, the [page bindings](../crates/shell/src/session/page_state/bindings.rs) and any native content adapters. The [workspace](../crates/shell/src/workspace/) receives frames. A different frame format would also require changes to transport and composition.
 - To change the rules for an operation, update the owning App and the service that checks the operation. The host verifies the source, target, revision and authority where applicable.
 
-The [registry](../crates/shell/src/process_host/registry.rs) is the only production module that imports concrete applications. All 24 App manifests depend directly on `tundra-sdk` alone. All windows use the [same lifecycle](../crates/shell/src/session/app_host/lifecycle.rs). The List and Player templates read their SDK pages directly. Other templates attach [window-local page state](../crates/shell/src/session/page_state.rs) for navigation, native content and view conversion. A service request must match the registered capabilities and current authorization.
+The [registry](../crates/shell/src/process_host/registry.rs) is the only production module that imports concrete applications. The 15 independent App manifests depend directly on `tundra-sdk` alone. The nine [core components](../crates/shell/src/components/) use direct calls inside Shell. All windows use the [same lifecycle](../crates/shell/src/app_host/lifecycle.rs). The List and Player templates read their SDK pages directly. Other templates attach [window-local page state](../crates/shell/src/session/page_state.rs) for navigation, native content and view conversion. A service request must match the registered capabilities and current authorization.
 
 The [App shortcuts](../crates/sdk/src/help.rs) are resolved by the active template. The file toolbar displays the actions supplied by Explorer. The grid uses the same definitions for Launcher buttons and F1. Document search, management sorting and input clearing have shared key bindings. Tests cover switching search matches, clearing a form without clearing the list filter, wrapping an alarm field at midnight and ignoring a double click while log refresh disables Open.
 
@@ -28,7 +28,7 @@ Link the crate from the [Shell manifest](../crates/shell/Cargo.toml). Add a sing
 
 Cargo updates the lockfile when the new dependency is built. The registry provides the launch ID, factory, language resources and availability. A local command and its shortcut travel with the list page. New native content or a new privilege requires an explicit implementation in the host. Keep any new drawing tests in UI and test business decisions directly in the App.
 
-In the [disposable Linux check](template-migration.md), Probe handled `flip` locally. A click changed its counter from 0 to 1 and F5 advanced it to 2. F1 showed the same binding. Closing Probe returned to the original desktop process. A second Probe used the wizard contract with its own fields and actions. The catalog in the repository retains 24 Apps.
+In the [disposable Linux check](template-migration.md), Probe handled `flip` locally. A click changed its counter from 0 to 1 and F5 advanced it to 2. F1 showed the same binding. Closing Probe returned to the original desktop process. A second Probe used the wizard contract with its own fields and actions. The current catalog has 15 independent applications and nine system components.
 
 ## Independent checks
 
@@ -36,6 +36,7 @@ In the [disposable Linux check](template-migration.md), Probe handled `flip` loc
 bash scripts/check-sdk-dependency-boundary.sh
 python3 -B scripts/check-localization.py
 cargo test --locked -p tundra-sdk -p 'app-*'
+cargo test --locked -p shell --lib -- components:: process_host::registry::
 cargo test --locked -p ui
 cargo test --locked -p shell --lib package_template_keeps_targets
 cargo test --locked -p session-core -p document-engine -p file-service -p launch-service -p diagnostic-service -p update-service
@@ -45,7 +46,7 @@ cargo test --locked --workspace --no-fail-fast
 
 The dependency check covers production, test, build and platform-specific dependencies. It rejects the retired package, services that import Shell, UI or concrete Apps, and unexpected service dependencies in UI. It rejects direct terminal events, drawing types and other applications in the SDK or App source. UI source must obtain business labels from applications through the SDK. The language check compares message keys and argument names in both locales.
 
-The [catalog text backend](../crates/shell/tests/template_backend.rs) exercises all 24 entries in eight tests. It displays choices in a column or a reversed row, then checks the selected record, command or request. It uses duplicate titles for browser tabs and identical times for alarms. Management lists receive a second snapshot in a different order. Run it through Cargo with `cargo test --locked -p shell --test template_backend`, or compile it in Bash with only the SDK and App libraries. The latter assumes Cargo's default target directory.
+The [SDK text backend](../crates/shell/tests/template_backend.rs) and [Shell component tests](../crates/shell/tests/unit/component_templates.rs) exercise the catalog. It displays choices in a column or a reversed row, then checks the selected record, command or request. It uses duplicate titles for browser tabs and identical times for alarms. Management lists receive a second snapshot in a different order. Run the component tests with `cargo test --locked -p shell --lib components::template_tests`. Run the SDK backend with `cargo test --locked -p shell --test template_backend`, or compile it in Bash with only the SDK and App libraries. The latter assumes Cargo's default target directory.
 
 ```bash
 cargo build --locked -p 'app-*' -p tundra-sdk
@@ -63,16 +64,16 @@ The [package renderer test](../apps/packages/tests/headless.rs) draws the same r
 
 ## Application coverage
 
-[The Linux terminal check](../scripts/tests/app-hosts.py) verifies one Setup process, its exit on completion, a persistent Home process, a temporary Launcher process and an independent process for every ordinary window. It checks a control specific to each entry, closes the window and verifies that the original desktop is still running. It also opens and closes F1 help on Home, Launcher and 20 ordinary windows. Command Line keeps native keys. Setup has its own full-screen steps.
+[The Linux terminal check](../scripts/tests/app-hosts.py) checks that Setup, Home, Launcher, Clock and Settings share Shell and that the remaining windows use isolated workers. It checks a control specific to each entry, closes the window and verifies that the original desktop is still running. It also opens and closes F1 help on Home, Launcher and 20 ordinary windows. Command Line keeps native keys. Setup has its own full-screen steps.
 
 | Entries | Scope of checks across App, host and UI tests |
 | --- | --- |
-| [Setup](../apps/setup/), [Home](../apps/home/), [Launcher](../apps/launcher/) | Save and retry, full-screen sizing, per-user ordering, shortcut changes, keyboard focus and return from an overlay |
+| [Setup](../crates/shell/src/components/setup/), [Home](../crates/shell/src/components/home/), [Launcher](../crates/shell/src/components/launcher/) | Save and retry, full-screen sizing, per-user ordering, shortcut changes, keyboard focus and return from an overlay |
 | [Music](../apps/music/), [Packages](../apps/packages/) | Queue, device selection, transport controls, list and detail actions, sources, conflicts, review, cancellation and refresh |
-| [Clock](../apps/clock/), [Logs](../apps/logs/), [System Status](../apps/system-status/) | Reminder state, selection, filtering, report opening, dashboard drafts, alerts and refresh |
-| [Settings](../apps/settings/), [Browser](../apps/browser/) | Preference registration, pending writes, typed browser requests, tab state, form privacy and engine availability |
-| [Explorer](../apps/explorer/), [Command Line](../apps/command-line/) | Picker outcomes, file tasks, clipboard, focus, native keys and process shutdown |
-| [Editor](../apps/editor/), [Script Editor](../apps/script-editor/) | Revision-aware save, recovery, real Vim editing, document views, breakpoints and late script results |
+| [Clock](../crates/shell/src/components/clock/), [Logs](../apps/logs/), [System Status](../apps/system-status/) | Reminder state, selection, filtering, report opening, dashboard drafts, alerts and refresh |
+| [Settings](../crates/shell/src/components/settings/), [Browser](../crates/shell/src/components/browser/) | Preference registration, pending writes, typed browser requests, tab state, form privacy and engine availability |
+| [Explorer](../crates/shell/src/components/explorer/), [Command Line](../apps/command-line/) | Picker outcomes, file tasks, clipboard, focus, native keys and process shutdown |
+| [Editor](../crates/shell/src/components/editor/), [Script Editor](../crates/shell/src/components/script_editor/) | Revision-aware save, recovery, real Vim editing, document views, breakpoints and late script results |
 | [Tasks](../apps/tasks/), [Services](../apps/services/), [Processes](../apps/processes/) | Source identity, cancellation, log targets, refresh and selected process identity |
 | [Network](../apps/network/), [Disks](../apps/disks/), [Users](../apps/users/), [Firewall](../apps/firewall/) | Form fields, target selection, action availability, permissions and confirmation |
 | [SSH](../apps/ssh/), [Backups](../apps/backups/), [Scheduled Tasks](../apps/scheduled-tasks/) | Account selection, configuration drafts, restore review, schedule conversion and preview |
@@ -81,6 +82,8 @@ The [package renderer test](../apps/packages/tests/headless.rs) draws the same r
 python3 -B scripts/linux-shell-smoke.py target/release/tundra-shell
 python3 -B scripts/tests/app-hosts.py target/release/tundra-shell
 python3 -B scripts/tests/app-hosts.py target/release/tundra-shell --image-icons
+python3 -B scripts/tests/workspace-pickers.py target/release/tundra-shell
+python3 -B scripts/tests/workspace-isolation.py target/release/tundra-shell
 python3 -B scripts/tests/workspace-splits.py target/release/tundra-shell
 python3 -B scripts/tests/launcher-organize-smoke.py target/release/tundra-shell
 python3 -B scripts/tests/ui-refresh-smoke.py target/release/tundra-shell --samples 8
@@ -88,6 +91,8 @@ python3 -B -m unittest discover -s scripts/tests -p test_workspace_performance.p
 ```
 
 The earlier Linux terminal smoke test covered file permissions, native Vim, opening a command line in the chosen directory, search, status details, input priority and mouse release. The Launcher organizer check passed ten scenarios, including saved order, shortcut removal and built-in restrictions. The split check passed nine scenarios including a four-pane layout, minimum-size blocking, restoration and native Ctrl+W handling. The UI refresh check passed all 24 combinations of 108×20, 120×36 and 180×50, English and Chinese, true color and ANSI, full and reduced motion. This matrix exercises the workflows in the refresh script. The separate catalog pass uses 180×50 in English. The performance harness passed 29 tests.
+
+The [picker check](../scripts/tests/workspace-pickers.py) verifies that Music and Editor keep the same window and worker when selecting files. The [isolation check](../scripts/tests/workspace-isolation.py) suspends the Editor worker while a large file is open and checks that Explorer, Home and Clock still respond.
 
 ## Historical workspace results
 

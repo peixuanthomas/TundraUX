@@ -57,7 +57,7 @@ Times below are in milliseconds. The budget is P95 ≤ 100 ms for launch and ≤
 
 ## Startup components
 
-The [window startup log](../crates/shell/src/session/workspace/windows.rs) gives a second view of those launches. The following rows use the 50 launches of the named App from its own launch session, excluding supporting Launchers or Explorer windows opened in other scenarios. Request to process start includes waiting for the guardian. Session initialization is measured in the worker. First draw covers only the first render in that worker. Each entry gives baseline / migration P95 in milliseconds. These percentiles can come from different samples and should not be added.
+The [window startup log](../crates/shell/src/workspace/windows.rs) gives a second view of those launches. The following rows use the 50 launches of the named App from its own launch session, excluding supporting Launchers or Explorer windows opened in other scenarios. Request to process start includes waiting for the guardian. Session initialization is measured in the worker. First draw covers only the first render in that worker. Each entry gives baseline / migration P95 in milliseconds. These percentiles can come from different samples and should not be added.
 
 | App | Request to process start | Guardian wait | Session initialization | First draw | Largest sampled tree RSS, MiB |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -100,7 +100,7 @@ The terminal emitted `Starting…` on 45 of the 300 baseline launches and 27 of 
 | Settings | 11 | 4 | 4 | 4 |
 | SystemStatus | 7 | 1 | 11 | 13 |
 
-We replayed each raw PTY stream using the [benchmark decoder](../scripts/tests/workspace-performance.py), from the activation event up to the first business frame. All 600 results agreed with the [Shell presentation flag](../crates/shell/src/session/workspace/mod.rs) for the corresponding session ID. The end-to-end clock starts at input. The indicator uses the [window request time](../crates/shell/src/session/workspace/render.rs) and only appears on an intervening draw. A launch can exceed the budget even if the label never appears.
+We replayed each raw PTY stream using the [benchmark decoder](../scripts/tests/workspace-performance.py), from the activation event up to the first business frame. All 600 results agreed with the [Shell presentation flag](../crates/shell/src/workspace/mod.rs) for the corresponding session ID. The end-to-end clock starts at input. The indicator uses the [window request time](../crates/shell/src/workspace/render.rs) and only appears on an intervening draw. A launch can exceed the budget even if the label never appears.
 
 ## Launcher text echo
 

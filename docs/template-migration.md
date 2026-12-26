@@ -1,12 +1,14 @@
 # Template and AppHost migration
 
-The working tree was clean at `278eeb7b9e384a5fc99e1532962ca15bf7b90987` on Linux x86-64. Work started from that commit on `refactor/template-driven-app-host`. The table records the original hosts, current bindings and service responsibilities, including services reached through window controllers. The registration keys omit the common `builtin.` prefix.
+This historical record describes the original application split and its measurements. The [current architecture](README-TECHNICAL.md#process-architecture) moves nine core entries into Shell and keeps 15 independent SDK applications. Source links point to their current locations.
+
+The working tree was clean at `278eeb7b9e384a5fc99e1532962ca15bf7b90987` on Linux x86-64. Work started from that commit on `refactor/template-driven-app-host`. The table records the original hosts, bindings at migration time and service responsibilities, including services reached through window controllers. The registration keys omit the common `builtin.` prefix.
 
 ## Migration by entry
 
 The [registry](../crates/shell/src/process_host/registry.rs) linked 24 factories for 13 SDK templates. At the starting revision the worker chose either `SdkHost` (S) or `AppHostSession` with `ShellSession` (A). The two paths independently initialized the session, dispatched input, synchronized changes, negotiated close and captured window frames. The A path selected controls by screen in [page state](../crates/shell/src/session/page_state.rs), input routing and [presentation](../crates/shell/src/session/presentation/template.rs). All entries used the same guardian, SessionServices and frame transport.
 
-Every row now uses the same AppHost lifecycle. The **binding** column gives the current factory type. The **Linux check** is the control suffix checked by the [real terminal test](../scripts/tests/app-hosts.py). All 24 factories also passed a [display-independent lifecycle test](../crates/shell/src/process_host/registry.rs) and the [text backend](../crates/shell/tests/template_backend.rs).
+The migration gave every row the same AppHost lifecycle. The **binding** column gives the factory type at that point. The **Linux check** is the control suffix checked by the [real terminal test](../scripts/tests/app-hosts.py). All 24 factories also passed a [display-independent lifecycle test](../crates/shell/src/process_host/registry.rs) and the [text backend](../crates/shell/tests/template_backend.rs).
 
 | Entry | Original host | Binding | Services and special paths retained | Linux check |
 | --- | --- | --- | --- | --- |
@@ -24,22 +26,22 @@ Every row now uses the same AppHost lifecycle. The **binding** column gives the 
 | [scheduled-tasks](../apps/scheduled-tasks/) | A | Table | Preview worker, draft revision and task editor | `management.control.Some(ScheduledTasks).Refresh` |
 | [tasks](../apps/tasks/) | A | Table | Authorized history, output ranges and return to live owner | `management.control.Some(Tasks).Refresh` |
 | [command-line](../apps/command-line/) | A | Terminal | Native input, shell and external child lifecycle, exit prompt | `terminal` |
-| [editor](../apps/editor/) | A | Document | File picker, document revisions, recovery, Vim, video, script switch | `editor.menu.File` |
-| [script-editor](../apps/script-editor/) | A | Document | Document services, interpreter, debugger and PTY | `editor.menu.Script` |
-| [explorer](../apps/explorer/) | A | Files | Directory, picker modes, clipboard, file operations and shared undo | `explorer.address.edit` |
-| [settings](../apps/settings/) | A | Settings | Preferences, system services, diagnostics, update review and restart | `settings.category.appearance` |
+| [editor](../crates/shell/src/components/editor/) | A | Document | File picker, document revisions, recovery, Vim, video, script switch | `editor.menu.File` |
+| [script-editor](../crates/shell/src/components/script_editor/) | A | Document | Document services, interpreter, debugger and PTY | `editor.menu.Script` |
+| [explorer](../crates/shell/src/components/explorer/) | A | Files | Directory, picker modes, clipboard, file operations and shared undo | `explorer.address.edit` |
+| [settings](../crates/shell/src/components/settings/) | A | Settings | Preferences, system services, diagnostics, update review and restart | `settings.category.appearance` |
 | [system-status](../apps/system-status/) | A | Dashboard | Shared samples, dashboard draft and diagnostic repairs | `system-status.widget.Cpu` |
-| [browser](../apps/browser/) | A | Web | Engine, tabs, settings, file picker and downloads | `web.settings` |
-| [clock](../apps/clock/) | A | Clock | Shared clock, reminders and revision-checked profile writes | `clock.new` |
-| [setup](../apps/setup/) | A | Wizard | Full viewport, first profile and completion handoff | `setup.language.0` |
-| [home](../apps/home/) | A | Grid | Persistent desktop, pinned entries and icon preparation | `home.entry.0` |
-| [launcher](../apps/launcher/) | A | Grid | Temporary layer, catalog scan, saved commands and focus return | `launcher.item.builtin.editor` |
+| [browser](../crates/shell/src/components/browser/) | A | Web | Engine, tabs, settings, file picker and downloads | `web.settings` |
+| [clock](../crates/shell/src/components/clock/) | A | Clock | Shared clock, reminders and revision-checked profile writes | `clock.new` |
+| [setup](../crates/shell/src/components/setup/) | A | Wizard | Full viewport, first profile and completion handoff | `setup.language.0` |
+| [home](../crates/shell/src/components/home/) | A | Grid | Persistent desktop, pinned entries and icon preparation | `home.entry.0` |
+| [launcher](../crates/shell/src/components/launcher/) | A | Grid | Temporary layer, catalog scan, saved commands and focus return | `launcher.item.builtin.editor` |
 
 ## What was verified
 
 - [x] Record the clean starting revision, all 24 entries, their original hosts and the relevant services.
 - [x] Move generic navigation, layout and gesture state to UI Kit. Verify SHA and path identity, multi-selection, focus, sorting and cancellation after resize, focus loss or an overlay.
-- [x] Drive windows through [one lifecycle](../crates/shell/src/session/app_host/lifecycle.rs) with typed factories and capability checks. Exercise the Linux catalog and add disposable applications without editing any dispatch or rendering code.
+- [x] Drive windows through [one lifecycle](../crates/shell/src/app_host/lifecycle.rs) with typed factories and capability checks. Exercise the Linux catalog and add disposable applications without editing any dispatch or rendering code.
 - [x] Reuse grids, wizards, list controls and forms with alternate content. Check masks, disabled choices, localization, F1, clicks, shortcuts and automation.
 - [x] Freeze the App tree, vary only the list template and compare both service effects and observable terminal behavior.
 - [x] Measure the [release build](performance-linux-2026-12-24.md), including missed budgets.
@@ -53,18 +55,18 @@ Every row now uses the same AppHost lifecycle. The **binding** column gives the 
 
 Every managed window still has a separate process. [The catalog](../crates/shell/src/process_host/registry.rs) links the concrete factories, application resources, help, preferences and typed service rules. Plain registrations use their stable IDs. A request carrying a native path, an external program, a scoped query or a layer transition retains that payload. A plain serialized ID cannot stand in for a typed request.
 
-1. [Host launch](../crates/shell/src/session/app_host/lifecycle.rs) checks the supplied identity against the live session and applies the platform, service and command permission checks. It decodes one configuration and profile for the window. SDK instances receive launch information before page reads and updates.
-2. The same lifecycle tracks the viewport, focus and pointer cancellation, input serials, service versions, redraw, close and shutdown. The [Controls driver](../crates/shell/src/session/app_host/controls/) stores list or player state directly. The [Pages driver](../crates/shell/src/session/app_host/pages.rs) retains a window-local [ShellSession](../crates/shell/src/session/ui_state.rs) for navigation to views such as pickers, reports and diagnostics. Its [page collections](../crates/session-core/src/pages.rs) start empty. Page data is keyed by instance ID, and optional browser, interpreter, Vim and terminal workers attach on demand. The [binding](../crates/shell/src/session/page_state/bindings.rs) groups each page’s state, inputs, reflow, view and close route. F1 and shortcut lookup follow the active registration.
-3. Each AppHost returns window frames. [Shell](../crates/shell/src/session/workspace/) owns visibility, split selection, global input and final composition. It checks the window, viewport and processed input before using a frame for interaction. A retained frame can stay visible while waiting for a fresh one.
+1. [Host launch](../crates/shell/src/app_host/lifecycle.rs) checks the supplied identity against the live session and applies the platform, service and command permission checks. It decodes one configuration and profile for the window. SDK instances receive launch information before page reads and updates.
+2. The same lifecycle tracks the viewport, focus and pointer cancellation, input serials, service versions, redraw, close and shutdown. The [Controls driver](../crates/shell/src/app_host/controls/) stores list or player state directly. The [Pages driver](../crates/shell/src/app_host/pages.rs) retains a window-local [ShellSession](../crates/shell/src/session/ui_state.rs) for navigation to views such as pickers, reports and diagnostics. Its [page collections](../crates/session-core/src/pages.rs) start empty. Page data is keyed by instance ID, and optional browser, interpreter, Vim and terminal workers attach on demand. The [binding](../crates/shell/src/session/page_state/bindings.rs) groups each page’s state, inputs, reflow, view and close route. F1 and shortcut lookup follow the active registration.
+3. Each AppHost returns window frames. [Shell](../crates/shell/src/workspace/) owns visibility, split selection, global input and final composition. It checks the window, viewport and processed input before using a frame for interaction. A retained frame can stay visible while waiting for a fresh one.
 
 ### Where the controls live
 
 | Interaction | Owner after migration | Behavior to preserve |
 | --- | --- | --- |
-| Update history | [Graph layout](../crates/ui/src/screens/settings/update.rs) and [update model](../apps/settings/src/update.rs) | Only commit rows are selectable. Navigation uses the measured height. The SHA survives resize and the App checks versions before confirmation. |
-| Directories and pickers | [Explorer interaction](../crates/ui/src/screens/explorer/interaction.rs) and [file operations](../apps/explorer/src/browser/) | Moving focus leaves selected paths alone. Range, toggle, touch and drag resolve against current rows. The App checks the destination, conflict and transfer rules. |
+| Update history | [Graph layout](../crates/ui/src/screens/settings/update.rs) and [update model](../crates/shell/src/components/settings/update.rs) | Only commit rows are selectable. Navigation uses the measured height. The SHA survives resize and the App checks versions before confirmation. |
+| Directories and pickers | [Explorer interaction](../crates/ui/src/screens/explorer/interaction.rs) and [file operations](../crates/shell/src/components/explorer/browser/) | Moving focus leaves selected paths alone. Range, toggle, touch and drag resolve against current rows. The App checks the destination, conflict and transfer rules. |
 | Grid | [Grid geometry](../crates/ui/src/components/grid.rs) and [reorder](../crates/ui/src/components/grid_reorder.rs) | Home and Launcher keep their own icon sizes, search and density. Both use the visible cells for placement and follow item IDs. |
-| Wizard | [Wizard data](../crates/sdk/src/wizard.rs), [step declarations](../apps/setup/src/page.rs) and [wizard controls](../crates/ui/src/screens/auth/setup.rs) | The App supplies step order, fields, choices, availability and actions. The Kit owns focus and movement. [A second wizard](../crates/ui/tests/screens/setup.rs) uses backup destinations and scheduling. |
+| Wizard | [Wizard data](../crates/sdk/src/wizard.rs), [step declarations](../crates/shell/src/components/setup/page.rs) and [wizard controls](../crates/ui/src/screens/auth/setup.rs) | The App supplies step order, fields, choices, availability and actions. The Kit owns focus and movement. [A second wizard](../crates/ui/tests/screens/setup.rs) uses backup destinations and scheduling. |
 | Lists and details | [Viewport and row navigation](../crates/ui/src/components/list/viewport.rs), [list and detail](../crates/ui/src/list_detail/) and [management workspace](../crates/ui/src/screens/management_workspace.rs) | Shared navigation, row hit regions, sorting and focus return preserve server paging, log follow mode and file selection. The management search field uses its rendered input region. |
 | Forms | [Form dialog](../crates/ui/src/components/form_dialog.rs) and [form tests](../crates/ui/tests/components/form_dialog.rs) | Long forms scroll to the current field. Pointer, keyboard and automation use the same disabled actions and password mask. Moving or covering a control cancels the old press. |
 | Actions and language | [Action declarations](../crates/sdk/src/help.rs), [page bindings](../crates/shell/src/session/page_state/bindings.rs) and [boundary check](../scripts/check-sdk-dependency-boundary.sh) | The App supplies its own labels and action IDs. The Kit maps gestures to actions. The host checks the live target and privilege again before acting. |
@@ -137,10 +139,10 @@ The clean baseline had 265 passing App and SDK tests, 572 UI tests and 47 tests 
 | Shift+Enter unchecked the current item but the table still highlighted it and reported it as selected. | Use the SDK selection for both row backgrounds and automation. Test the current row with single, partial and empty selections (`9c353e3a`). |
 | Resizing the terminal without a resize signal left a pressed Setup button armed while the size warning hid it. | Cancel the press when polling or drawing detects a size change. The [process test](../scripts/tests/app-hosts.py) presses Continue, shrinks below the minimum and releases after restoring the window (`f2f7da8d`). |
 | Setup advertised the keyboard launcher three times. At 108 × 20 it obscured the Hide key. | Only the full-screen AppHost supplies the button and its hit target. The process test checks its ID, toggles the keyboard and verifies the same wizard step (`338809ca`). |
-| A manual rejection could be reported as an unknown result. A worker could finish between an empty read and the thread status check. | The [reply handler](../crates/shell/src/session/app_host/controls/services/operation.rs) waits for delivery or a disconnected channel. A controlled test held the denial until after the worker stopped, then verified a single delivery or an actual disconnect (`1bedb99b`). |
+| A manual rejection could be reported as an unknown result. A worker could finish between an empty read and the thread status check. | The [reply handler](../crates/shell/src/app_host/controls/services/operation.rs) waits for delivery or a disconnected channel. A controlled test held the denial until after the worker stopped, then verified a single delivery or an actual disconnect (`1bedb99b`). |
 | Stopping a package or command could let a waiting shell report success when a child died first. | Linux [process control](../crates/platform/src/management/termination.rs) now force-stops the owned command first and retains the descendants’ handles. Ordinary termination and helper self-exclusion are unchanged (`08fcff00`). |
 | A Python script read the right Vim window immediately after saving the left file. Vim still reported both panes as temporarily unavailable. | The [split check](../scripts/tests/fixtures/ui-script-flow.py) waits for the original right-hand ID to become actionable and checks that it still names the same document before clicking its current coordinates (`3f67ccb0`). |
-| An unrelated window could finish exiting between the press and release of a button in the foreground window. | [Window removal](../crates/shell/src/session/workspace/windows.rs) preserves the press in an unchanged pane. The [regression](../crates/shell/tests/unit/session/workspace_presentation.rs) failed before the fix. It checks that removing a hidden Launcher preserves the press and removing the active window cancels it (`c050d089`). |
+| An unrelated window could finish exiting between the press and release of a button in the foreground window. | [Window removal](../crates/shell/src/workspace/windows.rs) preserves the press in an unchanged pane. The [regression](../crates/shell/tests/unit/session/workspace_presentation.rs) failed before the fix. It checks that removing a hidden Launcher preserves the press and removing the active window cancels it (`c050d089`). |
 | Closing Explorer returned to a retained Home frame. A native test could read the Launcher label before the control accepted a click. | The [workspace test](../crates/shell/tests/launch_workspaces.rs) waits for a matching, actionable control and checks the result of one ID click. The named user, restart and reset case passed three more times in isolation (`9beb53c1`). |
 | After an external command, Vim could leave a window unclickable even after moving its cursor. | On a fresh report with only the pending safe-state flag, the [Vim bridge](../crates/vim-runtime/src/bridge.vim) requests one input recheck with `<Ignore>`. It waits for Vim to declare a safe state. The [real Vim test](../crates/vim-runtime/tests/real_vim.rs) also verifies that counts and character searches stay pending until their final key (`5244d73e`). |
 
@@ -152,7 +154,7 @@ The original force-stop test failed in 4 of 24 isolated single-core runs at `1be
 
 The manual and automatic confirmation test and the controlled late reply test each passed 24 repeat runs after the fix. The archive’s `checks/test-migration.csv` traces 11 renamed or split tests and 30 that kept their names but moved files. All Linux cases passed. A Homebrew case is macOS-only in both revisions and was not run.
 
-The App and SDK suite has one fewer test target. Of the seven tests in the old Setup wizard target, six now run in the [Setup library](../apps/setup/src/tests.rs). The [Enter and Space test](../crates/shell/tests/unit/session/personalization.rs) now runs through the host that handles the keys. The index checks Setup’s language test in its own target because Home and Launcher have tests with the same name.
+The App and SDK suite has one fewer test target. Of the seven tests in the old Setup wizard target, six now run in the [Setup library](../crates/shell/src/components/setup/tests.rs). The [Enter and Space test](../crates/shell/tests/unit/session/personalization.rs) now runs through the host that handles the keys. The index checks Setup’s language test in its own target because Home and Launcher have tests with the same name.
 
 ## Commit guide
 

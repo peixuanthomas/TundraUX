@@ -56,7 +56,7 @@ With the default minimum, left/right needs 217 × 20 cells, top/bottom needs 108
 - **Create an archive.** Select files or folders and choose **More → Compress to…** or use the right-click menu. Pick a format and output path, then press **F10**. ZIP, 7z, and RAR accept a password for this operation. TAR and TAR.GZ (including `.tgz`) use plain archives.
 - **Extract an archive.** Open it, keep the suggested sibling folder or edit the destination, then press **F10**. If the password prompt returns, enter the password to retry. An occupied destination offers **Keep both**, **Replace**, **Skip**, and **Cancel**. You can cancel a running task from Explorer. Extraction accepts single-volume archives and rejects links and entries that would write outside the destination.
 - **Undo a move or rename:** Use **Undo Move/Rename** in Explorer or **Ctrl/Cmd+Z** while browsing. Explorer windows in this run share the file clipboard and undo history. Cross-volume moves, replacements, and directory merges cannot be undone. Undo also refuses when the original location is occupied or the moved object has changed identity.
-- **Open and save in Editor:** **File → Open**, a first save, and **Save As** open a separate File Explorer window. Choose a file, or choose a folder and enter a filename for saving. The picker closes and returns you to the Editor. **Tab** moves between save controls, **F10** submits, and **Esc** cancels. **F8** switches between the standard editor and real Vim for the current window.
+- **Open and save in Editor.** **File → Open**, a first save, and **Save As** show the file picker in the current window. Choose a file, or choose a folder and enter a filename for saving. The picker closes and returns you to the Editor. **Tab** moves between save controls, **F10** submits, and **Esc** cancels. **F8** switches between the standard editor and real Vim for the current window.
 
 Markdown files opened in the standard editor are edited as source text. In Vim, commands such as `:w` and `:wq` go through the workspace's save checks. Linux also has a Script Editor with run and debug actions. See [Editor and script workspace](source-editor.md) for the editing, Vim, and Bash debugger controls.
 
@@ -70,7 +70,7 @@ Open **Browser** from Home and **Music** from Launcher. If either shortcut is mi
 
 ### Play a local queue
 
-Open an audio file in Explorer or press **O** in Music. Pick one or several files and press **F10**. **Add folder** queues audio files directly inside the chosen folder. Supported recordings include MP3, PCM WAV, FLAC, Ogg Vorbis, M4A with AAC-LC, and ADTS AAC. The encoding determines whether a particular file can play.
+Open an audio file in Explorer or press **O** in Music to browse files inside the player window. Pick one or several files and press **F10**. **Add folder** queues audio files directly inside the chosen folder. Supported recordings include MP3, PCM WAV, FLAC, Ogg Vorbis, M4A with AAC-LC, and ADTS AAC. The encoding determines whether a particular file can play.
 
 Use **↑/↓** and **Enter** to start a track. Press **Space** to pause or continue, **←/→** to seek five seconds, **+** or **−** to adjust the player volume, and **M** to mute. You can also drag the time and volume sliders. Use the queue controls to move or remove tracks and cycle through sequential, shuffle, repeat-one and repeat-all playback. If your speakers disconnect, refresh the output list, choose an available device and resume.
 
@@ -98,7 +98,7 @@ Use **Original view** for embedded controls and manual verification. If a site r
 
 ### Move files between Browser and Explorer
 
-Review the source, filename and available size, then choose a destination in Explorer. Existing names get a numbered suffix. Browser-generated files may begin in private temporary storage before you choose a destination. Use **Ctrl+J** to check progress, cancel, open a finished file or show its folder. Programs and scripts never run automatically. To upload, review the requesting site, choose the allowed file or files in Explorer and press **F10**. **Esc** cancels.
+Review the source, filename and available size, then choose a destination in the file picker inside Browser. Existing names get a numbered suffix. Browser-generated files may begin in private temporary storage before you choose a destination. Use **Ctrl+J** to check progress, cancel, open a finished file or show its folder. Programs and scripts never run automatically. To upload, review the requesting site, choose the allowed file or files in Explorer and press **F10**. **Esc** cancels.
 
 The browser has a private user profile. Removing the engine keeps bookmarks, history and site data. Under **Privacy and data**, clearing site data signs you out of websites and restarts Browser if it is running. Deleting personal browser data requires a separate confirmation and leaves saved files in place. [中文操作与系统验收](daily-apps.md)
 
