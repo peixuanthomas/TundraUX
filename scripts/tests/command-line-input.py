@@ -79,7 +79,8 @@ try:
     folder.mkdir()
     run_command("export PERSISTED='kept=value'")
     output.clear()
-    os.write(master, b"echo INTERRUPT_READY; sleep 30\r")
+    # Signal the foreground child only once it exists. The parent can print before forking.
+    os.write(master, b"sh -c 'echo INTERRUPT_READY; exec sleep 30'\r")
     wait_for(b"\r\nINTERRUPT_READY\r\n")
     os.write(master, b"\x03")
     wait_for_prompt(1)
