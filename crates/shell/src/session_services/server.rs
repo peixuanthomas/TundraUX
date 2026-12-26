@@ -1,4 +1,4 @@
-use super::state::ServiceState;
+use super::state::{Prepared, ServiceState};
 use crate::process_host::{WorkerConnection, event_loop};
 use platform::shell_control::{AsyncLocalConnection, AsyncLocalListener};
 use std::collections::HashMap;
@@ -213,9 +213,9 @@ async fn serve_peer(
             }
         };
         let allowed = allowed.clone();
-        let state = state.clone();
-        let platform = platform.clone();
-        let (id, bytes) = event_loop::codec(move || {
+        let request_state = state.clone();
+        let request_platform = platform.clone();
+        let (id, reply) = event_loop::codec(move || {
             let ServiceClientMessage::Request(request) = serde_json::from_slice(&bytes)? else {
                 return Err(io::ErrorKind::InvalidData.into());
             };
@@ -228,10 +228,15 @@ async fn serve_peer(
             {
                 return Err(io::ErrorKind::PermissionDenied.into());
             }
-            let result = state
+            let result = request_state
                 .lock()
                 .map_err(|_| io::Error::other("services state poisoned"))?
-                .execute(hello.worker, request.operation, platform.as_ref());
+                .prepare(hello.worker, request.operation, request_platform.as_ref());
+            let result = match result {
+                Ok(Prepared::Undo(undo)) => return Ok((request.id, Err(undo))),
+                Ok(Prepared::Reply(reply)) => Ok(reply),
+                Err(error) => Err(error),
+            };
             let bytes = encode_message(
                 &ServiceHostMessage::Reply(ServiceReply {
                     id: request.id,
@@ -239,9 +244,25 @@ async fn serve_peer(
                 }),
                 MAX_SERVICE_FRAME_BYTES,
             )?;
-            Ok((request.id, bytes))
+            Ok((request.id, Ok(bytes)))
         })
         .await?;
+        let bytes = match reply {
+            Ok(bytes) => bytes,
+            Err(undo) => {
+                let state = state.clone();
+                let platform = platform.clone();
+                watchdog::OwnedTask::spawn_blocking_on(event_loop::runtime().handle(), move || {
+                    let result = undo.run(&state, platform.as_ref());
+                    encode_message(
+                        &ServiceHostMessage::Reply(ServiceReply { id, result }),
+                        MAX_SERVICE_FRAME_BYTES,
+                    )
+                })
+                .await
+                .map_err(io::Error::other)??
+            }
+        };
         last_request = Some(id);
         stream.write_all(&bytes).await?;
     }

@@ -8,7 +8,7 @@ use std::{
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use workspace_protocol::{
     MAX_SERVICE_FRAME_BYTES, ServiceClientMessage, ServiceError, ServiceHostMessage,
-    ServiceOperation, ServiceRequest, ServiceSessionSnapshot, ServiceValue,
+    ServiceOperation, ServiceRequest, ServiceSessionSnapshot, ServiceValue, WorkerId,
     transport::{encode_message, read_payload},
 };
 
@@ -20,7 +20,7 @@ pub(super) async fn run(
 ) {
     let initial = async {
         let mut stream = connection.connect_services_async().await?.into_inner();
-        let snapshot = read_snapshot(&mut stream, 1).await?;
+        let snapshot = read_snapshot(&mut stream, 1, &shared).await?;
         super::client::SessionServicesClient::decode::<storage::StorageConfig>(&snapshot.config)?;
         super::client::SessionServicesClient::decode::<Option<identity::AuthSession>>(
             &snapshot.authorization,
@@ -54,8 +54,7 @@ pub(super) async fn run(
                 Err(_) => {
                     failed(&shared);
                     if let Some(request) = request {
-                        let _ = request.reply.send(Err(ServiceError::Unavailable));
-                        signal(&shared);
+                        request.finish(Err(ServiceError::Unavailable));
                     }
                     continue;
                 }
@@ -67,21 +66,20 @@ pub(super) async fn run(
             next_id += 1;
             match transact(wire, next_id, request.operation.clone()).await {
                 Ok(result) if !request.refresh_snapshot => {
-                    let _ = request.reply.send(result);
+                    request.finish(result);
                     continue;
                 }
                 Ok(result) => reply = Some(result),
                 Err(_) => {
                     failed(&shared);
-                    let _ = request.reply.send(Err(ServiceError::Unavailable));
-                    signal(&shared);
+                    request.finish(Err(ServiceError::Unavailable));
                     stream = None;
                     continue;
                 }
             }
         }
         next_id += 1;
-        match read_snapshot(wire, next_id).await {
+        match read_snapshot(wire, next_id, &shared).await {
             Ok(snapshot) => publish(&shared, snapshot),
             Err(_) => {
                 failed(&shared);
@@ -89,8 +87,7 @@ pub(super) async fn run(
             }
         }
         if let (Some(request), Some(reply)) = (request, reply) {
-            let _ = request.reply.send(reply);
-            signal(&shared);
+            request.finish(reply);
         }
     }
 }
@@ -98,11 +95,29 @@ pub(super) async fn run(
 async fn read_snapshot<S: AsyncRead + AsyncWrite + Unpin>(
     stream: &mut S,
     id: u64,
+    shared: &Shared,
 ) -> io::Result<ServiceSessionSnapshot> {
-    match transact(stream, id, ServiceOperation::ReadSessionSnapshot)
+    // A lost reply must not strand busy files or system status subscriptions.
+    let released_components = shared
+        .released_components
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    let count = released_components.len();
+    let operation = ServiceOperation::ReadSessionSnapshot {
+        released_components,
+    };
+    let value = transact(stream, id, operation)
         .await?
-        .map_err(super::client::service_error)?
-    {
+        .map_err(super::client::service_error)?;
+    if count > 0 {
+        shared
+            .released_components
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .drain(..count);
+    }
+    match value {
         ServiceValue::Versioned { value, .. } => {
             event_loop::codec(move || serde_json::from_value(value).map_err(io::Error::other)).await
         }
@@ -110,31 +125,54 @@ async fn read_snapshot<S: AsyncRead + AsyncWrite + Unpin>(
     }
 }
 
+// A move may take longer than a normal RPC. Its caller is a ServiceJobs thread,
+// so keep the regular connection available and wait for the actual result.
+pub(super) fn request_undo(
+    worker: WorkerId,
+    operation: ServiceOperation,
+) -> io::Result<ServiceValue> {
+    let connection = WorkerConnection::current()
+        .filter(|connection| connection.worker() == worker)
+        .ok_or_else(|| super::client::service_error(ServiceError::Unavailable))?;
+    event_loop::runtime()
+        .block_on(async {
+            let mut stream = connection.connect_services_async().await?.into_inner();
+            exchange(&mut stream, 1, operation).await
+        })
+        .map_err(|_| super::client::service_error(ServiceError::Unavailable))?
+        .map_err(super::client::service_error)
+}
+
 async fn transact<S: AsyncRead + AsyncWrite + Unpin>(
     stream: &mut S,
     id: u64,
     operation: ServiceOperation,
 ) -> io::Result<Reply> {
-    tokio::time::timeout(REQUEST_TIMEOUT, async {
-        let bytes = event_loop::codec(move || {
-            encode_message(
-                &ServiceClientMessage::Request(ServiceRequest { id, operation }),
-                MAX_SERVICE_FRAME_BYTES,
-            )
-        })
-        .await?;
-        stream.write_all(&bytes).await?;
-        let bytes = read_payload(stream, MAX_SERVICE_FRAME_BYTES).await?;
-        let message: ServiceHostMessage =
-            event_loop::codec(move || serde_json::from_slice(&bytes).map_err(io::Error::other))
-                .await?;
-        match message {
-            ServiceHostMessage::Reply(reply) if reply.id == id => Ok(reply.result),
-            _ => Err(io::ErrorKind::InvalidData.into()),
-        }
+    tokio::time::timeout(REQUEST_TIMEOUT, exchange(stream, id, operation))
+        .await
+        .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+}
+
+async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    id: u64,
+    operation: ServiceOperation,
+) -> io::Result<Reply> {
+    let bytes = event_loop::codec(move || {
+        encode_message(
+            &ServiceClientMessage::Request(ServiceRequest { id, operation }),
+            MAX_SERVICE_FRAME_BYTES,
+        )
     })
-    .await
-    .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+    .await?;
+    stream.write_all(&bytes).await?;
+    let bytes = read_payload(stream, MAX_SERVICE_FRAME_BYTES).await?;
+    let message: ServiceHostMessage =
+        event_loop::codec(move || serde_json::from_slice(&bytes).map_err(io::Error::other)).await?;
+    match message {
+        ServiceHostMessage::Reply(reply) if reply.id == id => Ok(reply.result),
+        _ => Err(io::ErrorKind::InvalidData.into()),
+    }
 }
 
 pub(super) fn publish(shared: &Shared, snapshot: ServiceSessionSnapshot) {
@@ -172,17 +210,18 @@ pub(super) fn publish(shared: &Shared, snapshot: ServiceSessionSnapshot) {
         if !changed {
             return;
         }
-        current.generation += 1;
+        current.component_view = None;
         current.snapshot = Arc::new(snapshot);
     } else {
         *current = Some(SnapshotState {
             snapshot: Arc::new(snapshot),
-            generation: 1,
+            component_view: None,
             failed: false,
         });
     }
+    shared.generation.fetch_add(1, Ordering::Release);
     drop(current);
-    signal(shared);
+    event_loop::wake();
 }
 
 pub(super) fn failed(shared: &Shared) {
@@ -191,20 +230,15 @@ pub(super) fn failed(shared: &Shared) {
         && !current.failed
     {
         current.failed = true;
-        current.generation += 1;
-        signal(shared);
+        shared.generation.fetch_add(1, Ordering::Release);
+        event_loop::wake();
     }
-}
-
-fn signal(shared: &Shared) {
-    shared.updated.store(true, Ordering::Release);
-    event_loop::wake();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use workspace_protocol::{ServiceReply, ServiceVersion};
+    use workspace_protocol::{ServiceReply, ServiceVersion, SessionId};
 
     fn snapshot(authorization_revision: u64, refresh: bool) -> ServiceSessionSnapshot {
         let unavailable = Err(ServiceError::Unavailable);
@@ -244,27 +278,102 @@ mod tests {
             let bytes = encode_message(&reply, MAX_SERVICE_FRAME_BYTES)?;
             service.write_all(&bytes).await
         };
-        let (received, ()) = tokio::try_join!(read_snapshot(&mut client, 1), respond).unwrap();
+        let shared = Shared::default();
+        let (received, ()) =
+            tokio::try_join!(read_snapshot(&mut client, 1, &shared), respond).unwrap();
         assert_eq!(received, expected);
+    }
+
+    #[tokio::test]
+    async fn retry_releases_after_disconnect_without_discarding_later_closes() {
+        let shared = Shared::default();
+        shared
+            .released_components
+            .lock()
+            .unwrap()
+            .push(SessionId(1));
+        let (mut client, service) = tokio::io::duplex(4096);
+        drop(service);
+        assert!(read_snapshot(&mut client, 1, &shared).await.is_err());
+
+        let (mut client, mut service) = tokio::io::duplex(4096);
+        let respond = async {
+            let bytes = read_payload(&mut service, MAX_SERVICE_FRAME_BYTES).await?;
+            let message: ServiceClientMessage = serde_json::from_slice(&bytes)?;
+            assert_eq!(
+                message,
+                ServiceClientMessage::Request(ServiceRequest {
+                    id: 2,
+                    operation: ServiceOperation::ReadSessionSnapshot {
+                        released_components: vec![SessionId(1)],
+                    },
+                })
+            );
+            shared
+                .released_components
+                .lock()
+                .unwrap()
+                .push(SessionId(2));
+            let reply = ServiceHostMessage::Reply(ServiceReply {
+                id: 2,
+                result: Ok(ServiceValue::Versioned {
+                    revision: 1,
+                    value: serde_json::json!(snapshot(1, false)),
+                }),
+            });
+            service
+                .write_all(&encode_message(&reply, MAX_SERVICE_FRAME_BYTES)?)
+                .await
+        };
+        tokio::try_join!(read_snapshot(&mut client, 2, &shared), respond).unwrap();
+        assert_eq!(*shared.released_components.lock().unwrap(), [SessionId(2)]);
+    }
+
+    #[tokio::test]
+    async fn undo_waits_for_the_service_result_past_the_snapshot_deadline() {
+        let (mut client, mut service) = tokio::io::duplex(4096);
+        let operation = super::super::client::SessionServicesClient::authorized(
+            ServiceOperation::UpdateFileOperations {
+                operation: serde_json::json!(file_service::ExplorerSharedRequest::Undo),
+            },
+            7,
+        );
+        let expected = ServiceValue::Versioned {
+            revision: 3,
+            value: serde_json::json!({"undone": 1}),
+        };
+        let respond = async {
+            read_payload(&mut service, MAX_SERVICE_FRAME_BYTES).await?;
+            tokio::time::sleep(REQUEST_TIMEOUT + Duration::from_millis(100)).await;
+            let reply = ServiceHostMessage::Reply(ServiceReply {
+                id: 1,
+                result: Ok(expected.clone()),
+            });
+            service
+                .write_all(&encode_message(&reply, MAX_SERVICE_FRAME_BYTES)?)
+                .await
+        };
+        let (received, ()) =
+            tokio::try_join!(exchange(&mut client, 1, operation), respond).unwrap();
+        assert_eq!(received, Ok(expected));
     }
 
     #[tokio::test]
     async fn silent_service_still_times_out() {
         let (mut client, _service) = tokio::io::duplex(4096);
-        let error = tokio::time::timeout(Duration::from_secs(3), read_snapshot(&mut client, 1))
-            .await
-            .expect("shared service request never timed out")
-            .unwrap_err();
+        let error = tokio::time::timeout(
+            Duration::from_secs(3),
+            read_snapshot(&mut client, 1, &Shared::default()),
+        )
+        .await
+        .expect("shared service request never timed out")
+        .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
     }
 
     #[test]
     fn refresh_survives_a_newer_snapshot_until_consumed_but_never_crosses_login() {
-        let shared = Shared {
-            snapshot: std::sync::Mutex::new(None),
-            updated: std::sync::atomic::AtomicBool::new(false),
-            system_refresh: std::sync::atomic::AtomicBool::new(false),
-        };
+        let shared = Shared::default();
         publish(&shared, snapshot(1, true));
         publish(&shared, snapshot(1, false));
         assert!(shared.system_refresh.swap(false, Ordering::AcqRel));

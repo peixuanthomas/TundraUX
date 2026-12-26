@@ -4,6 +4,33 @@ use file_service::{
 };
 
 #[test]
+fn a_partial_move_keeps_unfinished_cut_paths_in_selection_order() {
+    let files = ExplorerFileService::default();
+    let platform = platform::native_platform();
+    let paths: Vec<std::path::PathBuf> = (0..8_192)
+        .map(|index| format!("directory/{index}").into())
+        .collect();
+    let moved = paths.iter().step_by(2).rev().cloned().collect();
+    let remaining: Vec<_> = paths.iter().skip(1).step_by(2).cloned().collect();
+    let result = files
+        .apply_shared_request(
+            ExplorerSharedRequest::Batch(vec![
+                ExplorerSharedRequest::SetClipboard(Some(ExplorerClipboard {
+                    mode: ExplorerClipboardMode::Cut,
+                    paths,
+                })),
+                ExplorerSharedRequest::ConsumeCutPaths(moved),
+                ExplorerSharedRequest::SetBusy(false),
+            ]),
+            None,
+            platform.as_ref(),
+        )
+        .unwrap();
+    assert_eq!(result.clipboard.unwrap().paths, remaining);
+    assert!(!result.busy);
+}
+
+#[test]
 fn clipboard_request_and_reply_keep_non_unicode_paths() {
     #[cfg(unix)]
     let name = {

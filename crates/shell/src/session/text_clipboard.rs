@@ -27,7 +27,7 @@ impl PartialEq for MemoryTextClipboard {
 impl Eq for MemoryTextClipboard {}
 
 pub(crate) struct SessionTextClipboard {
-    services: Option<&'static Arc<SessionServicesClient>>,
+    services: Option<Arc<SessionServicesClient>>,
     session: Option<String>,
     memory: MemoryTextClipboard,
 }
@@ -64,7 +64,7 @@ impl SessionTextClipboard {
 
 impl TextClipboard for SessionTextClipboard {
     fn read(&self) -> io::Result<String> {
-        if let Some(services) = self.services {
+        if let Some(services) = &self.services {
             match services.request_text_clipboard(
                 ServiceOperation::ReadTextClipboard,
                 self.session.as_deref(),
@@ -81,7 +81,7 @@ impl TextClipboard for SessionTextClipboard {
     }
 
     fn write(&self, text: String) -> io::Result<()> {
-        if let Some(services) = self.services {
+        if let Some(services) = &self.services {
             match services.request_text_clipboard(
                 ServiceOperation::WriteTextClipboard { text },
                 self.session.as_deref(),

@@ -249,6 +249,12 @@ pub(super) enum ExplorerPurpose {
     },
 }
 
+impl ExplorerPurpose {
+    pub(super) fn is_picker(&self) -> bool {
+        !matches!(self, Self::Browse | Self::DiagnosticsLogs)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct EditorFilePicker {
     pub(super) request: u64,

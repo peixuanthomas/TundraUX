@@ -288,7 +288,7 @@ impl ShellSession {
             }
             if let Some(client) = crate::session_services::SessionServicesClient::current() {
                 let profile =
-                    save::initial_profile(client, &session, &previous, &mut config, appearance)
+                    save::initial_profile(&client, &session, &previous, &mut config, appearance)
                         .map_err(|error| storage::StorageError::Platform {
                             message: error.to_string(),
                         })?;

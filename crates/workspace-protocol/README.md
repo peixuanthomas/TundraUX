@@ -2,7 +2,7 @@
 
 Private IPC messages and framing for the workspace guardian, Shell, app hosts, and shared services. The crate depends on neither terminal rendering nor application state. The external CLI `ui` commands continue to use [shell-control](../shell-control/README.md).
 
-Private protocol version 13 carries typed launch parameters, open requests and notification reports. The window envelopes are generic so the executable supplies the concrete types at the transport boundary. The receiving workspace identifies the sender by its connection. Setup, Home and Launcher use the same viewport, input, frame and close messages as ordinary windows.
+Private protocol version 14 carries typed launch parameters, open requests and notification reports. The window envelopes are generic so the executable supplies the concrete types at the transport boundary. The receiving workspace identifies the sender by its connection. Setup, Home and Launcher use the same viewport, input, frame and close messages as ordinary windows.
 
 Command Line can request a session shutdown or reboot through the SDK’s [SessionLifecycle](../sdk/src/terminal.rs), re-exported with the same wire format. The workspace uses normal window closing and carries explicit replacement arguments to the guardian in `RestartWithArguments` when the request completes.
 
@@ -53,7 +53,7 @@ Window frames also carry styled Markdown headings as text and geometry. The rece
 
 ## Window initialization and input receipts
 
-The current private protocol version is **13**. The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames send ordinary status text and an optional window-local report ID. Shell looks up the message and severity by window and report ID for the header and notification panel. Dismissing a report restores the ordinary status immediately and tells the originating window which report to dismiss.
+The current private protocol version is **14**. The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames send ordinary status text and an optional window-local report ID. Shell looks up the message and severity by window and report ID for the header and notification panel. Dismissing a report restores the ordinary status immediately and tells the originating window which report to dismiss.
 
 Window actions and Shell completion messages carry the reset scope. A settings reset identifies the signed-in account whose preferences should return to defaults. A full user data reset covers all application-owned storage.
 
@@ -74,6 +74,10 @@ File Explorer reports a selected path to Shell. After the picker exits, Shell re
 Configuration, profile, and authorization writes include the revision the caller read. File paths carried by `NativePath` use Unix bytes or Windows UTF-16 code units so they round trip even when they cannot be represented as UTF-8.
 
 `ReadSessionSnapshot` returns one coherent view of configuration, authorization, profile, clock, file operations, and system status. Each domain retains its own revision and authorization or read error. An `Authorized` operation also checks the authorization revision before executing a queued write, including writes submitted by Shell.
+
+Shell shares one service connection among local components. Their `Authorized` requests carry a component ID and use the same permission checks as independent windows. Only Shell may supply that ID. The next `ReadSessionSnapshot` retires closed component IDs after their outstanding requests finish. Repeating the release after a connection failure is safe. File activity and system status subscriptions owned by other components stay active.
+
+The file domain uses `ReadFileStatus` to report a revision and three flags for clipboard presence, busy state and undo availability. Explorer requests the full native paths with `ReadFileOperations` when needed and checks both the login revision and the file revision before reusing cached paths.
 
 Workers use `ReadTextClipboard` and `WriteTextClipboard` on demand. SessionServices confirms each write, stores the exact UTF-8 text in memory, and clears it when the login changes.
 

@@ -57,7 +57,8 @@ pub(crate) fn runtime() -> &'static tokio::runtime::Runtime {
     RUNTIME.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
-            .max_blocking_threads(codec_concurrency())
+            // A slow filesystem undo must leave capacity for service requests on single-core hosts.
+            .max_blocking_threads(codec_concurrency().max(2))
             .thread_name("workspace-io")
             .enable_all()
             .build()

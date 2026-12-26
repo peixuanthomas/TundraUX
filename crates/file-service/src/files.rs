@@ -272,10 +272,24 @@ impl ExplorerFileService {
             return self.refresh(state, session, platform, storage);
         }
         let movement = ExplorerUndoMove::prepare(path, &target).ok();
-        platform.rename_path_no_replace(path, &target)?;
-        let movement = movement.filter(ExplorerUndoMove::target_matches);
+        // Reserve history before changing the disk, even if this window still shows Undo as idle.
+        self.set_operation_busy(true)?;
+        let renamed = platform.rename_path_no_replace(path, &target);
+        let movement = movement.filter(|item| renamed.is_ok() && item.target_matches());
         let undoable = movement.is_some();
-        self.record_moves(movement.map(|movement| vec![movement]))?;
+        let history = movement.map(|movement| vec![movement]);
+        if self.shared.is_some() && renamed.is_ok() {
+            self.apply_shared(ExplorerSharedRequest::Batch(vec![
+                ExplorerSharedRequest::RecordMoves(history),
+                ExplorerSharedRequest::SetBusy(false),
+            ]))?;
+        } else {
+            if renamed.is_ok() {
+                self.record_moves(history)?;
+            }
+            self.set_operation_busy(false)?;
+        }
+        renamed?;
         let message: LocalizedText = msg!(
             "file-operation-renamed",
             path = target.display().to_string()

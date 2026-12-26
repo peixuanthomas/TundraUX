@@ -14,7 +14,7 @@ mod controller;
 
 mod files;
 mod operations;
-pub use operations::ExplorerUndoMove;
+pub use operations::{ExplorerUndoBatch, ExplorerUndoMove};
 mod shared_operations;
 pub use shared_operations::{
     ExplorerSharedOperations, ExplorerSharedRequest, ExplorerSharedSnapshot,

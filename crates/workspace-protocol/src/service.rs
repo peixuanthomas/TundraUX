@@ -1,4 +1,4 @@
-use super::{Hello, WorkerId};
+use super::{Hello, SessionId, WorkerId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -26,9 +26,12 @@ pub struct ServiceRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ServiceOperation {
-    ReadSessionSnapshot,
+    ReadSessionSnapshot {
+        released_components: Vec<SessionId>,
+    },
     Authorized {
         authorization_revision: u64,
+        component: Option<SessionId>,
         operation: Box<ServiceOperation>,
     },
     ReadConfig,
@@ -60,6 +63,7 @@ pub enum ServiceOperation {
     WriteClockTime {
         anchor: Value,
     },
+    ReadFileStatus,
     ReadFileOperations,
     UpdateFileOperations {
         operation: Value,
@@ -77,6 +81,14 @@ pub enum ServiceOperation {
         refresh: bool,
     },
     ReadSystemStatusRequests,
+}
+
+/// The periodic session snapshot never carries native clipboard paths.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileOperationStatus {
+    pub has_clipboard: bool,
+    pub can_undo: bool,
+    pub busy: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

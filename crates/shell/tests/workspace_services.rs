@@ -95,7 +95,18 @@ fn managed_services_share_window_state_and_reject_stale_writes_over_real_connect
                 .is_ok()
         );
     }
-    let (_, shared) = versioned(second_client.request(ServiceOperation::ReadFileOperations));
+    let (_, snapshot) = versioned(shell_client.request(ServiceOperation::ReadSessionSnapshot {
+        released_components: Vec::new(),
+    }));
+    let snapshot: workspace_protocol::ServiceSessionSnapshot =
+        serde_json::from_value(snapshot).unwrap();
+    let files = snapshot.files.unwrap();
+    assert_eq!(
+        files.value,
+        json!({"has_clipboard": true, "busy": true, "can_undo": false})
+    );
+    let (revision, shared) = versioned(second_client.request(ServiceOperation::ReadFileOperations));
+    assert_eq!(files.revision, revision);
     let shared: ExplorerSharedSnapshot = serde_json::from_value(shared).unwrap();
     assert_eq!(shared.clipboard, Some(clipboard));
     assert!(shared.busy);
@@ -106,6 +117,25 @@ fn managed_services_share_window_state_and_reject_stale_writes_over_real_connect
     );
     let (_, shared_text) = versioned(second_client.request(ServiceOperation::ReadTextClipboard));
     assert_eq!(shared_text, text);
+    let component_write = ServiceOperation::Authorized {
+        component: Some(SessionId(3)),
+        authorization_revision: 1,
+        operation: Box::new(ServiceOperation::WriteTextClipboard {
+            text: "桌面".into(),
+        }),
+    };
+    assert_eq!(
+        first_client.request(component_write.clone()),
+        Err(ServiceError::Forbidden)
+    );
+    assert_eq!(
+        shell_client.request(component_write.clone()),
+        Ok(ServiceValue::Empty)
+    );
+    assert_eq!(
+        versioned(second_client.request(ServiceOperation::ReadTextClipboard)).1,
+        "桌面"
+    );
 
     control
         .queue(&SupervisorToWorker::UnregisterWorker { worker: first })
@@ -130,6 +160,15 @@ fn managed_services_share_window_state_and_reject_stale_writes_over_real_connect
     };
     let message: i18n::LocalizedMessage = serde_json::from_value(message).unwrap();
     assert_eq!(message.id, "file-operation-undo-empty");
+
+    versioned(shell_client.request(ServiceOperation::WriteAuthorization {
+        revision: 1,
+        policy: serde_json::Value::Null,
+    }));
+    assert_eq!(
+        shell_client.request(component_write),
+        Err(ServiceError::Forbidden)
+    );
 
     control.queue(&SupervisorToWorker::Exit).unwrap();
     assert!(fixture.wait(&mut control).success());

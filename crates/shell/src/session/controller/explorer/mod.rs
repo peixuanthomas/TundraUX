@@ -110,7 +110,11 @@ impl ShellSession {
             can_play_selection: selected > 1
                 && purpose == Purpose::Browse
                 && self.app.explorer_controller().can_open_music_queue(state),
-            clipboard: state.clipboard.is_some(),
+            clipboard: !self.pages.explorer.explorer_purpose.is_picker()
+                && crate::session_services::SessionServicesClient::current()
+                    .map_or(state.clipboard.is_some(), |client| {
+                        client.clipboard_available(state.clipboard.is_some())
+                    }),
             undo: state.can_undo,
             selection_mode: state.selection_mode,
             subfolders: state.include_subfolders,
@@ -762,33 +766,22 @@ impl ShellSession {
             let queued = operation.and_then(|operation| {
                 self.submit_workspace_clipboard(
                     workspace_protocol::ServiceOperation::UpdateFileOperations { operation },
-                    move |state, result| {
-                        let result = result.and_then(|value| match value {
-                            workspace_protocol::ServiceValue::Versioned { value, .. } => {
-                                serde_json::from_value(value).map_err(io::Error::other)
-                            }
-                            workspace_protocol::ServiceValue::Empty => {
-                                Err(io::ErrorKind::InvalidData.into())
-                            }
-                        });
-                        match result {
-                            Ok(snapshot) => {
-                                state.app.apply_shared_explorer_snapshot(snapshot);
-                                let message = if cut {
-                                    i18n::msg!("file-operation-cut-selection")
-                                } else {
-                                    i18n::msg!("file-operation-copied-selection")
-                                };
-                                let _ = state.update_explorer_state(|current| {
-                                    current.error = None;
-                                    current.message = Some(message.clone().into());
-                                });
-                                state.pages.common.error_message = None;
-                                state.resolve_explorer_alert();
-                                state.notify_status(message);
-                            }
-                            Err(error) => state.report_explorer_task_error(error.to_string()),
+                    move |state, result| match result {
+                        Ok(()) => {
+                            let message = if cut {
+                                i18n::msg!("file-operation-cut-selection")
+                            } else {
+                                i18n::msg!("file-operation-copied-selection")
+                            };
+                            let _ = state.update_explorer_state(|current| {
+                                current.error = None;
+                                current.message = Some(message.clone().into());
+                            });
+                            state.pages.common.error_message = None;
+                            state.resolve_explorer_alert();
+                            state.notify_status(message);
                         }
+                        Err(error) => state.report_explorer_task_error(error.to_string()),
                     },
                 )
             });

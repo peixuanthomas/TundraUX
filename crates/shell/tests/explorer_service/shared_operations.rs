@@ -85,6 +85,45 @@ fn another_window_can_undo_a_rename_and_preserve_later_edits() {
 }
 
 #[test]
+fn a_stale_window_cannot_rename_during_an_undo_or_leave_a_failed_rename_busy() {
+    let fixture = Fixture::new("reserved-rename");
+    let original = fixture.documents.join("original.txt");
+    let other = fixture.documents.join("other.txt");
+    let target = fixture.documents.join("target.txt");
+    fs::write(&original, "first").unwrap();
+    fs::write(&other, "second").unwrap();
+    let (first, mut from) = fixture.window(&fixture.documents);
+    let (second, mut to) = fixture.window(&fixture.documents);
+    select(&mut from, &original);
+    select(&mut to, &other);
+    fixture.apply(
+        &first,
+        &mut from,
+        ExplorerCommand::Rename("renamed.txt".into()),
+    );
+    let undo = fixture.backend.files.begin_undo().unwrap();
+    fixture.apply(
+        &second,
+        &mut to,
+        ExplorerCommand::Rename("target.txt".into()),
+    );
+    assert!(to.error.is_some());
+    assert!(other.exists() && !target.exists());
+    drop(undo);
+    assert!(fixture.backend.files.can_undo());
+    fs::write(&target, "occupied").unwrap();
+    fixture.apply(
+        &second,
+        &mut to,
+        ExplorerCommand::Rename("target.txt".into()),
+    );
+    assert!(to.error.is_some());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "occupied");
+    assert!(!fixture.backend.files.shared_status().busy);
+    assert!(fixture.backend.files.can_undo());
+}
+
+#[test]
 fn another_window_cannot_undo_a_rename_after_replacement() {
     let fixture = Fixture::new("rename-replaced");
     let original = fixture.documents.join("original.txt");

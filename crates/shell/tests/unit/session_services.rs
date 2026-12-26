@@ -13,6 +13,148 @@ use workspace_protocol::{ProcessGeneration, RunId, SessionId};
 
 use super::*;
 
+fn snapshot_request() -> ServiceOperation {
+    ServiceOperation::ReadSessionSnapshot {
+        released_components: Vec::new(),
+    }
+}
+
+fn component(id: u64, revision: u64, operation: ServiceOperation) -> ServiceOperation {
+    ServiceOperation::Authorized {
+        authorization_revision: revision,
+        component: Some(SessionId(id)),
+        operation: Box::new(operation),
+    }
+}
+
+#[test]
+fn component_requests_keep_window_permissions_and_the_original_login() {
+    let fixture = Fixture::new();
+    let mut state = fixture.state();
+    let shell = worker(WorkerRole::Shell, 1);
+    let app = worker(WorkerRole::App(SessionId(1)), 2);
+    state.register(shell);
+    assert_eq!(
+        state.execute(
+            shell,
+            component(
+                1,
+                0,
+                ServiceOperation::WriteConfig {
+                    revision: 0,
+                    config: json!(StorageConfig::default()),
+                }
+            ),
+            &UnsupportedPlatform
+        ),
+        Err(ServiceError::Forbidden)
+    );
+    login(&mut state, shell, 0, "first");
+    state.register(app);
+    for operation in [
+        ServiceOperation::WriteAuthorization {
+            revision: 1,
+            policy: Value::Null,
+        },
+        ServiceOperation::WriteClockTime {
+            anchor: Value::Null,
+        },
+        ServiceOperation::WriteSystemSnapshot {
+            snapshot: Value::Null,
+        },
+        ServiceOperation::ReadSystemStatusRequests,
+        snapshot_request(),
+        component(2, 1, ServiceOperation::ReadConfig),
+    ] {
+        assert_eq!(
+            state.execute(shell, component(1, 1, operation), &UnsupportedPlatform),
+            Err(ServiceError::Forbidden)
+        );
+    }
+    let write = component(
+        1,
+        1,
+        ServiceOperation::WriteTextClipboard {
+            text: "first".into(),
+        },
+    );
+    assert_eq!(
+        state.execute(app, write.clone(), &UnsupportedPlatform),
+        Err(ServiceError::Forbidden)
+    );
+    state
+        .execute(shell, write.clone(), &UnsupportedPlatform)
+        .unwrap();
+    assert_eq!(
+        read::<String>(&mut state, app, ServiceOperation::ReadTextClipboard).1,
+        "first"
+    );
+    login(&mut state, shell, 1, "second");
+    assert_eq!(
+        state.execute(shell, write, &UnsupportedPlatform),
+        Err(ServiceError::Forbidden)
+    );
+    assert!(
+        read::<String>(&mut state, shell, ServiceOperation::ReadTextClipboard)
+            .1
+            .is_empty()
+    );
+}
+
+#[test]
+fn closing_a_component_releases_only_its_file_and_status_activity() {
+    let fixture = Fixture::new();
+    let mut state = fixture.state();
+    let shell = worker(WorkerRole::Shell, 1);
+    let app = worker(WorkerRole::App(SessionId(1)), 2);
+    state.register(shell);
+    login(&mut state, shell, 0, "first");
+    state.register(app);
+    for id in [1, 2] {
+        for operation in [
+            ServiceOperation::UpdateFileOperations {
+                operation: json!(ExplorerSharedRequest::SetBusy(true)),
+            },
+            ServiceOperation::RequestSystemStatus {
+                active: Some(true),
+                refresh: false,
+            },
+        ] {
+            state
+                .execute(shell, component(id, 1, operation), &UnsupportedPlatform)
+                .unwrap();
+        }
+    }
+    let release = |id| ServiceOperation::ReadSessionSnapshot {
+        released_components: vec![SessionId(id)],
+    };
+    assert_eq!(
+        state.execute(app, release(2), &UnsupportedPlatform),
+        Err(ServiceError::Forbidden)
+    );
+    for (id, active) in [(1, true), (1, true), (2, false)] {
+        let (_, snapshot): (_, ServiceSessionSnapshot) = read(&mut state, shell, release(id));
+        assert_eq!(snapshot.files.unwrap().value["busy"], active);
+        assert_eq!(snapshot.system_requests.unwrap().value["active"], active);
+    }
+    state
+        .execute(
+            shell,
+            component(
+                3,
+                1,
+                ServiceOperation::RequestSystemStatus {
+                    active: Some(true),
+                    refresh: false,
+                },
+            ),
+            &UnsupportedPlatform,
+        )
+        .unwrap();
+    state.unregister(shell);
+    assert!(state.system_active.is_empty());
+}
+
 #[test]
 fn first_profile_is_published_once_and_never_overwrites_an_existing_user() {
     let fixture = Fixture::new();
@@ -144,7 +286,7 @@ fn text_clipboard_is_shared_by_current_windows_and_clears_with_authorization() {
             .clipboard
             .is_none()
     );
-    let (_, snapshot): (_, Value) = read(&mut state, second, ServiceOperation::ReadSessionSnapshot);
+    let (_, snapshot): (_, Value) = read(&mut state, second, snapshot_request());
     assert!(!snapshot.to_string().contains("clipboard-fixture"));
 
     login(&mut state, shell, 1, "next");
@@ -171,7 +313,7 @@ fn session_snapshot_keeps_domain_permissions_and_stale_window_identity() {
     state.register(shell);
     state.register(guest);
     let (_, snapshot): (_, workspace_protocol::ServiceSessionSnapshot) =
-        read(&mut state, guest, ServiceOperation::ReadSessionSnapshot);
+        read(&mut state, guest, snapshot_request());
     assert!(snapshot.config.is_ok());
     assert!(snapshot.authorization.is_ok());
     assert!(snapshot.clock_time.is_ok());
@@ -181,7 +323,7 @@ fn session_snapshot_keeps_domain_permissions_and_stale_window_identity() {
 
     login(&mut state, shell, 0, "next");
     let (_, stale): (_, workspace_protocol::ServiceSessionSnapshot) =
-        read(&mut state, guest, ServiceOperation::ReadSessionSnapshot);
+        read(&mut state, guest, snapshot_request());
     assert_eq!(stale.authorization.unwrap().value, Value::Null);
     assert_eq!(stale.config, Err(ServiceError::Forbidden));
     assert_eq!(stale.profile, Err(ServiceError::Forbidden));
@@ -202,6 +344,7 @@ fn queued_shell_write_cannot_cross_an_authorization_revision() {
             shell,
             ServiceOperation::Authorized {
                 authorization_revision: 0,
+                component: None,
                 operation: Box::new(ServiceOperation::WriteConfig {
                     revision,
                     config: json!(config)
@@ -402,6 +545,48 @@ fn profile_edits_reject_an_old_draft_before_touching_the_profile_file() {
         .unwrap();
     assert_eq!(disk.appearance, appearance);
     assert_eq!(disk.system_status_dashboard, dashboard);
+}
+
+#[test]
+fn large_file_clipboards_stay_out_of_routine_snapshots() {
+    let fixture = Fixture::new();
+    let mut state = fixture.state();
+    let shell = worker(WorkerRole::Shell, 1);
+    let first = worker(WorkerRole::App(SessionId(7)), 2);
+    let second = worker(WorkerRole::App(SessionId(8)), 3);
+    state.register(shell);
+    login(&mut state, shell, 0, "first");
+    state.register(first);
+    state.register(second);
+    let clipboard = ExplorerClipboard {
+        paths: (0..4096)
+            .map(|index| PathBuf::from(format!("bulk-clipboard-{index}-测试.txt")))
+            .collect(),
+        mode: ExplorerClipboardMode::Cut,
+    };
+    update_files(
+        &mut state,
+        first,
+        ExplorerSharedRequest::SetClipboard(Some(clipboard.clone())),
+    );
+    let (revision, shared): (_, ExplorerSharedSnapshot) =
+        read(&mut state, second, ServiceOperation::ReadFileOperations);
+    assert_eq!(shared.clipboard, Some(clipboard));
+    for client in [shell, first, second] {
+        let (_, snapshot): (_, ServiceSessionSnapshot) =
+            read(&mut state, client, snapshot_request());
+        let files = snapshot.files.unwrap();
+        assert_eq!(files.revision, revision);
+        assert_eq!(
+            files.value,
+            json!({"has_clipboard": true, "can_undo": false, "busy": false})
+        );
+    }
+    update_files(&mut state, first, ExplorerSharedRequest::SetClipboard(None));
+    let (_, snapshot): (_, ServiceSessionSnapshot) = read(&mut state, second, snapshot_request());
+    let files = snapshot.files.unwrap();
+    assert!(files.revision > revision);
+    assert_eq!(files.value["has_clipboard"], false);
 }
 
 #[test]
@@ -780,6 +965,71 @@ impl Fixture {
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+#[test]
+fn a_reserved_file_undo_leaves_session_services_available_and_checks_the_login_before_rename() {
+    use workspace_protocol::NativePath;
+    for expired in [false, true] {
+        let fixture = Fixture::new();
+        let mut state = fixture.state();
+        let shell = worker(WorkerRole::Shell, 1);
+        let explorer = worker(WorkerRole::App(SessionId(1)), 2);
+        state.register(shell);
+        login(&mut state, shell, 0, "reader");
+        state.register(explorer);
+        let source = fixture.root.join("before");
+        let target = fixture.root.join("after");
+        std::fs::write(&target, "contents").unwrap();
+        let parent = platform::file_identity(&fixture.root).unwrap();
+        let movement = serde_json::from_value(json!({
+            "source": NativePath(source.clone()),
+            "target": NativePath(target.clone()),
+            "source_parent": parent,
+            "target_parent": parent,
+            "identity": platform::file_identity(&target).unwrap(),
+        }))
+        .unwrap();
+        update_files(
+            &mut state,
+            explorer,
+            ExplorerSharedRequest::RecordMoves(Some(vec![movement])),
+        );
+        let before = state.files_revision;
+        let undo = ServiceOperation::UpdateFileOperations {
+            operation: json!(ExplorerSharedRequest::Undo),
+        };
+        let Prepared::Undo(task) = state
+            .prepare(explorer, undo.clone(), &UnsupportedPlatform)
+            .unwrap()
+        else {
+            panic!("expected deferred undo")
+        };
+        assert!(state.prepare(explorer, undo, &UnsupportedPlatform).is_err());
+        let (_, snapshot) = read::<ServiceSessionSnapshot>(&mut state, shell, snapshot_request());
+        let files = snapshot.files.unwrap();
+        assert!(files.revision > before);
+        assert_eq!(files.value["busy"], true);
+        assert!(snapshot.clock_time.is_ok() && snapshot.config.is_ok());
+        if expired {
+            login(&mut state, shell, 1, "new-user");
+        }
+        let state = std::sync::Mutex::new(state);
+        let result = task.run(&state, platform::native_platform().as_ref());
+        let state = state.into_inner().unwrap();
+        assert!(state.files_revision > files.revision);
+        assert!(!state.files.shared_status().busy);
+        if expired {
+            assert_eq!(result, Err(ServiceError::Forbidden));
+            assert!(target.exists() && !source.exists());
+        } else {
+            let ServiceValue::Versioned { value, .. } = result.unwrap() else {
+                panic!()
+            };
+            assert_eq!(value["undone"], 1);
+            assert!(source.exists() && !target.exists());
+        }
     }
 }
 

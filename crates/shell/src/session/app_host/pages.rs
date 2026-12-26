@@ -39,7 +39,7 @@ impl AppHost<Pages> {
 
     pub(super) fn pages(
         context: HostLaunch,
-        window: HostWindow,
+        mut window: HostWindow,
         process: ProcessWatchdog,
         watchdog: AppWatchdog,
         timings: &mut AppStartupTimings,
@@ -175,6 +175,11 @@ impl AppHost<Pages> {
             return Err(io::Error::other(message));
         }
         let now = Instant::now();
+        if state.app.explorer_state().is_some()
+            && !state.pages.explorer.explorer_purpose.is_picker()
+        {
+            window.next_service_sync = now;
+        }
         let redraw = RedrawScheduler::new(
             now,
             RedrawIdentity::from_session(&state),

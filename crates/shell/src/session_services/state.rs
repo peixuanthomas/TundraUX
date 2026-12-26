@@ -1,13 +1,58 @@
 use super::{SessionProfile, SystemStatusRequests, clock::ServerClockState};
-use file_service::{ExplorerFileService, ExplorerSharedRequest};
+use file_service::{ExplorerError, ExplorerFileService, ExplorerSharedRequest, ExplorerUndoBatch};
 use identity::{AuthSession, PermissionAction, PermissionService, UserRole};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use storage::{StorageConfig, StorageManager};
 use workspace_protocol::{
     ServiceDomain, ServiceError, ServiceOperation, ServiceSessionSnapshot, ServiceValue,
-    ServiceVersion, WorkerId, WorkerRole,
+    ServiceVersion, SessionId, WorkerId, WorkerRole,
 };
+
+type ActivityOwner = (WorkerId, Option<SessionId>);
+
+pub(super) enum Prepared {
+    Reply(ServiceValue),
+    Undo(Undo),
+}
+
+pub(super) struct Undo {
+    batch: ExplorerUndoBatch,
+    revision: u64,
+    actor: Option<AuthSession>,
+    worker: WorkerId,
+}
+
+impl Undo {
+    pub(super) fn run(
+        self,
+        state: &std::sync::Mutex<ServiceState>,
+        platform: &dyn platform::Platform,
+    ) -> Result<ServiceValue, ServiceError> {
+        let current = |state: &ServiceState| {
+            state.authorization.0 == self.revision && state.identities.contains_key(&self.worker)
+        };
+        let result = self.batch.run(self.actor.as_ref(), platform, || {
+            state.lock().is_ok_and(|locked| current(&locked))
+        });
+        let mut state = state.lock().map_err(|_| ServiceError::Unavailable)?;
+        state.files_revision += 1;
+        if !current(&state) {
+            return Err(ServiceError::Forbidden);
+        }
+        let undone = result.map_err(file_error)?;
+        let mut snapshot = state.files.shared_snapshot();
+        snapshot.undone = undone;
+        value(state.files_revision, snapshot)
+    }
+}
+
+fn file_error(error: ExplorerError) -> ServiceError {
+    ServiceError::OperationFailed {
+        message: serde_json::to_value(error.localized().message)
+            .expect("localized error serializes"),
+    }
+}
 
 pub(super) struct ServiceState {
     storage: StorageManager,
@@ -20,8 +65,8 @@ pub(super) struct ServiceState {
     files: ExplorerFileService,
     files_revision: u64,
     text_clipboard: String,
-    busy: HashSet<WorkerId>,
-    system_active: HashSet<WorkerId>,
+    busy: HashSet<ActivityOwner>,
+    system_active: HashSet<ActivityOwner>,
     system_refresh: bool,
     identities: HashMap<WorkerId, Option<String>>,
 }
@@ -30,6 +75,24 @@ fn value(revision: u64, value: impl serde::Serialize) -> Result<ServiceValue, Se
     serde_json::to_value(value)
         .map(|value| ServiceValue::Versioned { revision, value })
         .map_err(|_| ServiceError::InvalidRequest)
+}
+
+pub(super) fn expired_session(revision: u64) -> ServiceSessionSnapshot {
+    let denied = Err(ServiceError::Forbidden);
+    ServiceSessionSnapshot {
+        authorization: Ok(ServiceVersion {
+            revision,
+            value: Value::Null,
+        }),
+        config: denied.clone(),
+        profile: denied.clone(),
+        home: denied.clone(),
+        clock_profile: denied.clone(),
+        clock_time: denied.clone(),
+        files: denied.clone(),
+        system: denied.clone(),
+        system_requests: denied,
+    }
 }
 
 impl ServiceState {
@@ -54,11 +117,17 @@ impl ServiceState {
 
     pub(super) fn unregister(&mut self, worker: WorkerId) {
         self.identities.remove(&worker);
-        if self.busy.remove(&worker) {
+        self.release_activity(|(owner, _)| *owner == worker);
+    }
+
+    fn release_activity(&mut self, release: impl Fn(&ActivityOwner) -> bool) {
+        let busy = self.busy.len();
+        self.busy.retain(|owner| !release(owner));
+        if self.busy.len() != busy {
             self.files_revision += 1;
+            let _ = self.files.set_operation_busy(!self.busy.is_empty());
         }
-        self.system_active.remove(&worker);
-        let _ = self.files.set_operation_busy(!self.busy.is_empty());
+        self.system_active.retain(|owner| !release(owner));
     }
 
     pub(super) fn register(&mut self, worker: WorkerId) {
@@ -70,28 +139,63 @@ impl ServiceState {
         });
     }
 
-    pub(super) fn execute(
+    fn execute(
         &mut self,
         worker: WorkerId,
         operation: ServiceOperation,
         platform: &dyn platform::Platform,
     ) -> Result<ServiceValue, ServiceError> {
-        if let ServiceOperation::Authorized {
-            authorization_revision,
-            operation,
-        } = operation
-        {
-            if authorization_revision != self.authorization.0
-                || matches!(*operation, ServiceOperation::Authorized { .. })
-            {
-                return Err(ServiceError::Forbidden);
-            }
-            return self.execute(worker, *operation, platform);
+        match self.prepare(worker, operation, platform)? {
+            Prepared::Reply(value) => Ok(value),
+            Prepared::Undo(_) => Err(ServiceError::InvalidRequest),
         }
+    }
+
+    pub(super) fn prepare(
+        &mut self,
+        worker: WorkerId,
+        operation: ServiceOperation,
+        platform: &dyn platform::Platform,
+    ) -> Result<Prepared, ServiceError> {
         let Some(registered_session) = self.identities.get(&worker) else {
             return Err(ServiceError::Forbidden);
         };
-        if matches!(operation, ServiceOperation::ReadSessionSnapshot) {
+        let (component, operation) = match operation {
+            ServiceOperation::Authorized {
+                authorization_revision,
+                component,
+                operation,
+            } => {
+                if authorization_revision != self.authorization.0
+                    || component.is_some() && worker.role != WorkerRole::Shell
+                    || matches!(*operation, ServiceOperation::Authorized { .. })
+                {
+                    return Err(ServiceError::Forbidden);
+                }
+                (component, *operation)
+            }
+            operation => (None, operation),
+        };
+        let shell = worker.role == WorkerRole::Shell && component.is_none();
+        let authorization = self.authorization.1.as_ref();
+        let expired = worker.role != WorkerRole::Shell
+            && registered_session.as_deref() != authorization.map(|auth| auth.session_id.as_str());
+        if let ServiceOperation::ReadSessionSnapshot {
+            released_components,
+        } = operation
+        {
+            if component.is_some() || !shell && !released_components.is_empty() {
+                return Err(ServiceError::Forbidden);
+            }
+            if expired {
+                return value(self.authorization.0, expired_session(self.authorization.0))
+                    .map(Prepared::Reply);
+            }
+            if !released_components.is_empty() {
+                self.release_activity(|(owner, id)| {
+                    *owner == worker && id.is_some_and(|id| released_components.contains(&id))
+                });
+            }
             let snapshot = ServiceSessionSnapshot {
                 authorization: self.snapshot_domain(
                     worker,
@@ -107,7 +211,7 @@ impl ServiceState {
                     platform,
                 ),
                 clock_time: self.snapshot_domain(worker, ServiceOperation::ReadClockTime, platform),
-                files: self.snapshot_domain(worker, ServiceOperation::ReadFileOperations, platform),
+                files: self.snapshot_domain(worker, ServiceOperation::ReadFileStatus, platform),
                 system: self.snapshot_domain(
                     worker,
                     ServiceOperation::ReadSystemSnapshot,
@@ -119,14 +223,13 @@ impl ServiceState {
                     platform,
                 ),
             };
-            return value(self.authorization.0, snapshot);
+            return value(self.authorization.0, snapshot).map(Prepared::Reply);
         }
-        let shell = worker.role == WorkerRole::Shell;
-        let authorization = self.authorization.1.as_ref();
+        let owner = (worker, component);
         if !shell {
-            if registered_session.as_deref() != authorization.map(|auth| auth.session_id.as_str()) {
+            if expired {
                 return if matches!(operation, ServiceOperation::ReadAuthorization) {
-                    value(self.authorization.0, Option::<AuthSession>::None)
+                    value(self.authorization.0, Option::<AuthSession>::None).map(Prepared::Reply)
                 } else {
                     Err(ServiceError::Forbidden)
                 };
@@ -144,8 +247,71 @@ impl ServiceState {
                 return Err(ServiceError::Forbidden);
             }
         }
+        if let ServiceOperation::UpdateFileOperations { operation } = operation {
+            let request: ExplorerSharedRequest =
+                serde_json::from_value(operation).map_err(|_| ServiceError::InvalidRequest)?;
+            if !matches!(request, ExplorerSharedRequest::Snapshot)
+                && !PermissionService::default()
+                    .authorize(authorization, PermissionAction::ReadFile, None)
+                    .allowed
+            {
+                return Err(ServiceError::Forbidden);
+            }
+            if matches!(request, ExplorerSharedRequest::Undo) {
+                let batch = self.files.begin_undo().map_err(file_error)?;
+                self.files_revision += 1;
+                return Ok(Prepared::Undo(Undo {
+                    batch,
+                    revision: self.authorization.0,
+                    actor: authorization.cloned(),
+                    worker,
+                }));
+            }
+            if let ExplorerSharedRequest::Batch(items) = &request
+                && items.iter().any(|item| {
+                    matches!(
+                        item,
+                        ExplorerSharedRequest::Undo | ExplorerSharedRequest::Batch(_)
+                    )
+                })
+            {
+                return Err(ServiceError::InvalidRequest);
+            }
+            if matches!(request, ExplorerSharedRequest::SetBusy(true)) && self.busy.contains(&owner)
+            {
+                return Err(ServiceError::Conflict);
+            }
+            if self.files.undo_in_progress()
+                && !matches!(
+                    request,
+                    ExplorerSharedRequest::Snapshot | ExplorerSharedRequest::SetClipboard(_)
+                )
+            {
+                return Err(ServiceError::Conflict);
+            }
+            let operation = self.prepare_file_operation(owner, request);
+            let snapshot = self
+                .files
+                .apply_shared_request(operation, self.authorization.1.as_ref(), platform)
+                .map_err(file_error)?;
+            self.files_revision += 1;
+            return value(self.files_revision, snapshot).map(Prepared::Reply);
+        }
+        self.apply(owner, operation).map(Prepared::Reply)
+    }
+
+    fn apply(
+        &mut self,
+        owner: ActivityOwner,
+        operation: ServiceOperation,
+    ) -> Result<ServiceValue, ServiceError> {
+        let (worker, component) = owner;
+        let shell = worker.role == WorkerRole::Shell && component.is_none();
+        let authorization = self.authorization.1.as_ref();
         match operation {
-            ServiceOperation::ReadSessionSnapshot | ServiceOperation::Authorized { .. } => {
+            ServiceOperation::ReadSessionSnapshot { .. }
+            | ServiceOperation::Authorized { .. }
+            | ServiceOperation::UpdateFileOperations { .. } => {
                 unreachable!()
             }
             ServiceOperation::ReadConfig => value(self.config.0, &self.config.1),
@@ -296,33 +462,11 @@ impl ServiceState {
                 self.clock
                     .execute(operation, shell, authorization, &self.storage)
             }
+            ServiceOperation::ReadFileStatus => {
+                value(self.files_revision, self.files.shared_status())
+            }
             ServiceOperation::ReadFileOperations => {
                 value(self.files_revision, self.files.shared_snapshot())
-            }
-            ServiceOperation::UpdateFileOperations { operation } => {
-                let mut operation: ExplorerSharedRequest =
-                    serde_json::from_value(operation).map_err(|_| ServiceError::InvalidRequest)?;
-                if !matches!(operation, ExplorerSharedRequest::Snapshot)
-                    && !PermissionService::default()
-                        .authorize(
-                            self.authorization.1.as_ref(),
-                            PermissionAction::ReadFile,
-                            None,
-                        )
-                        .allowed
-                {
-                    return Err(ServiceError::Forbidden);
-                }
-                operation = self.prepare_file_operation(worker, operation);
-                let snapshot = self
-                    .files
-                    .apply_shared_request(operation, self.authorization.1.as_ref(), platform)
-                    .map_err(|error| ServiceError::OperationFailed {
-                        message: serde_json::to_value(error.localized().message)
-                            .expect("localized error serializes"),
-                    })?;
-                self.files_revision += 1;
-                value(self.files_revision, snapshot)
             }
             ServiceOperation::ReadTextClipboard => value(0, &self.text_clipboard),
             ServiceOperation::WriteTextClipboard { text } => {
@@ -340,9 +484,9 @@ impl ServiceState {
             ServiceOperation::RequestSystemStatus { active, refresh } => {
                 if let Some(active) = active {
                     if active {
-                        self.system_active.insert(worker);
+                        self.system_active.insert(owner);
                     } else {
-                        self.system_active.remove(&worker);
+                        self.system_active.remove(&owner);
                     }
                 }
                 self.system_refresh |= refresh;
@@ -375,22 +519,22 @@ impl ServiceState {
 
     fn prepare_file_operation(
         &mut self,
-        worker: WorkerId,
+        owner: ActivityOwner,
         operation: ExplorerSharedRequest,
     ) -> ExplorerSharedRequest {
         match operation {
             ExplorerSharedRequest::SetBusy(busy) => {
                 if busy {
-                    self.busy.insert(worker);
+                    self.busy.insert(owner);
                 } else {
-                    self.busy.remove(&worker);
+                    self.busy.remove(&owner);
                 }
                 ExplorerSharedRequest::SetBusy(!self.busy.is_empty())
             }
             ExplorerSharedRequest::Batch(requests) => ExplorerSharedRequest::Batch(
                 requests
                     .into_iter()
-                    .map(|request| self.prepare_file_operation(worker, request))
+                    .map(|request| self.prepare_file_operation(owner, request))
                     .collect(),
             ),
             operation => operation,

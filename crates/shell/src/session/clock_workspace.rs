@@ -4,7 +4,7 @@ use crate::session_services::{
     SessionServicesClient,
     clock::{ClockAnchor, SharedClockProfile},
 };
-use workspace_protocol::{ServiceOperation, WorkerRole};
+use workspace_protocol::ServiceOperation;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct WorkspaceClock {
@@ -185,7 +185,7 @@ pub(super) fn sync_clock_workspace(
         .as_ref()
         .map(|(session, revision, _)| (session.clone(), *revision));
     let previous_time = state.workspace_clock.time;
-    let shell = client.worker().role == WorkerRole::Shell;
+    let shell = client.is_shell();
     if shell {
         if let Some(anchor) = state.workspace_clock.publish
             && !state.workspace_clock.publish_pending

@@ -1931,6 +1931,7 @@ pub(super) fn stop_fullscreen_session_tasks<'a>(
             page.cancel_document_save();
         }
     }
+    let services = SessionServicesClient::current();
     loop {
         // Some workers release their busy handle only when their final event is
         // drained. Do this before testing completion, without starting refreshes.
@@ -1945,6 +1946,9 @@ pub(super) fn stop_fullscreen_session_tasks<'a>(
         state.drain_management_for_shutdown();
         state.drain_logs_for_shutdown();
         state.poll_auto_admin();
+        if let Some(client) = &services {
+            client.drain_shutdown_writes(state);
+        }
         state.tasks.reap();
         if !state.tasks.has_running() {
             break;

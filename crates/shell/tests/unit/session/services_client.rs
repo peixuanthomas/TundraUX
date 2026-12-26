@@ -17,7 +17,7 @@ fn snapshot(auth: Option<&AuthSession>) -> ServiceSessionSnapshot {
         home: Err(workspace_protocol::ServiceError::Forbidden),
         clock_profile: Err(ServiceError::Forbidden),
         clock_time: domain(Option::<crate::session_services::clock::ClockAnchor>::None),
-        files: domain(file_service::ExplorerSharedSnapshot::default()),
+        files: domain(workspace_protocol::FileOperationStatus::default()),
         system: domain(Option::<crate::host_state::StatusSnapshot>::None),
         system_requests: Err(ServiceError::Forbidden),
     }
@@ -25,6 +25,92 @@ fn snapshot(auth: Option<&AuthSession>) -> ServiceSessionSnapshot {
 
 fn state() -> ShellSession {
     ShellSession::new_for_home_mode(ShellLaunchConfig::default(), (120, 40), ShellHomeMode::User)
+}
+
+fn file_view() -> (ShellSession, ServiceSessionSnapshot) {
+    let mut state = state();
+    let auth = AuthSession {
+        source: identity::IdentitySource::SystemCurrentProcess,
+        session_id: "explorer".into(),
+        user_id: "explorer".into(),
+        username: "explorer".into(),
+        role: UserRole::User,
+        started_at_epoch_ms: 1,
+    };
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(Some(auth.clone())),
+        Instant::now(),
+    );
+    state.replace_explorer_state(Some(ExplorerState::new(
+        ".",
+        false,
+        crate::explorer_rules(),
+    )));
+    (state, snapshot(Some(&auth)))
+}
+
+#[test]
+fn copy_result_reaches_the_explorer_without_enabling_picker_paste() {
+    let (mut state, mut initial) = file_view();
+    let (client, mut respond) = SessionServicesClient::for_test_with_replies(initial.clone());
+    let clipboard = file_service::ExplorerClipboard {
+        mode: file_service::ExplorerClipboardMode::Copy,
+        paths: vec!["copied.txt".into()],
+    };
+    let reply = ServiceValue::Versioned {
+        revision: 8,
+        value: serde_json::json!(file_service::ExplorerSharedSnapshot {
+            clipboard: Some(clipboard.clone()),
+            ..file_service::ExplorerSharedSnapshot::default()
+        }),
+    };
+    client.with_current(|| {
+        state
+            .submit_workspace_clipboard(
+                ServiceOperation::UpdateFileOperations {
+                    operation: serde_json::json!(
+                        file_service::ExplorerSharedRequest::SetClipboard(Some(clipboard.clone()))
+                    ),
+                },
+                |_, result| result.unwrap(),
+            )
+            .unwrap();
+        let files = initial.files.as_mut().unwrap();
+        files.revision = 8;
+        files.value["has_clipboard"] = serde_json::json!(true);
+        client.refresh_for_test(Some(initial));
+        respond(Ok(reply));
+        assert!(client.sync_session(&mut state));
+        let explorer = state.app.explorer_state().unwrap();
+        assert_eq!(explorer.clipboard.as_ref(), Some(&clipboard));
+        assert!(state.file_listing(explorer).clipboard);
+        state.pages.explorer.explorer_purpose = ExplorerPurpose::EditorOpen;
+        assert!(
+            !state
+                .file_listing(state.app.explorer_state().unwrap())
+                .clipboard
+        );
+    });
+}
+
+#[test]
+fn paste_uses_confirmed_availability_while_loading_and_disables_on_failure() {
+    let (mut state, mut initial) = file_view();
+    initial.files.as_mut().unwrap().value["has_clipboard"] = serde_json::json!(true);
+    let (client, mut respond) = SessionServicesClient::for_test_with_replies(initial);
+    client.with_current(|| {
+        assert!(client.sync_session(&mut state));
+        let explorer = state.app.explorer_state().unwrap();
+        assert!(explorer.clipboard.is_none());
+        assert!(state.file_listing(explorer).clipboard);
+        respond(Err(ServiceError::Forbidden));
+        assert!(client.sync_session(&mut state));
+        assert!(
+            !state
+                .file_listing(state.app.explorer_state().unwrap())
+                .clipboard
+        );
+    });
 }
 
 #[test]
@@ -56,6 +142,67 @@ fn pending_save_consumes_no_reply_and_remains_in_close_lifecycle() {
     assert!(!client.has_pending_writes());
     assert!(!state.tasks.has_running_operations());
     assert_eq!(called.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn forced_shutdown_collects_service_writes_without_running_page_callbacks() {
+    let watchdog = default_editor_watchdog().unwrap();
+    for result in [
+        Some(Ok(ServiceValue::Empty)),
+        Some(Err(ServiceError::Conflict)),
+        None,
+    ] {
+        let mut state = state();
+        let client = SessionServicesClient::for_test(snapshot(None));
+        let task = state.register_workspace_save();
+        let finished = task.1.clone();
+        let token = client.submit_input_effect_token();
+        let (silent, background) = std::sync::mpsc::sync_channel(1);
+        silent.send(Ok(ServiceValue::Empty)).unwrap();
+        client
+            .completions
+            .lock()
+            .unwrap()
+            .push(PendingWrite::silent(background));
+        let (reply, receiver) = std::sync::mpsc::sync_channel(1);
+        client.completions.lock().unwrap().push(PendingWrite {
+            receiver,
+            session: Some(None),
+            page: Some(state.active_page_id()),
+            task: Some(task),
+            input_effect: Some(token),
+            automation_authorization: None,
+            complete: Some(Box::new(|_, _| panic!("closed page received a callback"))),
+        });
+        let (stop, stopped) = std::sync::mpsc::channel();
+        std::thread::scope(|threads| {
+            threads.spawn(move || {
+                if let Some(result) = result {
+                    reply.send(result).unwrap();
+                }
+                drop(reply);
+                // Fail within a bounded time if shutdown stops polling service replies.
+                if stopped.recv_timeout(Duration::from_secs(2)).is_err() {
+                    finished.store(true, Ordering::Release);
+                }
+            });
+            client.with_current(|| {
+                stop_fullscreen_session_tasks(
+                    &mut state,
+                    None,
+                    &platform::mock::UnsupportedPlatform,
+                    &watchdog,
+                    false,
+                )
+                .unwrap();
+            });
+            stop.send(()).expect("service write blocked shutdown");
+        });
+        assert!(!state.tasks.has_running());
+        assert!(!client.has_pending_writes());
+        assert_eq!(client.completions.lock().unwrap().len(), 1);
+        assert!(client.input_effect_fence_complete(token));
+    }
 }
 
 #[test]
@@ -263,6 +410,40 @@ fn an_old_session_reply_is_retired_without_touching_the_next_session() {
     client.sync_session(&mut state);
     assert_eq!(called.load(Ordering::Relaxed), 0);
     assert_eq!(state.app.auth_session(), Some(&auth));
+}
+
+#[test]
+fn logout_retires_a_completed_write_before_the_window_sees_the_new_session() {
+    let mut state = state();
+    let auth = AuthSession {
+        source: identity::IdentitySource::SystemCurrentProcess,
+        session_id: "old".into(),
+        user_id: "user".into(),
+        username: "user".into(),
+        role: UserRole::User,
+        started_at_epoch_ms: 1,
+    };
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(Some(auth)),
+        Instant::now(),
+    );
+    let client = SessionServicesClient::for_test(snapshot(None));
+    let (reply, receiver) = std::sync::mpsc::sync_channel(1);
+    let token = client.submit_input_effect_token();
+    client.completions.lock().unwrap().push(PendingWrite {
+        receiver,
+        session: Some(Some("old".into())),
+        page: None,
+        task: Some(state.register_workspace_save()),
+        input_effect: Some(token),
+        automation_authorization: None,
+        complete: Some(Box::new(|_, _| panic!("expired write callback ran"))),
+    });
+    reply.send(Ok(ServiceValue::Empty)).unwrap();
+    client.sync_session(&mut state);
+    assert!(state.app.auth_session().is_none());
+    assert!(client.input_effect_fence_complete(token));
+    assert!(!state.tasks.has_running_operations());
 }
 
 #[test]

@@ -38,6 +38,17 @@ pub(super) fn shared_explorer_operations() -> Option<Arc<dyn ExplorerSharedOpera
     SHARED_OPERATIONS.get().cloned()
 }
 
+impl operations::ExplorerFileOperations {
+    fn status(&self) -> workspace_protocol::FileOperationStatus {
+        let busy = self.busy();
+        workspace_protocol::FileOperationStatus {
+            has_clipboard: self.clipboard.is_some(),
+            can_undo: !busy && (self.shared_can_undo || !self.history.is_empty()),
+            busy,
+        }
+    }
+}
+
 impl ExplorerFileService {
     pub fn with_shared_operations(mut self, shared: Arc<dyn ExplorerSharedOperations>) -> Self {
         self.shared = Some(shared);
@@ -49,16 +60,23 @@ impl ExplorerFileService {
         Ok(())
     }
 
+    pub fn shared_status(&self) -> workspace_protocol::FileOperationStatus {
+        self.operations
+            .lock()
+            .expect("Explorer operations lock poisoned")
+            .status()
+    }
+
     pub fn shared_snapshot(&self) -> ExplorerSharedSnapshot {
         let operations = self
             .operations
             .lock()
             .expect("Explorer operations lock poisoned");
+        let status = operations.status();
         ExplorerSharedSnapshot {
             clipboard: operations.clipboard.clone(),
-            can_undo: !operations.busy
-                && (operations.shared_can_undo || !operations.history.is_empty()),
-            busy: operations.busy,
+            can_undo: status.can_undo,
+            busy: status.busy,
             undone: 0,
         }
     }
@@ -69,6 +87,19 @@ impl ExplorerFileService {
         session: Option<&AuthSession>,
         platform: &dyn Platform,
     ) -> Result<ExplorerSharedSnapshot, ExplorerError> {
+        let undone = self.execute_request(request, session, platform)?;
+        Ok(ExplorerSharedSnapshot {
+            undone,
+            ..self.shared_snapshot()
+        })
+    }
+
+    fn execute_request(
+        &self,
+        request: ExplorerSharedRequest,
+        session: Option<&AuthSession>,
+        platform: &dyn Platform,
+    ) -> Result<usize, ExplorerError> {
         let mut undone = 0;
         match request {
             ExplorerSharedRequest::Snapshot => {}
@@ -79,16 +110,11 @@ impl ExplorerFileService {
             ExplorerSharedRequest::Undo => undone = self.undo_batch(session, platform)?,
             ExplorerSharedRequest::Batch(requests) => {
                 for request in requests {
-                    undone += self
-                        .apply_shared_request(request, session, platform)?
-                        .undone;
+                    undone += self.execute_request(request, session, platform)?;
                 }
             }
         }
-        Ok(ExplorerSharedSnapshot {
-            undone,
-            ..self.shared_snapshot()
-        })
+        Ok(undone)
     }
 
     pub(super) fn apply_shared(

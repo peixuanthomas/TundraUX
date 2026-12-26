@@ -3,7 +3,7 @@ use crate::session_services::{
     SessionProfile, SessionServicesClient, SystemStatusRequests,
     client::{SyncState, service_error},
 };
-use workspace_protocol::{ServiceError, ServiceOperation, ServiceValue, WorkerRole};
+use workspace_protocol::{ServiceError, ServiceOperation, ServiceValue};
 
 type Completion = Box<dyn FnOnce(&mut ShellSession, io::Result<ServiceValue>) + Send>;
 
@@ -51,6 +51,16 @@ impl PendingWrite {
     pub(crate) fn is_write(&self) -> bool {
         self.task.is_some()
     }
+
+    fn finish_task(&self, state: &mut ShellSession) {
+        if let Some((request, finished)) = &self.task {
+            finished.store(true, std::sync::atomic::Ordering::Release);
+            state
+                .tasks
+                .complete(TaskDomain::WorkspaceServices, *request);
+        }
+    }
+
     pub(crate) fn silent(
         receiver: std::sync::mpsc::Receiver<Result<ServiceValue, ServiceError>>,
     ) -> Self {
@@ -67,7 +77,6 @@ impl PendingWrite {
 }
 
 pub(super) struct SessionUpdate {
-    generation: u64,
     pub failed: bool,
     pub snapshot: Arc<workspace_protocol::ServiceSessionSnapshot>,
 }
@@ -99,13 +108,8 @@ impl SessionServicesClient {
     }
 
     pub(super) fn take_update(&self) -> io::Result<SessionUpdate> {
-        self.acknowledge_updates();
-        let (generation, failed, snapshot) = self.snapshot()?;
-        Ok(SessionUpdate {
-            generation,
-            failed,
-            snapshot,
-        })
+        let (failed, snapshot) = self.snapshot_for_update()?;
+        Ok(SessionUpdate { failed, snapshot })
     }
 
     pub(crate) fn sync_session(&self, state: &mut ShellSession) -> bool {
@@ -113,21 +117,22 @@ impl SessionServicesClient {
             .is_ok_and(|update| self.apply_update(state, update))
     }
 
-    pub(super) fn apply_update(&self, state: &mut ShellSession, update: SessionUpdate) -> bool {
-        let SessionUpdate {
-            generation,
-            failed,
-            snapshot,
-        } = update;
-        let mut changed = false;
+    fn take_completions(
+        &self,
+        writes_only: bool,
+    ) -> Vec<(PendingWrite, Result<ServiceValue, ServiceError>)> {
         let mut completed = Vec::new();
         if let Ok(mut pending) = self.completions.try_lock() {
             let mut index = 0;
             while index < pending.len() {
+                if writes_only && !pending[index].is_write() {
+                    index += 1;
+                    continue;
+                }
                 let result = match pending[index].receiver.try_recv() {
-                    Ok(result) => Some(result.map_err(service_error)),
+                    Ok(result) => Some(result),
                     Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        Some(Err(service_error(ServiceError::Unavailable)))
+                        Some(Err(ServiceError::Unavailable))
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty) => None,
                 };
@@ -138,19 +143,34 @@ impl SessionServicesClient {
                 }
             }
         }
-        for (pending, result) in completed {
-            if let Some((request, finished)) = &pending.task {
-                finished.store(true, std::sync::atomic::Ordering::Release);
-                state
-                    .tasks
-                    .complete(TaskDomain::WorkspaceServices, *request);
+        completed
+    }
+
+    pub(super) fn drain_shutdown_writes(&self, state: &mut ShellSession) {
+        // Shutdown waits for writes after the view stops accepting callbacks.
+        for (pending, _) in self.take_completions(true) {
+            pending.finish_task(state);
+            if let Some(token) = pending.input_effect {
+                self.complete_input_effect_token(token);
             }
+        }
+    }
+
+    pub(super) fn apply_update(&self, state: &mut ShellSession, update: SessionUpdate) -> bool {
+        let SessionUpdate { failed, snapshot } = update;
+        let mut changed = false;
+        let auth = Self::decode::<Option<AuthSession>>(&snapshot.authorization);
+        let active_session = auth
+            .as_ref()
+            .ok()
+            .map(|(_, auth)| auth.as_ref().map(|auth| &auth.session_id));
+        for (pending, result) in self.take_completions(false) {
+            pending.finish_task(state);
+            let result = result.map_err(service_error);
             let current = state.app.auth_session().map(|auth| auth.session_id.clone());
-            if pending
-                .session
-                .as_ref()
-                .is_some_and(|session| session != &current)
-            {
+            if pending.session.as_ref().is_some_and(|session| {
+                session != &current || active_session != Some(session.as_ref())
+            }) {
                 if let Some(token) = pending.input_effect {
                     self.complete_input_effect_token(token);
                 }
@@ -204,14 +224,14 @@ impl SessionServicesClient {
         let Ok(mut sync) = self.sync.try_lock() else {
             return changed;
         };
-        sync.generation = generation;
-        let unavailable = match self.try_sync_session(state, &mut sync, &snapshot) {
-            Ok(applied) => {
-                changed |= applied;
-                failed
-            }
-            Err(_) => true,
-        };
+        let unavailable =
+            match auth.and_then(|auth| self.try_sync_session(state, &mut sync, &snapshot, auth)) {
+                Ok(applied) => {
+                    changed |= applied;
+                    failed
+                }
+                Err(_) => true,
+            };
         if state.services_unavailable != unavailable {
             state.services_unavailable = unavailable;
             changed = true;
@@ -227,9 +247,9 @@ impl SessionServicesClient {
         state: &mut ShellSession,
         sync: &mut SyncState,
         snapshot: &workspace_protocol::ServiceSessionSnapshot,
+        auth: (u64, Option<AuthSession>),
     ) -> io::Result<bool> {
-        let shell = self.worker().role == WorkerRole::Shell;
-        let auth: (u64, Option<AuthSession>) = Self::decode(&snapshot.authorization)?;
+        let shell = self.is_shell();
         if shell && state.app.auth_session() != auth.1.as_ref() {
             if !sync.pending_authorization {
                 let desired = state.app.auth_session().cloned();
@@ -250,7 +270,6 @@ impl SessionServicesClient {
                                 && let Ok(mut sync) = client.sync.lock()
                             {
                                 sync.pending_authorization = false;
-                                sync.generation = 0;
                             }
                         })),
                         task: None,
@@ -424,14 +443,13 @@ impl SessionServicesClient {
             sync.system_revision = revision;
         }
         if state.app.explorer_state().is_some()
+            && !state.pages.explorer.explorer_purpose.is_picker()
             && let Ok(files) = &snapshot.files
-            && sync.files_revision != Some(files.revision)
+            && sync.files_revision != Some((auth.0, files.revision))
         {
-            state
-                .app
-                .refresh_shared_explorer()
-                .map_err(io::Error::other)?;
-            sync.files_revision = Some(files.revision);
+            let (shared, loaded) = self.file_snapshot(snapshot, true)?;
+            state.app.apply_shared_explorer_snapshot(shared);
+            sync.files_revision = loaded.then_some((auth.0, files.revision));
             changed = true;
         }
         changed |= super::clock_workspace::sync_clock_workspace(self, state)?;
@@ -514,14 +532,15 @@ impl ShellSession {
         let outcome = Arc::new(std::sync::Mutex::new(None));
         let result = outcome.clone();
         let (reply, receiver) = std::sync::mpsc::sync_channel(1);
-        let completion_client = client.clone();
         let language = self.language.clone();
-        client.submit_job(Box::new(move || {
-            let _language = i18n::enter_snapshot(language);
-            let value = SessionServicesClient::in_authorization(revision, work);
-            let _ = reply.send(workspace_job_reply(value, successful, &result));
-            completion_client.notify_completion();
-        }))?;
+        client.submit_job(
+            revision,
+            Box::new(move || {
+                let _language = i18n::enter_snapshot(language);
+                let value = work();
+                let _ = reply.send(workspace_job_reply(value, successful, &result));
+            }),
+        )?;
         let task = Some(self.register_workspace_save());
         client
             .completions
@@ -531,13 +550,15 @@ impl ShellSession {
                 receiver,
                 session: Some(session),
                 page: Some(self.active_page_id()),
-                complete: Some(Box::new(move |state, _| {
+                complete: Some(Box::new(move |state, reply| {
                     if let Some(result) = outcome
                         .lock()
                         .unwrap_or_else(|error| error.into_inner())
                         .take()
                     {
                         complete(state, result);
+                    } else if let Err(error) = reply {
+                        state.notify_status(error.to_string());
                     }
                 })),
                 task,
@@ -555,7 +576,7 @@ impl ShellSession {
     ) -> io::Result<()> {
         let client = SessionServicesClient::current()
             .ok_or_else(|| service_error(ServiceError::Unavailable))?;
-        self.submit_workspace_write_kind(client, operation, page, false, None, complete)
+        self.submit_workspace_write_kind(&client, operation, page, false, None, complete)
     }
 
     pub(super) fn read_launch_config(
@@ -564,10 +585,15 @@ impl ShellSession {
     ) -> io::Result<()> {
         self.submit_workspace_write(ServiceOperation::ReadConfig, true, move |state, result| {
             match result {
-                Ok(ServiceValue::Versioned { value, .. }) => match serde_json::from_value(value) {
-                    Ok(config) => complete(state, config),
-                    Err(_) => state.notify_page_error(i18n::msg!("workspace-services-unavailable")),
-                },
+                Ok(ServiceValue::Versioned { value, revision }) => {
+                    let Ok(mut config) = serde_json::from_value::<storage::StorageConfig>(value)
+                    else {
+                        return state
+                            .notify_page_error(i18n::msg!("workspace-services-unavailable"));
+                    };
+                    config.session_revision = Some(revision);
+                    complete(state, config);
+                }
                 Ok(ServiceValue::Empty) => {
                     state.notify_page_error(i18n::msg!("workspace-services-unavailable"))
                 }
@@ -579,11 +605,34 @@ impl ShellSession {
     pub(super) fn submit_workspace_clipboard(
         &mut self,
         operation: ServiceOperation,
-        complete: impl FnOnce(&mut Self, io::Result<ServiceValue>) + Send + 'static,
+        complete: impl FnOnce(&mut Self, io::Result<()>) + Send + 'static,
     ) -> io::Result<()> {
         let client = SessionServicesClient::current()
             .ok_or_else(|| service_error(ServiceError::Unavailable))?;
-        self.submit_workspace_write_kind(client, operation, true, true, None, complete)
+        let authorization = client
+            .snapshot()?
+            .2
+            .authorization
+            .as_ref()
+            .map_err(|error| service_error(error.clone()))?
+            .revision;
+        let owner = Arc::downgrade(&client);
+        self.submit_workspace_write_kind(
+            &client,
+            operation,
+            true,
+            true,
+            Some(authorization),
+            move |state, result| {
+                let result = result.and_then(|reply| {
+                    owner
+                        .upgrade()
+                        .ok_or_else(|| service_error(ServiceError::Unavailable))?
+                        .cache_clipboard_reply(authorization, reply)
+                });
+                complete(state, result);
+            },
+        )
     }
 
     fn submit_workspace_write_kind(
@@ -615,11 +664,14 @@ impl ShellSession {
             .completions
             .lock()
             .map_err(|_| service_error(ServiceError::Unavailable))?;
+        let automation_authorization = (input_effect
+            && matches!(operation, ServiceOperation::WriteConfig { .. }))
+        .then_some(expected_authorization)
+        .flatten();
         let receiver = client.submit(SessionServicesClient::authorized(
             operation,
             expected_authorization.unwrap_or(revision),
         ))?;
-        let automation_authorization = input_effect.then_some(expected_authorization).flatten();
         let input_effect = input_effect.then(|| client.submit_input_effect_token());
         let task = track.then(|| self.register_workspace_save());
         pending.push(PendingWrite {
@@ -670,7 +722,7 @@ impl ShellSession {
         })();
         let result = operation.and_then(|(operation, confirm_automation)| {
             self.submit_workspace_write_kind(
-                client,
+                &client,
                 operation,
                 true,
                 confirm_automation,
@@ -739,12 +791,7 @@ impl ShellSession {
         {
             return;
         }
-        // Launcher may have just saved a shortcut between two background snapshots.
-        if let Some(client) = SessionServicesClient::current()
-            && client.request(ServiceOperation::ReadHome).is_err()
-        {
-            return;
-        }
+        // Launcher and Home see the same snapshot before the write is acknowledged.
         self.refresh_home_preferences();
         self.refresh_hit_map();
     }

@@ -537,6 +537,57 @@ fn same_volume_move_returns_history_that_the_file_service_can_undo() {
 }
 
 #[test]
+fn interrupted_undo_keeps_only_unfinished_moves_and_releases_shared_state_during_io() {
+    let tree = TempTree::new("partial-undo");
+    let destination = tree.path("destination");
+    fs::create_dir_all(&destination).unwrap();
+    let paths = vec![tree.path("first"), tree.path("second")];
+    for path in &paths {
+        fs::write(path, "preserved").unwrap();
+    }
+    let platform = Arc::new(TestPlatform::default());
+    let engine = engine(platform.clone(), tree.path("trash"));
+    engine
+        .submit(ExplorerTaskPlan::Transfer(ExplorerTransferPlan::new(
+            ExplorerTransferOperation::Move,
+            paths.clone(),
+            &destination,
+        )))
+        .unwrap();
+    let (_, summary) = finished(&engine);
+    let files = file_service::ExplorerFileService::default();
+    files.record_moves(summary.undo_moves).unwrap();
+    let actor = identity::AuthSession {
+        source: identity::IdentitySource::SystemCurrentProcess,
+        session_id: "partial-undo".into(),
+        user_id: "admin".into(),
+        username: "admin".into(),
+        role: identity::UserRole::Admin,
+        started_at_epoch_ms: 0,
+    };
+    let undo = files.begin_undo().unwrap();
+    let checks = std::cell::Cell::new(0);
+    let result = undo.run(Some(&actor), platform.as_ref(), || {
+        let status = files.shared_status();
+        assert!(status.busy && !status.can_undo);
+        assert!(files.begin_undo().is_err());
+        checks.set(checks.get() + 1);
+        checks.get() <= 3
+    });
+    assert!(result.is_err());
+    assert_eq!(checks.get(), 4);
+    assert_eq!(paths.iter().filter(|path| path.exists()).count(), 1);
+    assert!(files.can_undo());
+    assert!(!files.shared_status().busy);
+    assert_eq!(
+        files.undo_batch(Some(&actor), platform.as_ref()).unwrap(),
+        1
+    );
+    assert!(paths.iter().all(|path| path.exists()));
+    assert!(!files.can_undo());
+}
+
+#[test]
 fn merged_or_replaced_moves_do_not_offer_incomplete_undo() {
     for directory in [false, true] {
         let tree = TempTree::new("move-undo-unavailable");

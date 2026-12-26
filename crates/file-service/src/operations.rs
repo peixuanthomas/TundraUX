@@ -5,7 +5,14 @@ pub(super) struct ExplorerFileOperations {
     pub clipboard: Option<ExplorerClipboard>,
     pub(super) history: Vec<Vec<ExplorerUndoMove>>,
     pub busy: bool,
+    undo_in_progress: bool,
     pub shared_can_undo: bool,
+}
+
+impl ExplorerFileOperations {
+    pub(super) fn busy(&self) -> bool {
+        self.busy || self.undo_in_progress
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -64,11 +71,7 @@ fn undo_error(path: &Path) -> ExplorerError {
 
 impl ExplorerFileService {
     pub fn can_undo(&self) -> bool {
-        let operations = self
-            .operations
-            .lock()
-            .expect("Explorer operations lock poisoned");
-        !operations.busy && (operations.shared_can_undo || !operations.history.is_empty())
+        self.shared_status().can_undo
     }
 
     pub fn clipboard(&self) -> Option<ExplorerClipboard> {
@@ -83,7 +86,10 @@ impl ExplorerFileService {
         &self,
         clipboard: Option<ExplorerClipboard>,
     ) -> Result<(), ExplorerError> {
-        if self.apply_shared(ExplorerSharedRequest::SetClipboard(clipboard.clone()))? {
+        if let Some(shared) = &self.shared {
+            self.apply_shared_snapshot(
+                shared.execute(ExplorerSharedRequest::SetClipboard(clipboard))?,
+            );
             return Ok(());
         }
         self.operations
@@ -94,7 +100,10 @@ impl ExplorerFileService {
     }
 
     pub fn consume_cut_paths(&self, paths: &[PathBuf]) -> Result<(), ExplorerError> {
-        if self.apply_shared(ExplorerSharedRequest::ConsumeCutPaths(paths.to_vec()))? {
+        if let Some(shared) = &self.shared {
+            self.apply_shared_snapshot(
+                shared.execute(ExplorerSharedRequest::ConsumeCutPaths(paths.to_vec()))?,
+            );
             return Ok(());
         }
         let mut operations = self
@@ -104,7 +113,8 @@ impl ExplorerFileService {
         if let Some(clipboard) = &mut operations.clipboard
             && clipboard.mode == ExplorerClipboardMode::Cut
         {
-            clipboard.paths.retain(|path| !paths.contains(path));
+            let consumed: std::collections::HashSet<_> = paths.iter().collect();
+            clipboard.paths.retain(|path| !consumed.contains(path));
             if clipboard.paths.is_empty() {
                 operations.clipboard = None;
             }
@@ -116,15 +126,20 @@ impl ExplorerFileService {
         if self.apply_shared(ExplorerSharedRequest::SetBusy(busy))? {
             return Ok(());
         }
-        self.operations
+        let mut operations = self
+            .operations
             .lock()
-            .expect("Explorer operations lock poisoned")
-            .busy = busy;
+            .expect("Explorer operations lock poisoned");
+        if busy && operations.undo_in_progress {
+            return Err(undo_busy());
+        }
+        operations.busy = busy;
         Ok(())
     }
 
     pub fn record_moves(&self, moves: Option<Vec<ExplorerUndoMove>>) -> Result<(), ExplorerError> {
-        if self.apply_shared(ExplorerSharedRequest::RecordMoves(moves.clone()))? {
+        if let Some(shared) = &self.shared {
+            self.apply_shared_snapshot(shared.execute(ExplorerSharedRequest::RecordMoves(moves))?);
             return Ok(());
         }
         let mut operations = self
@@ -163,35 +178,91 @@ impl ExplorerFileService {
         session: Option<&AuthSession>,
         platform: &dyn Platform,
     ) -> Result<usize, ExplorerError> {
+        self.begin_undo()?.run(session, platform, || true)
+    }
+
+    pub fn undo_in_progress(&self) -> bool {
+        self.operations
+            .lock()
+            .expect("Explorer operations lock poisoned")
+            .undo_in_progress
+    }
+
+    pub fn begin_undo(&self) -> Result<ExplorerUndoBatch, ExplorerError> {
         let mut operations = self
             .operations
             .lock()
             .expect("Explorer operations lock poisoned");
-        if operations.busy {
-            return Err(ExplorerError::Localized(LocalizedError::new(
-                "EXPLORER_UNDO_BUSY",
-                msg!("file-operation-undo-busy"),
-            )));
+        if operations.busy() {
+            return Err(undo_busy());
         }
-        let batch = operations.history.last_mut().ok_or_else(|| {
+        let moves = operations.history.pop().ok_or_else(|| {
             ExplorerError::Localized(LocalizedError::new(
                 "EXPLORER_UNDO_EMPTY",
                 msg!("file-operation-undo-empty"),
             ))
         })?;
-        for movement in batch.iter() {
-            self.authorize(session, PermissionAction::DeleteFile, &movement.target)?;
-            self.authorize(session, PermissionAction::WriteFile, &movement.source)?;
+        operations.undo_in_progress = true;
+        Ok(ExplorerUndoBatch {
+            service: self.clone(),
+            moves,
+        })
+    }
+}
+
+fn undo_busy() -> ExplorerError {
+    ExplorerError::Localized(LocalizedError::new(
+        "EXPLORER_UNDO_BUSY",
+        msg!("file-operation-undo-busy"),
+    ))
+}
+
+/// A reserved history entry. Filesystem work runs without holding the operations lock.
+pub struct ExplorerUndoBatch {
+    service: ExplorerFileService,
+    moves: Vec<ExplorerUndoMove>,
+}
+
+impl ExplorerUndoBatch {
+    pub fn run(
+        mut self,
+        session: Option<&AuthSession>,
+        platform: &dyn Platform,
+        current: impl Fn() -> bool,
+    ) -> Result<usize, ExplorerError> {
+        for movement in &self.moves {
+            if !current() {
+                return Err(undo_error(&movement.target));
+            }
+            self.service
+                .authorize(session, PermissionAction::DeleteFile, &movement.target)?;
+            self.service
+                .authorize(session, PermissionAction::WriteFile, &movement.source)?;
             movement.validate()?;
         }
-        let count = batch.len();
-        while let Some(movement) = batch.last() {
+        let count = self.moves.len();
+        while let Some(movement) = self.moves.last() {
             movement.validate()?;
+            if !current() {
+                return Err(undo_error(&movement.target));
+            }
             platform.rename_path_no_replace(&movement.target, &movement.source)?;
-            batch.pop();
+            self.moves.pop();
         }
-        operations.history.pop();
-        drop(operations);
         Ok(count)
+    }
+}
+
+impl Drop for ExplorerUndoBatch {
+    fn drop(&mut self) {
+        let mut operations = self
+            .service
+            .operations
+            .lock()
+            .expect("Explorer operations lock poisoned");
+        if !self.moves.is_empty() {
+            operations.history.push(std::mem::take(&mut self.moves));
+        }
+        operations.undo_in_progress = false;
     }
 }
