@@ -152,6 +152,9 @@ fn live_paste_and_hide_are_regular_keys_at_the_bottom_corners() {
             .snapshot;
         let _language = i18n::enter_snapshot(std::sync::Arc::new(snapshot));
         for bounds in [
+            Rect::new(1, 2, 46, 16),
+            Rect::new(50, 2, 46, 44),
+            Rect::new(3, 1, 59, 16),
             Rect::new(0, 0, 108, 20),
             Rect::new(5, 3, 140, 40),
             Rect::new(0, 0, 120, 48),
@@ -159,6 +162,7 @@ fn live_paste_and_hide_are_regular_keys_at_the_bottom_corners() {
             for auto_admin in [false, true] {
                 let layout = ui::screen_keyboard_input_layout(bounds, true, auto_admin);
                 if !layout.usable {
+                    assert!(auto_admin && bounds.height < 21);
                     continue;
                 }
                 let paste = key_area(&layout, Paste);
@@ -204,6 +208,51 @@ fn live_paste_and_hide_are_regular_keys_at_the_bottom_corners() {
                             assert!(key.area.intersection(other.area).is_empty());
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn portrait_keyboard_keeps_localized_keycaps_and_click_targets_together() {
+    use ui::ScreenKeyboardSection;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    for language in ["en-US", "zh-CN"] {
+        let snapshot = i18n::LanguageSnapshot::load(&root, language, 1)
+            .unwrap()
+            .snapshot;
+        let _language = i18n::enter_snapshot(std::sync::Arc::new(snapshot));
+        for section in [
+            ScreenKeyboardSection::Letters,
+            ScreenKeyboardSection::Functions,
+        ] {
+            for width in 46..60 {
+                let bounds = Rect::new(1, 2, width, 16);
+                let layout = ui::screen_keyboard_input_layout_with_visibility(
+                    bounds, true, 1_000, false, section,
+                );
+                assert!(layout.usable);
+                let mut context = RenderContext::default();
+                let buttons = ButtonFrame::new(None, None, &context.compatibility_theme());
+                context.buttons = Some(buttons.clone());
+                let mut terminal =
+                    Terminal::new(TestBackend::new(bounds.right(), bounds.bottom())).unwrap();
+                terminal
+                    .draw(|frame| {
+                        ui::render_screen_keyboard_panel(frame, &layout, &view(""), &context);
+                    })
+                    .unwrap();
+                let regions = buttons.regions();
+                for key in &layout.buttons {
+                    assert!(regions.contains(&key.region()));
+                    let label = if key.action == ScreenKeyboardAction::Paste {
+                        i18n::tr!("screen-keyboard-input-paste")
+                    } else {
+                        key.action.label(Default::default(), false)
+                    };
+                    let text = row_text(terminal.backend().buffer(), key.area, key.area.y);
+                    assert_eq!(text.trim(), label, "{language} {width} {:?}", key.action);
                 }
             }
         }
@@ -406,7 +455,7 @@ fn full_keyboard_keeps_physical_navigation_positions_and_resizes_without_overlap
         }
         assert!(key_area(&full, Left).x < key_area(&full, Down).x);
         assert!(key_area(&full, Down).x < key_area(&full, Right).x);
-        for width in [60, 80, 104, 120, 140, 180] {
+        for width in [46, 59, 60, 80, 104, 120, 140, 180] {
             for visibility in [1_000, 750, 500, 1] {
                 let layout = ui::screen_keyboard_input_layout_with_visibility(
                     Rect::new(4, 3, width, 48),

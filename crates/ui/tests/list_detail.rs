@@ -210,7 +210,9 @@ fn log_layout_uses_host_content_in_both_languages_and_color_modes() {
     for (language, search) in [(&english, "Search"), (&chinese, "搜索")] {
         with_snapshot(language, || {
             let logs = Logs::new(1_000);
-            for (terminal_width, terminal_height) in [(108, 20), (120, 36), (180, 50)] {
+            for (terminal_width, terminal_height) in
+                [(108, 20), (120, 36), (180, 50), (48, 20), (48, 48)]
+            {
                 let area = Rect::new(1, 2, terminal_width - 2, terminal_height - 4);
                 for color in [ColorCapability::TrueColor, ColorCapability::Ansi] {
                     let (snapshot, terminal) =
@@ -222,10 +224,14 @@ fn log_layout_uses_host_content_in_both_languages_and_color_modes() {
                     let details = node(&snapshot, "log-example.details");
                     assert_eq!(filter.name, search);
                     assert_eq!(category.rect.x, area.x);
-                    assert_eq!(filter.rect.y, area.y);
+                    if terminal_width == 48 {
+                        assert!(filter.rect.y > category.rect.y);
+                    } else {
+                        assert_eq!(filter.rect.y, area.y);
+                    }
                     assert_eq!(primary.rect.x + primary.rect.width, area.right());
                     assert_eq!(primary.rect.y + primary.rect.height, area.bottom());
-                    if terminal_width == 108 {
+                    if terminal_width <= 108 {
                         assert!(details.rect.y > table.rect.y);
                         assert_eq!(details.rect.x, table.rect.x);
                     } else {

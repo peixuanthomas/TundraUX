@@ -13,7 +13,11 @@ use ui::{
 };
 use unicode_width::UnicodeWidthStr;
 
-fn matrix(mut test: impl FnMut(Rect, &RenderContext)) {
+fn matrix(test: impl FnMut(Rect, &RenderContext)) {
+    matrix_at(&[(108, 20), (120, 36), (180, 50)], test);
+}
+
+fn matrix_at(sizes: &[(u16, u16)], mut test: impl FnMut(Rect, &RenderContext)) {
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     for language in ["zh-CN", "en-US"] {
         let _language = i18n::enter_snapshot(Arc::new(
@@ -30,7 +34,7 @@ fn matrix(mut test: impl FnMut(Rect, &RenderContext)) {
                     ..Default::default()
                 },
             );
-            for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+            for &(width, height) in sizes {
                 test(Rect::new(1, 2, width - 2, height - 4), &context);
             }
         }
@@ -394,6 +398,84 @@ fn text_mode_preserves_form_focus_and_masks_passwords_in_all_automation_output()
         let snap = render(area, &view, ctx);
         assert!(node(&snap, "field").focused);
         assert!(node(&snap, "field").text.contains("北海"));
+    });
+}
+
+#[test]
+fn portrait_panes_wrap_the_full_new_tab_and_empty_page_messages() {
+    matrix_at(&[(48, 20), (48, 48)], |area, ctx| {
+        let mut v = page(area);
+        v.lines = Arc::default();
+        v.focus = Control::Address;
+        Arc::make_mut(&mut v.page).items.clear();
+        for label in [Label::NoText, Label::Ready] {
+            if label == Label::Ready {
+                Arc::make_mut(&mut v.page).url = "about:blank".into();
+            }
+            let hint = format!("{} End", "宽字符 e\u{301} ".repeat(6));
+            Arc::make_mut(&mut v.labels).insert(label, hint.into());
+            let snapshot = render(area, &v, ctx);
+            let body = layout(area, &v).body;
+            assert!(
+                snapshot.lines[body.y as usize..body.bottom() as usize]
+                    .iter()
+                    .any(|line| line.contains("End"))
+            );
+        }
+    });
+}
+
+#[test]
+fn portrait_panes_keep_navigation_find_and_footer_controls_reachable() {
+    matrix_at(&[(48, 20), (48, 48)], |area, ctx| {
+        let mut v = page(area);
+        Arc::make_mut(&mut v.labels).insert(Label::ModeImage, "Original view".into());
+        v.focus = Control::Address;
+        v.address.set_value("草稿 e\u{301}");
+        for loading in [false, true] {
+            if loading {
+                Arc::make_mut(&mut v.page).loading = true;
+                Arc::make_mut(&mut v.data).bookmarks.push(Bookmark {
+                    title: v.page.title.clone(),
+                    url: v.page.url.clone(),
+                });
+                v.panel_to(Panel::Find, Control::Field);
+            }
+            let l = layout(area, &v);
+            assert!(l.rect(Control::Address).unwrap().width >= 12);
+            assert!(!l.body.is_empty() && !l.status.is_empty());
+            for c in [
+                Control::Back,
+                Control::Forward,
+                if loading {
+                    Control::Refresh
+                } else {
+                    Control::Go
+                },
+                Control::Star,
+                Control::Downloads,
+                Control::More,
+            ] {
+                assert!(l.rect(c).unwrap().bottom() <= l.body.y);
+            }
+            if loading {
+                for c in [Control::Field, Control::Apply, Control::Close] {
+                    assert!(l.rect(c).unwrap().bottom() <= l.body.y);
+                }
+            }
+            for c in [
+                Control::Reading,
+                Control::Find,
+                Control::ZoomOut,
+                Control::ZoomIn,
+                Control::Mode,
+            ] {
+                let rect = l.rect(c).unwrap();
+                assert!(rect.y >= l.body.bottom() && rect.intersection(l.status).is_empty());
+            }
+            let snap = render(area, &v, ctx);
+            assert!(node(&snap, "address").text.contains("草稿 e\u{301}"));
+        }
     });
 }
 

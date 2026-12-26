@@ -471,7 +471,7 @@ Set `TUNDRA_PERF_TRACE=/absolute/path/trace.jsonl` for optional per-frame and pe
 
 The [standalone template test](tests/template_backend.rs) uses only the Apps and SDK. It sends the same actions from two text layouts and checks the resulting selection, request or state. The [Shell component tests](tests/unit/component_templates.rs) exercise both layouts, including requesting Browser reading mode without a graphics backend. See the [commands and results](../../docs/app-host-validation.md#independent-checks).
 
-The [package interaction test](tests/unit/session/package_template.rs) exercises English and Chinese on four viewport sizes with keyboard, mouse and touch. Two rows have the same name. The test checks the selected ID, details, disabled reasons and focus, then cancels or denies the pending request without running a package manager.
+The [package interaction test](tests/unit/session/package_template.rs) exercises English and Chinese on six viewport sizes including 46×16 and 46×44 with keyboard, mouse and touch. Two rows have the same name. The test checks the selected ID, details, disabled reasons and focus, then cancels or denies the pending request without running a package manager.
 
 Session workflow tests are grouped by feature under [`tests/unit/session/workflows/`](tests/unit/session/workflows/). To run only the clock workflows, use `cargo test --locked -p shell --lib session::tests::clock::`.
 

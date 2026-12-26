@@ -173,7 +173,7 @@ The on-screen keyboard opens from the bottom right, beside the window bar. It co
 
 - Virtual keys enter the normal input flow of the current page or child terminal. The Paste key sends the workspace clipboard text to that same target.
 - Ctrl, Alt, Shift, and CapsLock can be latched by tapping; key combinations continue to be sent to the current program.
-- In app windows, expanding the keyboard clips the page above it and keeps the last key row inside the app content. The frame and window bar stay visible. In AA, only the topmost dialog moves.
+- In app windows, expanding the keyboard clips the page above it and keeps the last key row inside the app content. The frame and window bar stay visible. At 46–59 columns, Ctrl and Alt move above the space bar. In AA, only the topmost dialog moves.
 - Keyboard ownership is bound to the page instance and form ID; switching pages, tasks, or dialogs clears old input state.
 - When the window lacks space, keep the form and action buttons visible and prompt the user to enlarge it.
 - Keyboard text comes from language packs; layout, rendering, and clicks share the positions in the current animation frame.

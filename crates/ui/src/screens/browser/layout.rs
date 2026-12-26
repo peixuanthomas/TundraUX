@@ -1,6 +1,16 @@
 use super::Control::*;
 use super::*;
 
+const MIN_BAR_TEXT_WIDTH: u16 = 12;
+
+fn fixed_width(actions: &[(Control, String)]) -> u16 {
+    actions
+        .iter()
+        .filter(|(c, _)| !matches!(c, Address | Field | Url))
+        .map(|(_, l)| l.width() as u16 + 3)
+        .sum()
+}
+
 pub struct BrowserLayout {
     pub body: Rect,
     pub status: Rect,
@@ -102,11 +112,7 @@ impl BrowserLayout {
             .map(|(id, _, _)| *id)
     }
     fn bar(&mut self, row: Rect, actions: Vec<(Control, String)>) {
-        let fixed = actions
-            .iter()
-            .filter(|(c, _)| !matches!(c, Address | Field | Url))
-            .map(|(_, l)| l.width() as u16 + 3)
-            .sum::<u16>();
+        let fixed = fixed_width(&actions);
         let mut x = row.x;
         for (id, label) in actions {
             let w = if matches!(id, Address | Field | Url) {
@@ -120,6 +126,29 @@ impl BrowserLayout {
             }
             x = x.saturating_add(w + 1);
         }
+    }
+
+    fn footer(&mut self, area: Rect, actions: Vec<(Control, String)>) -> u16 {
+        use crate::components::{PageAction, PageActionBar};
+        let footer = PageActionBar::new("web.footer")
+            .with_actions(
+                actions
+                    .iter()
+                    .rev()
+                    .map(|(control, label)| PageAction::new(format!("{control:?}"), label.clone()))
+                    .collect(),
+            )
+            .layout(Rect::new(
+                area.x,
+                area.y,
+                area.width,
+                area.height.saturating_sub(1),
+            ));
+        for placement in footer.actions.into_iter().rev() {
+            let (id, label) = &actions[actions.len() - 1 - placement.index];
+            self.controls.push((*id, placement.area, label.clone()));
+        }
+        footer.area.y
     }
 }
 
@@ -147,33 +176,40 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
         l.status = Rect::default();
     } else if v.web() {
         l.tabs(row(0), v);
-        l.bar(
-            row(1),
-            vec![
-                (Back, "<".into()),
-                (Forward, ">".into()),
-                (Address, String::new()),
-                if v.page.loading {
-                    (Refresh, i18n::tr!("web-stop"))
+        let mut navigation = vec![
+            (Back, "<".into()),
+            (Forward, ">".into()),
+            (Address, String::new()),
+            if v.page.loading {
+                (Refresh, i18n::tr!("web-stop"))
+            } else {
+                (Go, i18n::tr!("web-go"))
+            },
+        ];
+        let tools = [
+            (
+                Star,
+                if v.current_bookmark().is_some() {
+                    v.label(Label::Starred)
                 } else {
-                    (Go, i18n::tr!("web-go"))
+                    v.label(Label::Star)
                 },
-                (
-                    Star,
-                    if v.current_bookmark().is_some() {
-                        v.label(Label::Starred)
-                    } else {
-                        v.label(Label::Star)
-                    },
-                ),
-                (Downloads, v.label(Label::Downloads)),
-                (More, i18n::tr!("web-more")),
-            ],
-        );
-        top = 2;
+            ),
+            (Downloads, v.label(Label::Downloads)),
+            (More, i18n::tr!("web-more")),
+        ];
+        if fixed_width(&navigation) + fixed_width(&tools) + MIN_BAR_TEXT_WIDTH > area.width {
+            l.bar(row(1), navigation);
+            l.bar(row(2), tools.into());
+            top = 3;
+        } else {
+            navigation.extend(tools);
+            l.bar(row(1), navigation);
+            top = 2;
+        }
         if v.panel == Panel::Find {
             l.bar(
-                row(2),
+                row(top),
                 vec![
                     (Field, String::new()),
                     (Apply, i18n::tr!("web-find")),
@@ -203,16 +239,16 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
                 },
             ),
         ];
-        let w = bottom_actions
-            .iter()
-            .map(|(_, s)| s.width() as u16 + 3)
-            .sum::<u16>()
-            .min(bottom.width);
-        l.status.width = bottom.width - w;
-        l.bar(
-            Rect::new(bottom.right() - w, bottom.y, w, 1),
-            bottom_actions,
-        );
+        let w = fixed_width(&bottom_actions);
+        if w + MIN_BAR_TEXT_WIDTH > bottom.width {
+            end = l.footer(area, bottom_actions);
+        } else {
+            l.status.width = bottom.width - w;
+            l.bar(
+                Rect::new(bottom.right() - w, bottom.y, w, 1),
+                bottom_actions,
+            );
+        }
     } else {
         let close = (Close, i18n::tr!("web-close"));
         let cancel = (Cancel, i18n::tr!("web-cancel"));
@@ -346,26 +382,7 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
             Panel::ConfirmHistory => vec![cancel, ok],
             _ => vec![],
         };
-        use crate::components::{PageAction, PageActionBar};
-        let footer = PageActionBar::new("web.footer")
-            .with_actions(
-                actions
-                    .iter()
-                    .rev()
-                    .map(|(control, label)| PageAction::new(format!("{control:?}"), label.clone()))
-                    .collect(),
-            )
-            .layout(Rect::new(
-                area.x,
-                area.y,
-                area.width,
-                area.height.saturating_sub(1),
-            ));
-        end = footer.area.y;
-        for placement in footer.actions.into_iter().rev() {
-            let (id, label) = &actions[actions.len() - 1 - placement.index];
-            l.controls.push((*id, placement.area, label.clone()));
-        }
+        end = l.footer(area, actions);
     }
     let y = area.y.saturating_add(top);
     l.body = Rect::new(area.x, y, area.width, end.saturating_sub(y)).intersection(area);

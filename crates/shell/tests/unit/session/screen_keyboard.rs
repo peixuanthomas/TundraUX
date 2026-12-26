@@ -133,6 +133,10 @@ fn app_host_keyboard_keeps_bottom_keys_inside_the_window_content() {
     use super::window_launch::{WindowApplication, WindowOwner};
 
     for (width, height, authorization) in [
+        (46, 16, false),
+        (46, 44, false),
+        (59, 16, false),
+        (46, 16, true),
         (106, 16, false),
         (118, 32, false),
         (178, 46, false),
@@ -157,6 +161,7 @@ fn app_host_keyboard_keeps_bottom_keys_inside_the_window_content() {
             assert!(!layout.hint.is_empty());
             assert_eq!(layout.hint.intersection(content), layout.hint);
         } else {
+            assert!(layout.usable);
             assert_eq!(layout.keyboard.bottom(), content.bottom());
             assert_eq!(layout.bordered_buttons, height == 46);
             for action in [Action::Paste, Action::Space, Action::ToggleKeyboard] {
@@ -168,6 +173,15 @@ fn app_host_keyboard_keeps_bottom_keys_inside_the_window_content() {
                     .area;
                 assert_eq!(area.intersection(content), area);
             }
+            state.text_clipboard().write("中文".into()).unwrap();
+            assert_eq!(
+                click(&mut state, Action::Paste),
+                Some(InputEvent::Paste("中文".into()))
+            );
+            assert_eq!(
+                click(&mut state, Action::Letter('q')),
+                Some(InputEvent::Key(KeyInput::new(InputKey::Char('q'))))
+            );
         }
         let hide = state.keyboard_launcher_area().unwrap();
         assert_eq!(hide.bottom(), content.bottom());

@@ -329,6 +329,84 @@ fn full_layout_keeps_categories_and_fields_visible_at_supported_sizes() {
 }
 
 #[test]
+fn portrait_settings_keep_categories_and_selected_values_visible_and_clickable() {
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    let context = ui::RenderContext::default();
+    for language in ["en-US", "zh-CN"] {
+        let locale = i18n::LanguageSnapshot::load(&assets, language, 1)
+            .unwrap()
+            .snapshot;
+        let _locale = i18n::enter_snapshot(std::sync::Arc::new(locale));
+        for (category, field, label, value) in [
+            (
+                SettingsCategory::Appearance,
+                SettingsField::Theme,
+                i18n::tr!("settings-theme"),
+                i18n::tr!("settings-default-ascii-icons"),
+            ),
+            (
+                SettingsCategory::System,
+                SettingsField::AutoAdmin,
+                i18n::tr!("aa-policy"),
+                i18n::tr!("aa-policy-manual"),
+            ),
+        ] {
+            let mut model = sample_model();
+            model.selected_category = category;
+            model.selected_field = field;
+            model.cards.extend(model.cards.clone());
+            let item =
+                SettingsItemViewModel::new(field, &label, &value, "", SettingsControlKind::Picker);
+            model.cards.push(SettingsCardViewModel::new("", vec![item]));
+            for (width, height) in [(46, 16), (46, 44), (106, 16)] {
+                let area = Rect::new(0, 0, width, height);
+                model.scroll_offset = settings_layout(area, &model).reveal_selection();
+                let layout = settings_layout(area, &model);
+                assert_eq!(layout.scrollbar.is_some(), (width, height) == (46, 16));
+                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                terminal
+                    .draw(|frame| ui::render_settings_content(frame, &layout, &model, &context))
+                    .unwrap();
+                let text = |area: Rect| {
+                    area.positions()
+                        .map(|point| terminal.backend().buffer()[point].symbol())
+                        .collect::<String>()
+                        .replace(' ', "")
+                };
+                assert_eq!(layout.category_cards.len(), SettingsCategory::ALL.len());
+                for entry in &layout.category_cards {
+                    assert!(text(entry.area).contains(&entry.category.label().replace(' ', "")));
+                    assert_eq!(
+                        settings_hit_test(&layout, (entry.area.x, entry.area.y)),
+                        Some(SettingsHitTarget::Category(entry.category))
+                    );
+                }
+                let target = layout
+                    .fields
+                    .iter()
+                    .find(|row| row.field == field)
+                    .unwrap()
+                    .area;
+                assert_eq!(target.intersection(layout.detail), target);
+                for expected in [&label, &value] {
+                    assert!(
+                        text(target).contains(&expected.replace(' ', "")),
+                        "{language} {field:?}: {:?} missing {expected}",
+                        text(target)
+                    );
+                }
+                for point in target.positions() {
+                    assert_eq!(
+                        settings_hit_test(&layout, (point.x, point.y)),
+                        Some(SettingsHitTarget::Field(field))
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn settings_scrollbar_only_appears_when_content_overflows() {
     let mut model = sample_model();
     model.cards.extend(model.cards.clone());

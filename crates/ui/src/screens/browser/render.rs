@@ -79,21 +79,23 @@ pub fn render_browser_with_layout(
             l.body,
         );
     } else if v.new_tab() && v.data.bookmarks.is_empty() {
-        let welcome = Rect::new(
-            l.body.x,
-            l.body.y + l.body.height.saturating_sub(3) / 2,
+        let hint = crate::components::wrapped_lines(&v.label(Label::Ready), l.body.width);
+        let welcome = crate::screens::shell::centered_rect(
+            l.body,
             l.body.width,
-            3,
+            (hint.len() as u16 + 2).min(l.body.height),
         );
         frame.render_widget(
-            Paragraph::new(format!("{}\n\n{}", v.provider(), v.label(Label::Ready)))
+            Paragraph::new(format!("{}\n\n{}", v.provider(), hint.join("\n")))
                 .centered()
                 .style(theme.muted_style()),
             welcome,
         );
     } else if !v.new_tab() && v.lines.is_empty() && !v.graphics() && !v.page.loading {
         frame.render_widget(
-            Paragraph::new(v.label(Label::NoText)).style(theme.muted_style()),
+            Paragraph::new(v.label(Label::NoText))
+                .style(theme.muted_style())
+                .wrap(Wrap { trim: true }),
             l.body,
         );
     }

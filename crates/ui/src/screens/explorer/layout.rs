@@ -462,7 +462,7 @@ pub fn explorer_layout(area: Rect, model: &ExplorerViewModel) -> ExplorerLayout 
         .saturating_add(refresh_width)
         .saturating_add(u16::from(refresh_width > 0))
         .min(inner.right());
-    let search_row = line_in_rect(inner, path_bar.bottom());
+    let toolbar = line_in_rect(inner, path_bar.bottom());
     let subfolders = model
         .toolbar
         .buttons
@@ -471,15 +471,18 @@ pub fn explorer_layout(area: Rect, model: &ExplorerViewModel) -> ExplorerLayout 
     let subfolders_width = subfolders.map_or(0, |button| {
         (button.label.cell_width() + 6).min(inner.right().saturating_sub(search_x))
     });
-    let search = Rect::new(
-        search_x,
-        search_row.y,
-        inner
-            .right()
-            .saturating_sub(search_x + subfolders_width)
-            .saturating_sub(u16::from(subfolders.is_some())),
-        search_row.height,
-    );
+    let search_width = inner
+        .right()
+        .saturating_sub(search_x + subfolders_width)
+        .saturating_sub(u16::from(subfolders.is_some()));
+    // Leave room for at least six wide characters after the localized search prefix.
+    let search = if search_width < i18n::tr!("ui-explorer-search-padded").cell_width() + 12
+        && footer.y.saturating_sub(toolbar.bottom()) >= 3
+    {
+        line_in_rect(inner, toolbar.bottom())
+    } else {
+        Rect::new(search_x, toolbar.y, search_width, toolbar.height)
+    };
     let body = Rect::new(
         inner.x,
         search.bottom(),
@@ -494,7 +497,7 @@ pub fn explorer_layout(area: Rect, model: &ExplorerViewModel) -> ExplorerLayout 
     {
         toolbar_buttons.push(ExplorerToolbarButtonLayout {
             action: button.action,
-            area: Rect::new(inner.x, search.y, refresh_width, search.height),
+            area: Rect::new(inner.x, toolbar.y, refresh_width, toolbar.height),
             enabled: button.enabled,
         });
     }
@@ -503,9 +506,9 @@ pub fn explorer_layout(area: Rect, model: &ExplorerViewModel) -> ExplorerLayout 
             action: button.action,
             area: Rect::new(
                 inner.right() - subfolders_width,
-                search_row.y,
+                toolbar.y,
                 subfolders_width,
-                search_row.height,
+                toolbar.height,
             ),
             enabled: button.enabled,
         });

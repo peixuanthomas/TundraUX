@@ -368,6 +368,74 @@ fn minimum_editor_layout_keeps_plain_text_controls_canvas_and_status_available()
 }
 
 #[test]
+fn portrait_editor_keeps_menus_and_file_actions_visible_and_clickable() {
+    use EditorMenuAction::{GoToFile, GoToLine};
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
+    for language in ["en-US", "zh-CN"] {
+        let language = i18n::LanguageSnapshot::load(&assets, language, 1)
+            .unwrap()
+            .snapshot;
+        let _language = i18n::enter_snapshot(std::sync::Arc::new(language));
+        let mut model = EditorViewModel::source("笔记e\u{301}.md", "hello");
+        model.script_available = true;
+        model.markdown_reading = Some(false);
+        model.status_actions.extend([
+            (GoToLine, "Ctrl+G 1:14".into()),
+            (GoToFile, format!("Ctrl+P {}", model.file_name)),
+        ]);
+        for height in [16, 44] {
+            let area = Rect::new(1, 2, 46, height);
+            let mut terminal = Terminal::new(TestBackend::new(48, height + 4)).unwrap();
+            let mut rendered = None;
+            terminal
+                .draw(|frame| {
+                    let capture = ui::automation::FrameCapture::begin(frame.area(), "editor");
+                    let layout = render_editor(frame, area, &model, &TundraTheme::default_dark());
+                    rendered = Some((layout, capture.finish(frame.buffer_mut())));
+                })
+                .unwrap();
+            let (layout, snapshot) = rendered.unwrap();
+            assert_eq!(layout.menus.len(), 5);
+            assert_eq!(layout.status_items.len(), model.status_actions.len());
+            assert!(layout.canvas.height > 0);
+            for menu in &layout.menus {
+                assert_eq!(
+                    layout.hit_test(menu.area.x, menu.area.y),
+                    Some(EditorHitTarget::Menu(menu.menu))
+                );
+                assert!(!menu.area.intersects(layout.markdown_reading_toggle));
+            }
+            for (rect, action) in layout
+                .status_items
+                .iter()
+                .map(|item| (item.area, item.action))
+                .chain([
+                    (layout.vim_toggle, EditorMenuAction::ToggleVim),
+                    (
+                        layout.markdown_reading_toggle,
+                        EditorMenuAction::ToggleMarkdownReading,
+                    ),
+                ])
+            {
+                assert_eq!(
+                    layout.hit_test(rect.x, rect.y),
+                    Some(EditorHitTarget::MenuAction(action))
+                );
+                assert!(!rect.intersects(layout.canvas_panel));
+            }
+            let file = snapshot
+                .nodes
+                .iter()
+                .find(|node| node.id.ends_with("editor.status.GoToFile"))
+                .unwrap();
+            assert!(file.actionable);
+            assert!(file.text.contains(&model.file_name), "{}", file.text);
+            assert!(snapshot.lines[area.y as usize].contains(&model.file_name));
+        }
+    }
+}
+
+#[test]
 fn markdown_reading_button_fits_the_minimum_window_in_both_languages() {
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ascii-assets/assets");
     let area = Rect::new(1, 2, 106, 16);

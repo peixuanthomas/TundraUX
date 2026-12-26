@@ -135,7 +135,14 @@ fn package_template_keeps_targets_and_confirmation_across_layouts_and_input() {
         let prepared = crate::session::localization::PreparedLanguage::load(&root, language);
         assert_eq!(prepared.snapshot.code(), language);
         let _language = i18n::enter_snapshot(prepared.snapshot);
-        for (width, height) in [(178, 46), (118, 32), (106, 16), (63, 24)] {
+        for (width, height) in [
+            (178, 46),
+            (118, 32),
+            (106, 16),
+            (63, 24),
+            (46, 16),
+            (46, 44),
+        ] {
             for method in [
                 InputMethod::Keyboard,
                 InputMethod::Mouse,

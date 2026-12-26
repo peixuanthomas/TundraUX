@@ -439,7 +439,7 @@ pub fn screen_keyboard_input_layout_with_visibility(
 ) -> ScreenKeyboardLayout {
     let reserved = if auto_admin { 14 } else { 6 };
     let height = (bounds.height / 2).min(bounds.height.saturating_sub(reserved));
-    let usable = bounds.width >= 60 && height >= 7;
+    let usable = bounds.width >= workspace_protocol::MIN_CONTENT_SIZE.width && height >= 7;
     let visible = visibility > 0 && usable;
     let mut layout = keyboard_layout(
         bounds,

@@ -680,7 +680,10 @@ struct EditorContentLayout {
 }
 
 fn editor_content_layout(inner: Rect, search_bar: Option<&EditorSearchBar>) -> EditorContentLayout {
-    let menu_height = u16::from(inner.height > 0);
+    // Keep the document viewport stable as the filename and cursor labels change.
+    let extra_row =
+        u16::from(inner.width < 64 && inner.height >= workspace_protocol::MIN_CONTENT_SIZE.height);
+    let menu_height = u16::from(inner.height > 0) + extra_row;
     let toolbar_height = if inner.height >= 10 {
         toolbar_layout(Rect::new(0, 0, inner.width, u16::MAX), None)
             .0
@@ -692,7 +695,7 @@ fn editor_content_layout(inner: Rect, search_bar: Option<&EditorSearchBar>) -> E
     } else {
         0
     };
-    let status_height = u16::from(inner.height >= 3);
+    let status_height = u16::from(inner.height >= 3) + extra_row;
     let menu_bar = Rect::new(inner.x, inner.y, inner.width, menu_height);
     let search_items = editor_search_layout(
         Rect::new(
@@ -1106,9 +1109,13 @@ fn editor_surface_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
             .saturating_sub(to_u16(vim_width).min(menu_bar.width)),
         menu_bar.y,
         to_u16(vim_width).min(menu_bar.width),
-        menu_bar.height,
+        menu_bar.height.min(1),
     );
-    let available_menu_width = vim_toggle.x.saturating_sub(menu_bar.x);
+    let available_menu_width = if menu_bar.height > 1 {
+        menu_bar.width
+    } else {
+        vim_toggle.x.saturating_sub(menu_bar.x)
+    };
     let markdown_toggle_width = if model.markdown_reading.is_some() {
         let width = to_u16(
             terminal_width(&markdown_reading_label(false))
@@ -1129,12 +1136,13 @@ fn editor_surface_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
             ..menu_bar
         },
         model.script_available,
+        menu_bar.width,
     );
     let markdown_reading_toggle = Rect::new(
         menus.last().map_or(menu_bar.x, |item| item.area.right()),
-        menu_bar.y,
+        menu_bar.bottom().saturating_sub(1),
         markdown_toggle_width,
-        menu_bar.height,
+        menu_bar.height.min(1),
     );
     let (menu_popup, menu_items) = menu_popup_layout(area, &menus, model);
     let (quick_menu_popup, quick_menu_items) = quick_menu_layout(
@@ -1194,6 +1202,7 @@ fn editor_surface_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
 
     gutter.height = canvas.height;
     let mut status_x = status_bar.x;
+    let mut status_y = status_bar.y;
     let status_items = model
         .status_actions
         .iter()
@@ -1210,13 +1219,22 @@ fn editor_surface_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
             {
                 return None;
             }
-            let width = to_u16(terminal_width(label).saturating_add(2));
-            if status_x.saturating_add(width) > status_bar.right() {
+            let mut width = to_u16(terminal_width(label).saturating_add(2));
+            if status_x.saturating_add(width) > status_bar.right()
+                && status_y + 1 < status_bar.bottom()
+            {
+                status_x = status_bar.x;
+                status_y += 1;
+            }
+            if status_bar.height > 1 && *action == EditorMenuAction::GoToFile {
+                width = width.min(status_bar.right().saturating_sub(status_x));
+            }
+            if width == 0 || status_x.saturating_add(width) > status_bar.right() {
                 return None;
             }
             let item = EditorMenuItemLayout {
                 action: *action,
-                area: Rect::new(status_x, status_bar.y, width, status_bar.height),
+                area: Rect::new(status_x, status_y, width, status_bar.height.min(1)),
                 enabled: match action {
                     EditorMenuAction::ZoomOut => {
                         model.picture_zoom.is_some_and(EditorPreviewZoom::is_zoomed)
@@ -1240,9 +1258,9 @@ fn editor_surface_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
             as u16;
         Rect::new(
             status_bar.right().saturating_sub(width),
-            status_bar.y,
+            status_y,
             width,
-            status_bar.height,
+            status_bar.height.min(1),
         )
     } else {
         Rect::default()
@@ -1372,6 +1390,7 @@ pub fn editor_search_layout(
 pub(super) fn menu_layout(
     area: Rect,
     script: bool,
+    bar_width: u16,
 ) -> (Vec<EditorMenuLayout>, Vec<EditorModeLayout>) {
     if area.is_empty() {
         return (Vec::new(), Vec::new());
@@ -1385,7 +1404,12 @@ pub(super) fn menu_layout(
     ]
     .into_iter()
     .filter(|menu| script || *menu != EditorMenu::Script)
-    .map(|menu| (menu, to_u16(terminal_width(&menu_bar_label(menu)))));
+    .map(|menu| {
+        (
+            menu,
+            to_u16(terminal_width(&menu_bar_label(menu, bar_width))),
+        )
+    });
     let mut menus = Vec::new();
     let mut x = area.x;
     for (menu, width) in menu_specs {
@@ -1394,7 +1418,7 @@ pub(super) fn menu_layout(
         }
         menus.push(EditorMenuLayout {
             menu,
-            area: Rect::new(x, area.y, width, 1),
+            area: Rect::new(x, area.bottom() - 1, width, 1),
         });
         x = x.saturating_add(width);
     }
@@ -1699,7 +1723,10 @@ pub(super) fn menu_label(menu: EditorMenu) -> String {
     }
 }
 
-pub(super) fn menu_bar_label(menu: EditorMenu) -> String {
+pub(super) fn menu_bar_label(menu: EditorMenu, bar_width: u16) -> String {
+    if bar_width < 80 {
+        return format!("{} ", menu_label(menu));
+    }
     let key = match menu {
         EditorMenu::File => "F",
         EditorMenu::Edit => "E",

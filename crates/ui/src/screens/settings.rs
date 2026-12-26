@@ -278,6 +278,7 @@ pub struct SettingsLayout {
     overlay_apply_disabled: bool,
     pub overlay_cancel: Option<Rect>,
     pub category_cards: Vec<SettingsCategoryLayout>,
+    cards: Vec<CardRows>,
     pub fields: Vec<SettingsFieldLayout>,
     /// Absolute content row, including card spacing, even when scrolled out of view.
     pub selected_field_row: Option<u16>,
@@ -354,7 +355,7 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
     if let Some(applications) = &applications {
         detail_area = applications.detail;
     }
-    let mut content_height = settings_content_height(detail_area, model);
+    let (mut cards, mut content_height) = settings_cards(detail_area, model);
     let scrollbar = (content_height > usize::from(detail_area.height)
         && detail_area.width > 0
         && detail_area.height > 0)
@@ -366,7 +367,7 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
                 detail_area.height,
             );
             detail_area.width = detail_area.width.saturating_sub(2);
-            content_height = settings_content_height(detail_area, model);
+            (cards, content_height) = settings_cards(detail_area, model);
             track
         });
     let max_scroll_offset = if scrollbar.is_some() {
@@ -414,30 +415,35 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
     let mut selected_field_row = None;
     let mut selected_field_height = 1;
     let mut y = i32::from(detail_area.y) - i32::from(scroll_offset);
-    for card in &model.cards {
-        let height = settings_card_height(card);
+    for (card, rows) in model.cards.iter().zip(&cards) {
         let mut row_y = y + i32::from(settings_card_heading(card));
         for item in &card.items {
-            let item_height = settings_item_height(item);
+            let item_height = rows.item_height(item);
             if item.field == model.selected_field {
                 selected_field_row =
                     u16::try_from(row_y - i32::from(detail_area.y) + i32::from(scroll_offset)).ok();
                 selected_field_height = item_height;
             }
-            if matches!(item.kind, SettingsControlKind::Slider { .. })
-                && let Some(layout) = SettingsSliderLayout::new(detail_area, row_y + 1, item)
+            let slider = matches!(item.kind, SettingsControlKind::Slider { .. });
+            if slider && let Some(layout) = SettingsSliderLayout::new(detail_area, row_y + 1, item)
             {
                 sliders.push(layout);
             }
-            if row_y >= i32::from(detail_area.y) && row_y < i32::from(detail_area.bottom()) {
+            if let Some((area, _)) = visible_scrolled_rect(
+                detail_area.x,
+                row_y,
+                detail_area.width,
+                if slider { 1 } else { item_height },
+                detail_area,
+            ) {
                 fields.push(SettingsFieldLayout {
                     field: item.field,
-                    area: Rect::new(detail_area.x, row_y as u16, detail_area.width, 1),
+                    area,
                 });
             }
             row_y += i32::from(item_height);
         }
-        y += i32::from(height) + 1;
+        y += i32::from(rows.height) + 1;
     }
     let update_content = model.update.as_ref().map(|update| {
         let row = (y - i32::from(detail_area.y) + i32::from(scroll_offset)) as u16;
@@ -549,6 +555,7 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
             .is_some_and(|editor| editor.validating),
         overlay_cancel: overlay_buttons.map(|buttons| buttons[1]),
         category_cards,
+        cards,
         fields,
         selected_field_row,
         selected_field_height,
@@ -749,7 +756,7 @@ pub fn render_settings_content(
         applications.render(frame, model, context);
     }
     let detail_area = layout.detail;
-    render_cards(frame, detail_area, layout.scroll_offset, model, context);
+    render_cards(frame, layout, model, context);
     if let (Some(content), Some(update)) = (&layout.update_content, &model.update) {
         content.render(frame, detail_area, update, model, context);
     }
@@ -838,15 +845,15 @@ pub(crate) fn render_settings_overlay_top(
 
 fn render_cards(
     frame: &mut Frame<'_>,
-    detail_area: Rect,
-    scroll_offset: u16,
+    settings: &SettingsLayout,
     model: &SettingsViewModel,
     context: &RenderContext,
 ) {
     let theme = &context.compatibility_theme();
-    let mut y = i32::from(detail_area.y) - i32::from(scroll_offset);
-    for (card_index, card) in model.cards.iter().enumerate() {
-        let height = settings_card_height(card);
+    let detail_area = settings.detail;
+    let mut y = i32::from(detail_area.y) - i32::from(settings.scroll_offset);
+    for (card_index, (card, layout)) in model.cards.iter().zip(&settings.cards).enumerate() {
+        let height = layout.height;
         Surface::new().render_scrolled_frame(frame, detail_area, y, height, context);
         let heading = settings_card_heading(card);
         if heading > 0 {
@@ -866,28 +873,16 @@ fn render_cards(
             y += i32::from(height) + 1;
             continue;
         };
-        let value_width = card
-            .items
-            .iter()
-            .map(settings_control_width)
-            .max()
-            .unwrap_or(0)
-            .min(if model.selected_category == SettingsCategory::Update {
-                let label_width = card
-                    .items
-                    .iter()
-                    .map(|item| terminal_width(&item.label))
-                    .max()
-                    .unwrap_or(0) as u16;
-                visible_rows.width.saturating_sub(label_width + 1)
-            } else {
-                visible_rows.width / 2
-            });
+        let value_width = if layout.stacked {
+            0
+        } else {
+            layout.value_width
+        };
         let rows = card
             .items
             .iter()
             .flat_map(|item| {
-                (0..settings_item_height(item)).map(|row| {
+                (0..layout.item_height(item)).map(|row| {
                     vec![
                         if row == 0 {
                             item.label.clone()
@@ -906,7 +901,7 @@ fn render_cards(
             .iter()
             .scan(0usize, |row, item| {
                 let start = *row;
-                *row += usize::from(settings_item_height(item));
+                *row += usize::from(layout.item_height(item));
                 Some((item, start))
             })
             .find_map(|(item, row)| {
@@ -924,7 +919,7 @@ fn render_cards(
                     } else {
                         ComponentTone::Muted
                     },
-                    usize::from(settings_item_height(item)),
+                    usize::from(layout.item_height(item)),
                 )
             })
             .collect();
@@ -948,7 +943,7 @@ fn render_cards(
             .items
             .iter()
             .flat_map(|item| {
-                (0..settings_item_height(item)).map(|row| {
+                (0..layout.item_height(item)).map(|row| {
                     if row == 0 {
                         format!("{:?}", item.field)
                     } else {
@@ -964,7 +959,7 @@ fn render_cards(
         let mut next_row_y = y + i32::from(heading);
         for item in &card.items {
             let row_y = next_row_y;
-            next_row_y += i32::from(settings_item_height(item));
+            next_row_y += i32::from(layout.item_height(item));
             if matches!(item.kind, SettingsControlKind::Slider { .. })
                 && let Some(slider) = SettingsSliderLayout::new(detail_area, row_y + 1, item)
             {
@@ -975,6 +970,7 @@ fn render_cards(
                     theme,
                 );
             }
+            let row_y = row_y + i32::from(layout.stacked);
             if row_y < i32::from(detail_area.y) || row_y >= i32::from(detail_area.bottom()) {
                 continue;
             }
@@ -982,9 +978,9 @@ fn render_cards(
             render_settings_control(
                 frame,
                 Rect::new(
-                    row.right().saturating_sub(value_width),
+                    row.right().saturating_sub(layout.value_width),
                     row.y,
-                    value_width,
+                    layout.value_width,
                     row.height,
                 ),
                 item,
@@ -996,17 +992,20 @@ fn render_cards(
     }
 }
 
-fn settings_content_height(detail: Rect, model: &SettingsViewModel) -> usize {
+fn settings_cards(detail: Rect, model: &SettingsViewModel) -> (Vec<CardRows>, usize) {
     let mut next_row = 0u16;
     let mut height = 0u16;
+    let mut cards = Vec::with_capacity(model.cards.len());
     for card in &model.cards {
-        height = next_row.saturating_add(settings_card_height(card));
+        let rows = CardRows::new(card, detail.width, model.selected_category);
+        height = next_row.saturating_add(rows.height);
         next_row = height.saturating_add(1);
+        cards.push(rows);
     }
     if let Some(update) = &model.update {
         height = height.max(SettingsUpdateLayout::new(detail, 0, next_row, update).end_row);
     }
-    usize::from(height)
+    (cards, usize::from(height))
 }
 
 fn render_update_confirmation(
@@ -1162,20 +1161,59 @@ fn settings_control_width(item: &SettingsItemViewModel) -> u16 {
     label_width.saturating_add(component_padding)
 }
 
-fn settings_item_height(item: &SettingsItemViewModel) -> u16 {
-    if matches!(item.kind, SettingsControlKind::Slider { .. }) {
-        3
-    } else {
-        1
-    }
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CardRows {
+    height: u16,
+    value_width: u16,
+    stacked: bool,
 }
 
-fn settings_card_height(card: &SettingsCardViewModel) -> u16 {
-    card.items
-        .iter()
-        .map(settings_item_height)
-        .sum::<u16>()
-        .saturating_add(settings_card_heading(card))
+impl CardRows {
+    fn new(card: &SettingsCardViewModel, width: u16, category: SettingsCategory) -> Self {
+        let label = card
+            .items
+            .iter()
+            .map(|item| terminal_width(&item.label))
+            .max()
+            .unwrap_or(0);
+        let value = card
+            .items
+            .iter()
+            .map(settings_control_width)
+            .max()
+            .unwrap_or(0);
+        let label = u16::try_from(label).unwrap_or(u16::MAX);
+        // The table leaves two columns after each label and one before the control.
+        let remaining = width.saturating_sub(label.saturating_add(3));
+        let stacked = category != SettingsCategory::Update
+            && remaining > 0
+            && value > remaining
+            && value <= width;
+        let value_width = if category == SettingsCategory::Update {
+            value.min(width.saturating_sub(label.saturating_add(1)))
+        } else if stacked {
+            value
+        } else {
+            value.min(remaining.max(width / 2))
+        };
+        let mut rows = Self {
+            height: settings_card_heading(card),
+            value_width,
+            stacked,
+        };
+        for item in &card.items {
+            rows.height = rows.height.saturating_add(rows.item_height(item));
+        }
+        rows
+    }
+
+    fn item_height(&self, item: &SettingsItemViewModel) -> u16 {
+        if matches!(item.kind, SettingsControlKind::Slider { .. }) {
+            3
+        } else {
+            1 + u16::from(self.stacked)
+        }
+    }
 }
 
 fn settings_card_heading(card: &SettingsCardViewModel) -> u16 {

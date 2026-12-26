@@ -221,7 +221,7 @@ fn render_menu_bar(
             frame,
             item.area,
             format!("editor.menu.{:?}", item.menu),
-            menu_bar_label(item.menu),
+            menu_bar_label(item.menu, layout.menu_bar.width),
             active,
             false,
             menu_theme,
@@ -235,10 +235,6 @@ fn render_menu_bar(
         .with_current(item.mode == model.mode)
         .render_inline_frame(frame, item.area, menu_theme);
     }
-    let mut start = layout
-        .menus
-        .last()
-        .map_or(layout.menu_bar.x, |item| item.area.right());
     if let Some(reading) = model.markdown_reading
         && !layout.markdown_reading_toggle.is_empty()
     {
@@ -249,8 +245,12 @@ fn render_menu_bar(
         .with_current(reading);
         button.set_focused(model.focus == EditorFocus::MarkdownReadingToggle);
         button.render_inline_frame(frame, layout.markdown_reading_toggle, menu_theme);
-        start = layout.markdown_reading_toggle.right();
     }
+    let start = if layout.menu_bar.height > 1 {
+        layout.menu_bar.x
+    } else {
+        layout.markdown_reading_toggle.right()
+    };
     let mut title = model
         .status_message
         .clone()
@@ -275,7 +275,7 @@ fn render_menu_bar(
             start,
             layout.menu_bar.y,
             layout.vim_toggle.x.saturating_sub(start),
-            layout.menu_bar.height,
+            1,
         ),
     );
     if model.vim_available {
@@ -719,10 +719,12 @@ fn render_status_bar(
             &status_theme,
         );
     }
-    let start = layout
+    let (start, y) = layout
         .status_items
         .last()
-        .map_or(layout.status_bar.x, |item| item.area.right());
+        .map_or((layout.status_bar.x, layout.status_bar.y), |item| {
+            (item.area.right(), item.area.y)
+        });
     let right_edge = if layout.reload_button.is_empty() {
         layout.status_bar.right()
     } else {
@@ -765,7 +767,7 @@ fn render_status_bar(
         Paragraph::new(fit_text(&status.join("  "), usize::from(remaining)))
             .alignment(HorizontalAlignment::Right)
             .style(style),
-        Rect::new(start, layout.status_bar.y, remaining, 1),
+        Rect::new(start, y, remaining, 1),
     );
 }
 

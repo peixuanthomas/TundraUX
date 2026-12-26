@@ -46,7 +46,7 @@ fn ordinary_explorer_keeps_common_actions_and_rows_without_an_outer_box() {
 
 #[test]
 fn save_picker_shows_browsable_rows_filename_and_actions_together() {
-    for (width, height) in [(140, 40), (108, 20)] {
+    for (width, height) in [(140, 40), (108, 20), (46, 18), (46, 46)] {
         let mut model = sample_model();
         let mut input =
             ui::components::TextInput::new("save.filename").with_horizontal_scroll(true);
@@ -380,9 +380,15 @@ fn explorer_toolbar_uses_only_the_commands_supplied_by_the_app() {
 #[test]
 fn explorer_toolbar_keeps_every_action_at_supported_widths() {
     let model = sample_model();
-    for width in [50, 72, 95, 96, 110] {
+    for width in [46, 50, 52, 72, 95, 96, 110] {
         let layout = explorer_layout(Rect::new(0, 0, width, 20), &model);
-        assert_eq!(layout.path_bar.bottom(), layout.search.y);
+        let toolbar_y = layout.path_bar.bottom();
+        assert!(layout.search.y >= toolbar_y);
+        assert!(layout.search.width >= 20);
+        assert_eq!(
+            layout.hit_test(layout.search.x, layout.search.y),
+            Some(ExplorerHitTarget::Search)
+        );
         assert!(layout.table.y >= layout.search.bottom());
         assert_eq!(
             layout.hit_test(layout.address_button.x, layout.address_button.y),
@@ -404,10 +410,14 @@ fn explorer_toolbar_keeps_every_action_at_supported_widths() {
             "toolbar actions at width {width}"
         );
         assert!(layout.toolbar_buttons.iter().all(|button| {
-            if button.action == ExplorerToolbarAction::Refresh {
-                button.area.y == layout.search.y && button.area.right() < layout.search.x
-            } else if button.action == ExplorerToolbarAction::Subfolders {
-                button.area.y == layout.search.y && button.area.x >= layout.search.right()
+            if matches!(
+                button.action,
+                ExplorerToolbarAction::Refresh | ExplorerToolbarAction::Subfolders
+            ) {
+                button.area.y == toolbar_y
+                    && button.area.intersection(layout.search).is_empty()
+                    && layout.hit_test(button.area.x, button.area.y)
+                        == Some(ExplorerHitTarget::Toolbar(button.action))
             } else {
                 button.area.y == layout.path_bar.y && button.area.right() < layout.address_input.x
             }

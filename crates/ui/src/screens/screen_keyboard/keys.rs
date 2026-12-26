@@ -95,7 +95,8 @@ pub(super) fn append_keys(
         .max(104);
     layout.compact = layout.keyboard.width < main_width + nav_width + hide_width + 2;
     let compact_functions = layout.compact && section == ScreenKeyboardSection::Functions;
-    let row_count = if layout.compact && !compact_functions {
+    let split_modifiers = input && layout.keyboard.width < 60;
+    let row_count = if layout.compact && !compact_functions && !split_modifiers {
         5
     } else {
         6
@@ -126,6 +127,19 @@ pub(super) fn append_keys(
         })
         .collect::<Vec<_>>();
     if layout.compact {
+        if split_modifiers {
+            // Keep Paste and Hide legible at both ends of the bottom row.
+            let modifiers = letters[4]
+                .extract_if(.., |(key, _)| {
+                    matches!(key, LeftCtrl | Alt | RightAlt | RightCtrl)
+                })
+                .collect::<KeyRow>();
+            let mut row = rows[4];
+            if compact_functions {
+                row.width = row.width.saturating_sub(nav_width + 1);
+            }
+            append_row(&mut layout.buttons, row, &modifiers, bordered);
+        }
         letters[4].push((
             if compact_functions {
                 Letters
@@ -138,16 +152,25 @@ pub(super) fn append_keys(
             letters[4].push((ToggleKeyboard, 6));
         }
         if compact_functions {
-            append_functions(layout, rows[0]);
+            if split_modifiers {
+                append_row(&mut layout.buttons, rows[0], &functions, bordered);
+            } else {
+                append_functions(layout, rows[0]);
+            }
             let width = nav_width.min(area.width);
             let nav = Rect::new(area.right() - width, area.y, width, area.height);
             append_navigation(layout, nav, &rows, 3, 4);
-            append_row(&mut layout.buttons, rows[5], &letters[4], bordered);
         } else {
-            for (row, keys) in rows.iter().zip(&letters) {
+            for (row, keys) in rows.iter().zip(&letters[..4]) {
                 append_row(&mut layout.buttons, *row, keys, bordered);
             }
         }
+        append_row(
+            &mut layout.buttons,
+            rows[row_count - 1],
+            &letters[4],
+            bordered,
+        );
     } else {
         let main = Rect::new(
             area.x,
