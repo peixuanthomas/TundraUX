@@ -419,7 +419,7 @@ impl super::list::ListService for ExampleService {
 }
 
 applications! {
-    "command-line", app_command_line, Terminal => Entry::CommandLine, ALL + Preferences [Terminal];
+    "command-line", app_command_line, Terminal => Entry::CommandLine, ALL + Preferences [Terminal, LaunchCatalog];
     "system-status", app_system_status, Dashboard => Entry::SystemStatus, ALL, 14 [Diagnostics];
     "music", app_music, Player => Entry::Music, DESKTOP [Playback];
     "users", app_users, Table => Entry::Management(ManagementKind::Users), LINUX, 8;

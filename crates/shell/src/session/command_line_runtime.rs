@@ -77,7 +77,7 @@ pub struct CommandLineHost {
     child_mouse_buttons: Vec<ui::MouseButton>,
     reader_tasks: ManagedTaskGroup,
     history: Option<platform::task_history::TaskRecorder>,
-    lifecycle_file: Option<tempfile::TempPath>,
+    prompt: Option<startup::EmbeddedPrompt>,
 }
 
 impl CommandLineHost {
@@ -109,7 +109,7 @@ impl CommandLineHost {
             clipboard: TerminalClipboard::default(),
             child_mouse_buttons: Vec::new(),
             history: None,
-            lifecycle_file: None,
+            prompt: None,
             reader_tasks: watchdog
                 .child_component(ComponentId::from_static("command-line"))
                 .task_group("pty-reader"),
@@ -141,7 +141,7 @@ impl CommandLineHost {
         self.child_mouse_buttons.clear();
         self.clipboard.clear();
         self.focused = false;
-        self.lifecycle_file = None;
+        self.prompt = None;
         let size = (self.ui_snapshot.columns, self.ui_snapshot.rows);
         let platform = Arc::clone(platform);
         let username = username.to_owned();
@@ -164,7 +164,7 @@ impl CommandLineHost {
     }
 
     fn start_failed(&mut self, error: io::Error) {
-        self.lifecycle_file = None;
+        self.prompt = None;
         self.app_mut().update(TerminalEvent::Failed);
         let program = self
             .app()
@@ -196,11 +196,11 @@ impl CommandLineHost {
         };
         self.history = history;
         match result {
-            Ok((pty, lifecycle_file)) => {
+            Ok((pty, prompt)) => {
                 let pending = std::mem::take(&mut start.input);
                 let (snapshot, revision) = pty.ui_snapshot_with_revision();
                 self.install_snapshot(snapshot, revision);
-                self.lifecycle_file = lifecycle_file;
+                self.prompt = prompt;
                 self.state = CommandLineHostState::Running(pty);
                 let focused = std::mem::take(&mut self.focused);
                 self.set_focused(focused);
@@ -293,12 +293,12 @@ impl CommandLineHost {
             }
         }
 
-        let lifecycle_file = self.lifecycle_file.take();
+        let prompt = self.prompt.take();
         if self.app().page().program.is_none() && status.code == crate::cli::lifecycle::EXIT_CODE {
-            let result = lifecycle_file
+            let result = prompt
                 .as_ref()
                 .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))
-                .and_then(|path| crate::cli::lifecycle::read(path));
+                .and_then(|prompt| crate::cli::lifecycle::read(&prompt.lifecycle_file));
             match result {
                 Ok(request) => {
                     if let Some(history) = &self.history {
@@ -505,7 +505,7 @@ impl CommandLineHost {
         }
         let previous = std::mem::replace(&mut self.state, CommandLineHostState::Inactive);
         drop(previous);
-        self.lifecycle_file = None;
+        self.prompt = None;
         self.output = None;
         self.child_mouse_buttons.clear();
         self.install_blank_snapshot();
@@ -664,7 +664,7 @@ impl CommandLineHost {
                 self.output = Some(output);
             }
         }
-        self.lifecycle_file = None;
+        self.prompt = None;
     }
 
     fn refresh_snapshot(&mut self) {
@@ -963,6 +963,19 @@ impl CommandLineHosts {
             changed |= host.poll_start();
             let was_running = host.is_running();
             let event = host.poll();
+            if let Some(prompt) = &mut host.prompt
+                && let CommandLineHostState::Running(pty) = &host.state
+            {
+                prompt.poll_open(pty, |name| {
+                    if !self.window_focused
+                        || state.active_page_id() != *id
+                        || !state.interactive_overlays().is_empty()
+                    {
+                        return Err(i18n::tr!("shell-lifecycle-unavailable"));
+                    }
+                    state.open_command_line_app(name, platform.as_ref())
+                });
+            }
             if let CommandLineHostState::Stopped { pending_error } = &mut host.state
                 && let Some(error) = pending_error.take()
             {

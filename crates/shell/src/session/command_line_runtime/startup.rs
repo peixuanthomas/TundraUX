@@ -1,13 +1,77 @@
 use super::*;
+use crate::cli::open;
+use platform::shell_control::{LocalConnection, LocalListener};
 use platform::task_history::{HistoryStore, TaskStatus, TaskSummary};
 use std::sync::mpsc;
 use watchdog::{TaskId, TaskSpec};
+use workspace_protocol::transport::Framed;
 
 const MAX_PENDING_INPUT_BYTES: usize = 4 * 1024 * 1024;
 
+pub(super) struct EmbeddedPrompt {
+    pub(super) lifecycle_file: tempfile::TempPath,
+    listener: LocalListener,
+    peer: Option<Framed<LocalConnection>>,
+}
+
+impl std::fmt::Debug for EmbeddedPrompt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EmbeddedPrompt").finish_non_exhaustive()
+    }
+}
+
+impl EmbeddedPrompt {
+    fn new(lifecycle_file: tempfile::TempPath, config: &mut PtyConfig) -> io::Result<Self> {
+        #[cfg(unix)]
+        let endpoint = lifecycle_file.with_extension("sock");
+        #[cfg(windows)]
+        let endpoint = Path::new(lifecycle_file.file_name().unwrap());
+        let endpoint = endpoint.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+        let listener = LocalListener::bind(endpoint)?;
+        let address = serde_json::to_string(&(std::process::id(), endpoint))?;
+        config.env.push((open::ENDPOINT_ENV.into(), address.into()));
+        Ok(Self {
+            lifecycle_file,
+            listener,
+            peer: None,
+        })
+    }
+
+    pub(super) fn poll_open(
+        &mut self,
+        pty: &PtyProcess,
+        open: impl FnOnce(&str) -> Result<(), String>,
+    ) {
+        let peer = if let Some(peer) = &mut self.peer {
+            peer
+        } else {
+            let Ok(connection) = self.listener.accept() else {
+                return;
+            };
+            // Programs run by the prompt inherit its environment but cannot open windows.
+            let Ok(pid) = connection.peer_pid() else {
+                return;
+            };
+            if pty.process_id().ok().flatten() != Some(pid) {
+                return;
+            }
+            self.peer.insert(Framed::new(connection, open::MAX_BYTES))
+        };
+        match peer.poll::<String>() {
+            Ok(names) if names.is_empty() => {}
+            Ok(names) if names.len() == 1 => {
+                if peer.queue(&open(&names[0])).is_err() {
+                    self.peer = None;
+                }
+            }
+            _ => self.peer = None,
+        }
+    }
+}
+
 type StartResult = (
     Option<TaskRecorder>,
-    io::Result<(PtyProcess, Option<tempfile::TempPath>)>,
+    io::Result<(PtyProcess, Option<EmbeddedPrompt>)>,
 );
 
 #[derive(Debug)]
@@ -23,7 +87,7 @@ impl PendingStart {
         tasks: &ManagedTaskGroup,
         history: Option<HistoryStore>,
         launch: Option<&ExternalTerminalLaunch>,
-        config: impl FnOnce() -> io::Result<(PtyConfig, Option<tempfile::TempPath>)> + Send + 'static,
+        config: impl FnOnce() -> io::Result<(PtyConfig, Option<EmbeddedPrompt>)> + Send + 'static,
     ) -> io::Result<Self> {
         let record = history.map(|store| {
             let (source, name) = match launch {
@@ -59,12 +123,12 @@ impl PendingStart {
                     )
                     .ok()
                 });
-                let process = config().and_then(|(config, lifecycle_file)| {
+                let process = config().and_then(|(config, prompt)| {
                     if stop.load(Ordering::Acquire) {
                         return Err(io::ErrorKind::Interrupted.into());
                     }
                     PtyProcess::spawn_recorded(config, &readers, history.clone())
-                        .map(|process| (process, lifecycle_file))
+                        .map(|process| (process, prompt))
                 });
                 platform::task_events::notify();
                 if let Err(mpsc::SendError((history, process))) = tx.send((history, process)) {
@@ -122,7 +186,7 @@ pub(super) fn pty_config(
     directory: Option<&Path>,
     external: Option<&ExternalTerminalLaunch>,
     size: (u16, u16),
-) -> io::Result<(PtyConfig, Option<tempfile::TempPath>)> {
+) -> io::Result<(PtyConfig, Option<EmbeddedPrompt>)> {
     let program = match external {
         Some(launch) => launch.program.clone(),
         None => std::env::current_exe()?,
@@ -130,7 +194,7 @@ pub(super) fn pty_config(
     let mut config = PtyConfig::new(program);
     config.columns = size.0;
     config.rows = size.1;
-    let lifecycle_file = if let Some(external) = external {
+    let prompt = if let Some(external) = external {
         config.args = external.args.iter().map(Into::into).collect();
         None
     } else {
@@ -181,7 +245,7 @@ pub(super) fn pty_config(
             crate::cli::lifecycle::REQUEST_ENV.into(),
             file.path().as_os_str().to_owned(),
         ));
-        Some(file.into_temp_path())
+        Some(EmbeddedPrompt::new(file.into_temp_path(), &mut config)?)
     };
     if let Some(directory) = directory {
         config.cwd = Some(directory.to_path_buf());
@@ -197,5 +261,5 @@ pub(super) fn pty_config(
             config.cwd = Some(documents.to_path_buf());
         }
     }
-    Ok((config, lifecycle_file))
+    Ok((config, prompt))
 }

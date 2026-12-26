@@ -121,6 +121,20 @@ Select a shell for new built-in sessions under **Settings → Applications → C
 
 Each embedded Command Line page has its own child terminal and directory. The prompt shows the current absolute path, and command-completion markers remain in scrollback. A normal `exit` closes the current page; the Back button only cleans up the current instance.
 
+## Opening an app in a new window
+
+In the built-in Command Line, enter `/open <appname>` to open an app and keep your current prompt, directory and environment. Use an app ID or the full name shown in the split window list. Matching ignores case. Tab completes built-in app IDs.
+
+```sh
+/open editor
+/open "Command Line"
+/open 设置
+```
+
+The last example uses the Chinese display name for Settings. The ID `settings` works in either language. You can also open a saved Launcher command or a program configured to run in an embedded terminal. If several saved entries have the same name, use the entry ID or rename one in Launcher.
+
+Each request starts a new window, except that Browser and Music switch to their running window when available. Use `/open --help` or `/help open` for help.
+
 ## Closing and restarting TundraUX
 
 In the built-in Command Line, use the following commands to close or restart the current TundraUX session.

@@ -243,6 +243,92 @@ impl Drop for User {
 }
 
 #[test]
+fn command_line_opens_new_windows_and_keeps_the_original_prompt() {
+    let user = User::new("open");
+    fs::create_dir_all(&user.root).unwrap();
+    let config = user.root.join("open.toml");
+    fs::write(
+        &config,
+        r#"schema_version = 3
+[[launcher.entries]]
+id = "sample"
+[launcher.entries.custom]
+name = "测试 Tool"
+command = "echo CUSTOM_WINDOW"
+wait_for_enter = true
+"#,
+    )
+    .unwrap();
+    let _terminal = user.start(Some(&config));
+    user.home();
+    user.open("Launcher", false);
+    user.open("Command Line", true);
+    let prompt = user.until("Command Line prompt", |f| {
+        f["page"] == "CommandLine" && f["lines"].to_string().contains(" >>")
+    });
+    let title = |frame: &Value| {
+        frame["nodes"].as_array()?.iter().find(|node| {
+            node["id"]
+                .as_str()
+                .is_some_and(|id| id.contains("workspace.title."))
+                && node["selected"] == true
+        })?["id"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    let source = title(&prompt).unwrap();
+    let submit = |command: &str| {
+        assert_eq!(user.ui(&["text", command])["ok"], true);
+        assert_eq!(user.ui(&["key", "Enter"])["ok"], true);
+    };
+    let refocus = || {
+        assert_eq!(user.ui(&["click", "--id", &source])["ok"], true);
+        user.until("original prompt", |f| title(f).as_ref() == Some(&source));
+    };
+    submit("/open missing-app");
+    user.until("unknown app", |f| {
+        f["lines"].to_string().contains("No available app")
+    });
+    let mut previous = None;
+    for (app, page, reuse) in [
+        ("settings", "Settings", false),
+        ("Settings", "Settings", false),
+        ("browser", "Browser", false),
+        ("browser", "Browser", true),
+    ] {
+        submit(&format!("/open {app}"));
+        let opened = user.until(app, |f| f["page"] == page && title(f).is_some());
+        assert!(
+            opened["nodes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|node| node["id"] == source)
+        );
+        let target = title(&opened).unwrap();
+        assert_ne!(target, source);
+        assert_eq!(previous.as_ref() == Some(&target), reuse);
+        previous = Some(target);
+        refocus();
+    }
+    for command in ["/open \"测试 Tool\"", "/open sample"] {
+        submit(command);
+        let opened = user.until("custom app", |f| {
+            f["lines"].to_string().contains("CUSTOM_WINDOW") && title(f).is_some()
+        });
+        let target = title(&opened).unwrap();
+        assert_ne!(target, source);
+        assert_ne!(previous.as_ref(), Some(&target));
+        previous = Some(target);
+        refocus();
+    }
+    submit("/help");
+    user.until("original prompt still accepts commands", |f| {
+        f["lines"].to_string().contains("TundraUX commands")
+    });
+}
+
+#[test]
 fn command_line_restarts_with_new_launch_options_and_shuts_down_only_its_session() {
     let source = User::new("lifecycle-source");
     let target = User::new("lifecycle-target");

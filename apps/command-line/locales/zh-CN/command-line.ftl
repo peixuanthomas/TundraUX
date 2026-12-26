@@ -15,9 +15,15 @@ app-command-line-help-interrupt = 在内置命令行中，未选中文字时中�
 app-command-line-help-terminal-native = F1 和 Esc 交给终端里的程序
 
 app-command-line-lifecycle-help = 当前 TundraUX 会话：
+    /open <appname>  在新窗口中打开应用
     /shutdown [--delay SECONDS]  关闭 TundraUX
     /reboot [--delay SECONDS] [启动参数]  重启 TundraUX
-    使用 /shutdown --help 或 /reboot --help 查看详情。
+    在命令后加 --help 查看详情。
+app-command-line-open-help = 用法：/open <appname>
+    输入应用 ID 或分屏列表中的完整名称，例如 /open editor 或 /open 命令行。
+    如果浏览器或音乐已经打开，会切回原窗口。
+app-command-line-open-unknown = 找不到匹配的可用应用，请检查分屏列表中的名称。
+app-command-line-open-ambiguous = 有多个同名应用，请输入应用 ID，或在启动器中修改名称。
 app-command-line-shutdown-help = 用法：/shutdown [--delay SECONDS]
     关闭当前 TundraUX 会话。延迟以整秒计，默认为 0。等待期间关闭命令行可取消操作。
 app-command-line-reboot-help = 用法：/reboot [--delay SECONDS] [--user NAME] [--config FILE] [--set FIELD=VALUE]...

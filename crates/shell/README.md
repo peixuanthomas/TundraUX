@@ -12,6 +12,8 @@ The wizard takes its initial focus from the enabled fields and actions of the cu
 
 The built-in management apps provide device administration and task interaction. The toolbar and the More menu share disabled reasons. The menu exposes the reason in the label read by UI automation. Launcher and AppHost both check the current session’s `ExecuteCommandLine` permission before opening Command Line. The terminal runs as the signed-in system user. Press Tab to accept the gray completion at the cursor. The hint in parentheses disappears when the text is inserted.
 
+In Command Line, [`/open <appname>`](docs/commands.md#opening-an-app-in-a-new-window) requests a new window by app ID or display name. The host accepts requests from its own embedded prompt, checks the same catalog as the split chooser and uses the normal Launcher checks for saved commands. Browser and Music share their existing windows.
+
 The built-in `/shutdown` and `/reboot` commands request a normal workspace close, optionally after a delay. Reboot accepts new launch options for the replacement Shell, with validation before the current session closes.
 
 ## Opening files and media

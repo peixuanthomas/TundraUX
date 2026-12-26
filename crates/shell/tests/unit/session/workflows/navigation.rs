@@ -99,6 +99,63 @@ fn command_line_open_requires_size_and_routes_ctrl_c_to_the_terminal_host() {
 }
 
 #[test]
+fn command_line_open_uses_the_available_window_catalog() {
+    use crate::session::window_launch::{WindowApplication, WindowOwner};
+
+    let platform = platform::native_platform();
+    let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
+    set_test_auth_role(&mut state, UserRole::Admin);
+    state.platform_kind = platform.kind();
+    state.window_owner = WindowOwner::View(WindowApplication::CommandLine);
+    state.open_command_line();
+    let mut config = state.app.storage_config().clone();
+    config.launcher.entries.push(storage::LauncherEntryRecord {
+        id: "external".into(),
+        name: Some("Outside".into()),
+        ..Default::default()
+    });
+    for id in ["one", "two"] {
+        config.launcher.entries.push(storage::LauncherEntryRecord {
+            id: id.into(),
+            custom: Some(storage::LauncherCustomCommand {
+                name: "Custom Tool".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+    state.replace_storage_config(config);
+    let (_, language) = state.prepare_language("zh-CN").unwrap();
+    state.language = Arc::new(language.snapshot);
+    for name in ["设置", "SETTINGS", "builtin.settings"] {
+        state
+            .open_command_line_app(name, platform.as_ref())
+            .unwrap();
+        assert_eq!(
+            state.window_launches.pop_front(),
+            Some(WindowRequest::Open {
+                launch: WindowLaunch::Builtin(WindowApplication::Settings),
+                new_session: true,
+            })
+        );
+    }
+    for name in [
+        "set", "home", "launcher", "setup", "example", "Outside", "external",
+    ] {
+        let error = state
+            .open_command_line_app(name, platform.as_ref())
+            .unwrap_err();
+        assert!(error.contains("找不到"), "{error}");
+    }
+    let error = state
+        .open_command_line_app("custom tool", platform.as_ref())
+        .unwrap_err();
+    assert!(error.contains("同名"), "{error}");
+    assert!(state.window_launches.is_empty());
+    assert_eq!(state.active_screen(), ShellScreen::CommandLine);
+}
+
+#[test]
 fn command_line_keeps_the_shell_clock_button_visible_and_clickable() {
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
     set_test_auth_role(&mut state, UserRole::Admin);

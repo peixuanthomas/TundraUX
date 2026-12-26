@@ -99,13 +99,12 @@ impl Workspace {
             choices.insert(key, Choice::Application(launch));
         }
         for entry in &state.app.storage_config().launcher.entries {
-            let managed = entry.custom.is_some() || entry.terminal.is_some();
             let key = format!("launcher.{}", entry.id);
             items.push(
                 SelectionListItem::new(key.as_str(), launch_service::launcher_entry_name(entry))
                     .with_hint(entry.path.clone())
                     .with_group(&group)
-                    .disabled(!managed || !state.can_execute_command_line()),
+                    .disabled(!state.can_open_launcher_window(entry)),
             );
             choices.insert(key, Choice::Launcher(entry.id.clone()));
         }

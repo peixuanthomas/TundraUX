@@ -30,6 +30,7 @@ fn run_repl(test: &str, input: &str, embedded: bool) -> Output {
         .env_remove("TUNDRA_COMMAND_LINE_STARTUP_HINT")
         .env_remove("TUNDRA_COMMAND_LINE_LANGUAGE")
         .env_remove("TUNDRA_COMMAND_LINE_LIFECYCLE_REQUEST")
+        .env_remove("TUNDRA_COMMAND_LINE_OPEN")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -137,6 +138,31 @@ fn repl_defaults_to_system_commands_and_hints_do_not_execute_alternatives() {
         );
         assert!(!stdout.contains("默认执行系统命令"), "{stdout}");
         assert!(!stderr.contains("这可能是"), "{stderr}");
+    }
+}
+
+#[test]
+fn open_is_an_embedded_command_and_keeps_the_prompt_alive() {
+    run_child_if_requested();
+    for embedded in [true, false] {
+        let output = run_repl(
+            "open_is_an_embedded_command_and_keeps_the_prompt_alive",
+            "/help\n/open --help\n/help open\n/open\n/open \"Command Line\"\necho STILL_HERE\nexit\n",
+            embedded,
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success() && stdout.contains("STILL_HERE"));
+        if embedded {
+            assert!(stdout.matches("/open <appname>").count() >= 3, "{stdout}");
+            assert!(
+                stderr.contains("not connected to a TundraUX session"),
+                "{stderr}"
+            );
+        } else {
+            assert!(!stdout.contains("/open <appname>"));
+            assert!(stderr.contains("unknown command: open"), "{stderr}");
+        }
     }
 }
 

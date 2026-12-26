@@ -124,6 +124,30 @@ fn removed_device_commands_have_no_ux_completions() {
 }
 
 #[test]
+fn open_suggests_builtin_app_ids_only_in_command_line() {
+    for (line, word) in [
+        ("/op", "/open"),
+        ("/help op", "open"),
+        ("/open edi", "editor"),
+    ] {
+        assert_eq!(command_completions(line, line.len(), &[], true).1, [word]);
+        assert!(
+            !command_completions(line, line.len(), &[], false)
+                .1
+                .iter()
+                .any(|s| s == word)
+        );
+    }
+    let suggestions = command_completions("/open ", 6, &[], true).1;
+    assert!(suggestions.iter().any(|s| s == "command-line"));
+    assert!(
+        !suggestions
+            .iter()
+            .any(|s| matches!(s.as_str(), "home" | "setup" | "launcher" | "example"))
+    );
+}
+
+#[test]
 fn lifecycle_commands_complete_only_for_the_embedded_repl() {
     for embedded in [false, true] {
         let roots = command_completions("/", 1, &[], embedded).1;

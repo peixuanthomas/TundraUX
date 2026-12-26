@@ -15,9 +15,15 @@ app-command-line-help-interrupt = Interrupt the built-in command line's current 
 app-command-line-help-terminal-native = F1 and Esc go to the program in the terminal
 
 app-command-line-lifecycle-help = Current TundraUX session:
+    /open <appname>  Open an app in a new window
     /shutdown [--delay SECONDS]  Close TundraUX
     /reboot [--delay SECONDS] [launch options]  Restart TundraUX
-    Use /shutdown --help or /reboot --help for details.
+    Add --help to a command for details.
+app-command-line-open-help = Usage: /open <appname>
+    Enter an app ID or the full name shown in the split window list. Examples include /open editor and /open "Command Line".
+    If Browser or Music is already open, switch to its window.
+app-command-line-open-unknown = No available app matches this name. Check the split window list.
+app-command-line-open-ambiguous = Several apps have this name. Enter an app ID or rename a shortcut in Launcher.
 app-command-line-shutdown-help = Usage: /shutdown [--delay SECONDS]
     Close the current TundraUX session. The delay is in whole seconds and defaults to 0. Close Command Line during the wait to cancel.
 app-command-line-reboot-help = Usage: /reboot [--delay SECONDS] [--user NAME] [--config FILE] [--set FIELD=VALUE]...

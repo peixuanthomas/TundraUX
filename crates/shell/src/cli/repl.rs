@@ -358,6 +358,11 @@ where
             continue;
         }
 
+        if embedded && let Some(code) = super::open::run(&arguments) {
+            report_command_status(embedded, code);
+            continue;
+        }
+
         if embedded
             && let Some(command) = lifecycle::parse(
                 &arguments,

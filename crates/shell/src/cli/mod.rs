@@ -5,6 +5,7 @@ pub(crate) use commands::logs as logs_command;
 pub use logs_command::{LogsAction, LogsFormat, LogsVerb};
 mod arguments;
 pub(crate) mod lifecycle;
+pub(crate) mod open;
 pub(crate) use commands::asset as asset_command;
 pub(crate) use commands::config as config_command;
 pub(crate) use commands::debug as debug_command;

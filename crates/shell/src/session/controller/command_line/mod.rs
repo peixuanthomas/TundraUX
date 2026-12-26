@@ -12,6 +12,46 @@ pub(in crate::session) fn command_line_authorization(
 }
 
 impl ShellSession {
+    pub(in crate::session) fn open_command_line_app(
+        &mut self,
+        name: &str,
+        platform: &dyn Platform,
+    ) -> Result<(), String> {
+        let _language = i18n::enter_snapshot(self.language.clone());
+        let name = name.trim().to_lowercase();
+        let builtin = crate::process_host::registry::find(&name);
+        if let Some(app) = self
+            .available_built_in_applications()
+            .into_iter()
+            .find(|app| {
+                builtin.is_some_and(|item| item.descriptor.id == app.id)
+                    || app.localized_name().render_current().to_lowercase() == name
+            })
+        {
+            self.open_built_in_application(app.id, platform, true);
+            return Ok(());
+        }
+        let mut matches = self
+            .app
+            .storage_config()
+            .launcher
+            .entries
+            .iter()
+            .filter(|entry| {
+                self.can_open_launcher_window(entry)
+                    && (entry.id.eq_ignore_ascii_case(&name)
+                        || launch_service::launcher_entry_name(entry).to_lowercase() == name)
+            });
+        let Some(entry) = matches.next() else {
+            return Err(i18n::tr!("app-command-line-open-unknown"));
+        };
+        if matches.next().is_some() {
+            return Err(i18n::tr!("app-command-line-open-ambiguous"));
+        }
+        self.launch_saved_application(entry.id.clone(), platform, true);
+        Ok(())
+    }
+
     #[cfg(test)]
     pub(in crate::session) fn open_command_line(&mut self) {
         self.open_command_line_at(None);

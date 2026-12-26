@@ -8,4 +8,6 @@ Run `cargo test --locked -p app-command-line` without a terminal or subprocess.
 
 [Session commands](src/lifecycle.rs) register SDK rules for argument parsing, completion, delay validation, help and feedback. The host validates native launch options, marks errors with secret values hidden and sends the request to the workspace.
 
+In the built-in prompt, [`/open <appname>`](../../crates/shell/docs/commands.md#opening-an-app-in-a-new-window) opens an app from the split window list while keeping the prompt running. Try `/open editor` or `/open "Command Line"`. Browser and Music reuse their running windows.
+
 Built-in UX commands `/shutdown` and `/reboot` close or restart the current workspace through its normal close flow. Use `--delay SECONDS` to wait, and pass launch options to `/reboot` to select the next run. See the [command reference](../../crates/shell/docs/commands.md#closing-and-restarting-tundraux).

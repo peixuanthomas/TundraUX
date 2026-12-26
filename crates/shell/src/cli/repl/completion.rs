@@ -395,6 +395,7 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
             .commands
             .iter()
             .copied()
+            .chain(["open"])
             .filter(|_| embedded),
     );
     let words = words.iter().map(String::as_str).collect::<Vec<_>>();
@@ -409,7 +410,7 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
         if topic.is_empty() {
             return commands.map(str::to_owned).collect();
         }
-        if topic.len() > 1 && topic != ["config", "set"] {
+        if topic == ["open"] || topic.len() > 1 && topic != ["config", "set"] {
             return Vec::new();
         }
         topic[0].insert(0, '/');
@@ -420,6 +421,15 @@ fn next_words(words: &[String], embedded: bool) -> Vec<String> {
     }
     if embedded && COMMAND_LIFECYCLE.commands.contains(&group) {
         return (COMMAND_LIFECYCLE.completions)(group, &words[1..]);
+    }
+    if embedded && words.as_slice() == ["/open"] {
+        return crate::process_host::registry::available(
+            platform::native_platform().kind(),
+            true,
+            &storage::LauncherConfig::default(),
+        )
+        .map(|app| app.key().to_owned())
+        .collect();
     }
     if words.len() == 1 {
         return match group {

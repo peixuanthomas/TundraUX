@@ -78,6 +78,13 @@ impl ShellSession {
         command_line_authorization(self.debug_policy, self.app.auth_session()).allowed
     }
 
+    pub(in crate::session) fn can_open_launcher_window(
+        &self,
+        entry: &storage::LauncherEntryRecord,
+    ) -> bool {
+        (entry.custom.is_some() || entry.terminal.is_some()) && self.can_execute_command_line()
+    }
+
     #[cfg(test)]
     pub(in crate::session) fn built_in_launcher_count(&self) -> usize {
         self.available_built_in_applications().len()
@@ -379,9 +386,11 @@ impl ShellSession {
             )));
             return;
         };
-        if self.window_owner == WindowOwner::Shell
-            && let LauncherCommand::RequestLaunch(id) | LauncherCommand::ConfirmLaunch(id) =
-                &command
+        if matches!(
+            self.window_owner,
+            WindowOwner::Shell | WindowOwner::View(WindowApplication::CommandLine)
+        ) && let LauncherCommand::RequestLaunch(id) | LauncherCommand::ConfirmLaunch(id) =
+            &command
         {
             let confirmed = matches!(command, LauncherCommand::ConfirmLaunch(_));
             let id = id.clone();
@@ -772,10 +781,9 @@ impl ShellSession {
             && (self.window_owner == WindowOwner::View(WindowApplication::Home)
                 || self.window_owner.owns_template(WindowApplication::Launcher)
                 || self.window_owner == WindowOwner::Shell
-                    && self.can_execute_command_line()
                     && self
                         .current_launcher_entry(&id)
-                        .is_some_and(|entry| entry.custom.is_some() || entry.terminal.is_some()))
+                        .is_some_and(|entry| self.can_open_launcher_window(entry)))
         {
             self.window_launches
                 .push_back(WindowRequest::LauncherEntry { id });
