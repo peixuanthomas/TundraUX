@@ -1,9 +1,9 @@
-use super::client::{REQUEST_TIMEOUT, Reply, Request, Shared, SnapshotState};
+use super::client::{REQUEST_TIMEOUT, Reply, Request, RequestMode, Shared, SnapshotState};
 use crate::process_host::{WorkerConnection, event_loop};
 use std::{
     io,
     sync::{Arc, atomic::Ordering, mpsc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use workspace_protocol::{
@@ -54,7 +54,7 @@ pub(super) async fn run(
                 Err(_) => {
                     failed(&shared);
                     if let Some(request) = request {
-                        request.finish(Err(ServiceError::Unavailable));
+                        request.completion.finish(Err(ServiceError::Unavailable));
                     }
                     continue;
                 }
@@ -62,17 +62,21 @@ pub(super) async fn run(
         }
         let wire = stream.as_mut().expect("connected services stream");
         let mut reply = None;
-        if let Some(request) = &request {
+        if let Some(Request {
+            operation,
+            completion,
+        }) = request
+        {
             next_id += 1;
-            match transact(wire, next_id, request.operation.clone()).await {
-                Ok(result) if !request.refresh_snapshot => {
-                    request.finish(result);
+            match transact(wire, next_id, operation, completion.mode).await {
+                Ok(result) if !completion.refresh_snapshot() => {
+                    completion.finish(result);
                     continue;
                 }
-                Ok(result) => reply = Some(result),
+                Ok(result) => reply = Some((completion, result)),
                 Err(_) => {
                     failed(&shared);
-                    request.finish(Err(ServiceError::Unavailable));
+                    completion.finish(Err(ServiceError::Unavailable));
                     stream = None;
                     continue;
                 }
@@ -86,8 +90,8 @@ pub(super) async fn run(
                 stream = None;
             }
         }
-        if let (Some(request), Some(reply)) = (request, reply) {
-            request.finish(reply);
+        if let Some((completion, result)) = reply {
+            completion.finish(result);
         }
     }
 }
@@ -107,7 +111,7 @@ async fn read_snapshot<S: AsyncRead + AsyncWrite + Unpin>(
     let operation = ServiceOperation::ReadSessionSnapshot {
         released_components,
     };
-    let value = transact(stream, id, operation)
+    let value = transact(stream, id, operation, RequestMode::Async)
         .await?
         .map_err(super::client::service_error)?;
     if count > 0 {
@@ -147,8 +151,23 @@ async fn transact<S: AsyncRead + AsyncWrite + Unpin>(
     stream: &mut S,
     id: u64,
     operation: ServiceOperation,
+    mode: RequestMode,
 ) -> io::Result<Reply> {
-    tokio::time::timeout(REQUEST_TIMEOUT, exchange(stream, id, operation))
+    let timeout = match mode {
+        // An ambiguous timeout can leave the service busy after the caller gives up.
+        RequestMode::ReserveFiles | RequestMode::FinishFiles => {
+            return exchange(stream, id, operation).await;
+        }
+        RequestMode::Blocking { deadline, .. } => {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Ok(Err(ServiceError::Unavailable));
+            }
+            remaining
+        }
+        RequestMode::Async => REQUEST_TIMEOUT,
+    };
+    tokio::time::timeout(timeout, exchange(stream, id, operation))
         .await
         .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
 }
@@ -356,6 +375,51 @@ mod tests {
         let (received, ()) =
             tokio::try_join!(exchange(&mut client, 1, operation), respond).unwrap();
         assert_eq!(received, Ok(expected));
+    }
+
+    #[tokio::test]
+    async fn expired_clipboard_write_is_not_sent_after_another_component_finishes() {
+        use tokio::io::AsyncReadExt;
+        let (mut client, mut service) = tokio::io::duplex(4096);
+        let operation = ServiceOperation::WriteTextClipboard { text: "old".into() };
+        let mode = RequestMode::Blocking {
+            deadline: Instant::now(),
+            refresh: false,
+        };
+        assert_eq!(
+            transact(&mut client, 1, operation, mode).await.unwrap(),
+            Err(ServiceError::Unavailable)
+        );
+        drop(client);
+        assert_eq!(service.read(&mut [0]).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn slow_file_reservation_preserves_the_service_reply() {
+        let (mut client, mut service) = tokio::io::duplex(4096);
+        let operation = super::super::client::SessionServicesClient::authorized(
+            ServiceOperation::UpdateFileOperations {
+                operation: serde_json::json!(file_service::ExplorerSharedRequest::SetBusy(true)),
+            },
+            7,
+        );
+        let respond = async {
+            read_payload(&mut service, MAX_SERVICE_FRAME_BYTES).await?;
+            tokio::time::sleep(REQUEST_TIMEOUT + Duration::from_millis(100)).await;
+            let reply = ServiceHostMessage::Reply(ServiceReply {
+                id: 1,
+                result: Ok(ServiceValue::Empty),
+            });
+            service
+                .write_all(&encode_message(&reply, MAX_SERVICE_FRAME_BYTES)?)
+                .await
+        };
+        let (received, ()) = tokio::try_join!(
+            transact(&mut client, 1, operation, RequestMode::ReserveFiles),
+            respond
+        )
+        .unwrap();
+        assert_eq!(received, Ok(ServiceValue::Empty));
     }
 
     #[tokio::test]

@@ -50,6 +50,34 @@ fn file_view() -> (ShellSession, ServiceSessionSnapshot) {
 }
 
 #[test]
+fn repeated_paste_during_a_transfer_leaves_the_service_queue_free() {
+    let (mut state, initial) = file_view();
+    let (client, _respond) = SessionServicesClient::for_test_with_replies(initial);
+    state.update_explorer_state(|explorer| {
+        explorer.operation = Some(file_service::ExplorerOperationProgress {
+            operation: file_service::ExplorerTaskOperation::Copy,
+            phase: file_service::ExplorerOperationPhase::Executing,
+            label: "copy".into(),
+            completed_items: 0,
+            total_items: None,
+            completed_bytes: 0,
+            total_bytes: None,
+            cancellable: true,
+        });
+    });
+    let platform = platform::native_platform();
+    client.with_current(|| {
+        for _ in 0..65 {
+            assert!(state.try_handle_explorer_background_command(
+                &ExplorerCommand::Paste,
+                platform.as_ref(),
+            ));
+        }
+        assert!(!client.has_pending_writes());
+    });
+}
+
+#[test]
 fn copy_result_reaches_the_explorer_without_enabling_picker_paste() {
     let (mut state, mut initial) = file_view();
     let (client, mut respond) = SessionServicesClient::for_test_with_replies(initial.clone());

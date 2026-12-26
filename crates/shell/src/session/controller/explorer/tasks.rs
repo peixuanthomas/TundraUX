@@ -1,3 +1,4 @@
+use crate::session::services_client::WorkspaceWrite;
 use crate::session::*;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -376,6 +377,9 @@ impl ShellSession {
         let Some(explorer) = self.app.explorer_state() else {
             return;
         };
+        if explorer.operation.is_some() {
+            return;
+        }
         let destination = explorer.current_path.clone();
         if crate::session_services::SessionServicesClient::current().is_some() {
             let queued = self.submit_workspace_write(
@@ -613,18 +617,14 @@ impl ShellSession {
     ) {
         let page = self.active_page_id();
         if crate::session_services::SessionServicesClient::current().is_some() {
-            let operation = file_service::ExplorerSharedRequest::SetBusy(true);
-            let queued = crate::session_services::SessionServicesClient::encode(&operation)
-                .and_then(|operation| {
-                    self.submit_workspace_write(
-                        workspace_protocol::ServiceOperation::UpdateFileOperations { operation },
-                        false,
-                        move |state, result| match result {
-                            Ok(_) => state.start_reserved_explorer_task(plan, kind, page),
-                            Err(error) => state.report_explorer_task_error(error.to_string()),
-                        },
-                    )
-                });
+            let queued = self.submit_workspace_write(
+                WorkspaceWrite::Files(file_service::ExplorerSharedRequest::SetBusy(true)),
+                false,
+                move |state, result| match result {
+                    Ok(_) => state.start_reserved_explorer_task(plan, kind, page),
+                    Err(error) => state.report_explorer_task_error(error.to_string()),
+                },
+            );
             if let Err(error) = queued {
                 self.report_explorer_task_error(error.to_string());
             }
@@ -730,28 +730,24 @@ impl ShellSession {
     ) {
         if crate::session_services::SessionServicesClient::current().is_some() {
             let (batch, remaining) = explorer_completion_batch(moves, moved_sources);
-            let queued = crate::session_services::SessionServicesClient::encode(&batch).and_then(
-                |operation| {
-                    self.submit_workspace_write(
-                        workspace_protocol::ServiceOperation::UpdateFileOperations { operation },
-                        false,
-                        move |state, result| {
-                            match result.and_then(|value| match value {
-                                workspace_protocol::ServiceValue::Versioned { value, .. } => {
-                                    serde_json::from_value(value).map_err(io::Error::other)
-                                }
-                                workspace_protocol::ServiceValue::Empty => {
-                                    Err(io::ErrorKind::InvalidData.into())
-                                }
-                            }) {
-                                Ok(snapshot) => state.app.apply_shared_explorer_snapshot(snapshot),
-                                Err(error) => state.notify_status(error.to_string()),
-                            }
-                            if !remaining.is_empty() {
-                                state.finish_explorer_shared_operation(None, remaining);
-                            }
-                        },
-                    )
+            let queued = self.submit_workspace_write(
+                WorkspaceWrite::Files(batch),
+                false,
+                move |state, result| {
+                    match result.and_then(|value| match value {
+                        workspace_protocol::ServiceValue::Versioned { value, .. } => {
+                            serde_json::from_value(value).map_err(io::Error::other)
+                        }
+                        workspace_protocol::ServiceValue::Empty => {
+                            Err(io::ErrorKind::InvalidData.into())
+                        }
+                    }) {
+                        Ok(snapshot) => state.app.apply_shared_explorer_snapshot(snapshot),
+                        Err(error) => state.notify_status(error.to_string()),
+                    }
+                    if !remaining.is_empty() {
+                        state.finish_explorer_shared_operation(None, remaining);
+                    }
                 },
             );
             if let Err(error) = queued {

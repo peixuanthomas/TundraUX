@@ -7,6 +7,17 @@ use workspace_protocol::{ServiceError, ServiceOperation, ServiceValue};
 
 type Completion = Box<dyn FnOnce(&mut ShellSession, io::Result<ServiceValue>) + Send>;
 
+pub(super) enum WorkspaceWrite {
+    Service(ServiceOperation),
+    Files(file_service::ExplorerSharedRequest),
+}
+
+impl From<ServiceOperation> for WorkspaceWrite {
+    fn from(operation: ServiceOperation) -> Self {
+        Self::Service(operation)
+    }
+}
+
 fn automation_configuration_changed(
     config: &storage::StorageConfig,
     current: &workspace_protocol::ServiceDomain,
@@ -570,7 +581,7 @@ impl ShellSession {
 
     pub(super) fn submit_workspace_write(
         &mut self,
-        operation: ServiceOperation,
+        operation: impl Into<WorkspaceWrite>,
         page: bool,
         complete: impl FnOnce(&mut Self, io::Result<ServiceValue>) + Send + 'static,
     ) -> io::Result<()> {
@@ -638,7 +649,7 @@ impl ShellSession {
     fn submit_workspace_write_kind(
         &mut self,
         client: &SessionServicesClient,
-        operation: ServiceOperation,
+        operation: impl Into<WorkspaceWrite>,
         page: bool,
         input_effect: bool,
         expected_authorization: Option<u64>,
@@ -654,24 +665,33 @@ impl ShellSession {
         if session.as_deref() != authorization.as_ref().map(|auth| auth.session_id.as_str()) {
             return Err(service_error(ServiceError::Forbidden));
         }
+        let operation = operation.into();
         let track = !matches!(
             operation,
-            ServiceOperation::ReadConfig
-                | ServiceOperation::WriteClockTime { .. }
-                | ServiceOperation::WriteSystemSnapshot { .. }
+            WorkspaceWrite::Service(
+                ServiceOperation::ReadConfig
+                    | ServiceOperation::WriteClockTime { .. }
+                    | ServiceOperation::WriteSystemSnapshot { .. }
+            )
         );
         let mut pending = client
             .completions
             .lock()
             .map_err(|_| service_error(ServiceError::Unavailable))?;
         let automation_authorization = (input_effect
-            && matches!(operation, ServiceOperation::WriteConfig { .. }))
+            && matches!(
+                operation,
+                WorkspaceWrite::Service(ServiceOperation::WriteConfig { .. })
+            ))
         .then_some(expected_authorization)
         .flatten();
-        let receiver = client.submit(SessionServicesClient::authorized(
-            operation,
-            expected_authorization.unwrap_or(revision),
-        ))?;
+        let revision = expected_authorization.unwrap_or(revision);
+        let receiver = match operation {
+            WorkspaceWrite::Service(operation) => {
+                client.submit(SessionServicesClient::authorized(operation, revision))?
+            }
+            WorkspaceWrite::Files(request) => client.submit_file_activity(&request, revision)?,
+        };
         let input_effect = input_effect.then(|| client.submit_input_effect_token());
         let task = track.then(|| self.register_workspace_save());
         pending.push(PendingWrite {

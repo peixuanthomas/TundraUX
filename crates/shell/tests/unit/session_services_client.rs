@@ -100,14 +100,16 @@ fn components_observe_every_publication_and_only_their_own_replies() {
             ..
         }
     ));
-    second_request.finish(Err(ServiceError::Conflict));
+    second_request
+        .completion
+        .finish(Err(ServiceError::Conflict));
     assert_eq!(
         second_reply.try_recv().unwrap(),
         Err(ServiceError::Conflict)
     );
     assert!(second.has_updates());
     assert!(!first.has_updates() && !shell.has_updates());
-    first_request.finish(Ok(ServiceValue::Empty));
+    first_request.completion.finish(Ok(ServiceValue::Empty));
     assert_eq!(first_reply.try_recv().unwrap(), Ok(ServiceValue::Empty));
     assert!(first.has_updates());
     first.sync.lock().unwrap().pending_profile = true;
@@ -169,6 +171,67 @@ fn component_reads_and_queued_work_cannot_cross_logins() {
 }
 
 #[test]
+fn a_saturated_queue_still_accepts_a_file_completion() {
+    let (client, mut requests) = SessionServicesClient::test_connection(
+        snapshot(Some("user"), 7),
+        WorkerRole::App(SessionId(1)),
+    );
+    let mut ordinary = 0;
+    while client.submit(ServiceOperation::ReadConfig).is_ok() {
+        ordinary += 1;
+    }
+    assert!(ordinary > 0);
+    assert!(
+        client
+            .submit_file_activity(&ExplorerSharedRequest::SetBusy(true), 7)
+            .is_err()
+    );
+    let finished = client
+        .submit_file_activity(
+            &ExplorerSharedRequest::Batch(vec![ExplorerSharedRequest::SetBusy(false)]),
+            7,
+        )
+        .unwrap();
+    for _ in 0..ordinary {
+        assert!(matches!(
+            requests.try_recv().unwrap().operation,
+            ServiceOperation::ReadConfig
+        ));
+    }
+    let request = requests.try_recv().unwrap();
+    assert!(matches!(
+        request.operation,
+        ServiceOperation::Authorized { .. }
+    ));
+    request.completion.finish(Ok(ServiceValue::Versioned {
+        revision: 8,
+        value: json!(ExplorerSharedSnapshot::default()),
+    }));
+    assert!(finished.try_recv().unwrap().is_ok());
+}
+
+#[test]
+fn slow_file_reservation_waits_for_the_actual_outcome() {
+    let (client, mut requests) = SessionServicesClient::test_connection(
+        snapshot(Some("user"), 7),
+        WorkerRole::App(SessionId(1)),
+    );
+    std::thread::scope(|scope| {
+        let started = scope.spawn(|| client.execute(ExplorerSharedRequest::SetBusy(true)));
+        let request = requests.blocking_recv().unwrap();
+        std::thread::sleep(REQUEST_TIMEOUT + Duration::from_millis(100));
+        request.completion.finish(Ok(ServiceValue::Versioned {
+            revision: 8,
+            value: json!(ExplorerSharedSnapshot {
+                busy: true,
+                ..Default::default()
+            }),
+        }));
+        assert!(started.join().unwrap().unwrap().busy);
+    });
+}
+
+#[test]
 fn only_file_views_fetch_paths_once_per_authorized_revision() {
     let mut initial = snapshot(Some("first"), 1);
     initial.files.as_mut().unwrap().value = json!({
@@ -226,7 +289,7 @@ fn only_file_views_fetch_paths_once_per_authorized_revision() {
             ..ExplorerSharedSnapshot::default()
         }),
     });
-    request.finish(reply.clone());
+    request.completion.finish(reply.clone());
     assert!(explorer.has_updates());
     assert!(!clock.has_updates() && !shell.has_updates());
     for _ in 0..8 {
@@ -240,11 +303,11 @@ fn only_file_views_fetch_paths_once_per_authorized_revision() {
     let pending = requests.try_recv().unwrap();
     initial.files.as_mut().unwrap().revision = 2;
     shell.refresh_for_test(Some(initial.clone()));
-    pending.finish(reply);
+    pending.completion.finish(reply);
     assert!(!explorer.clipboard_available(false));
     assert!(read_files().clipboard.is_none());
     let pending = requests.try_recv().unwrap();
-    pending.finish(Err(ServiceError::Unavailable));
+    pending.completion.finish(Err(ServiceError::Unavailable));
     assert!(
         explorer
             .file_snapshot(&explorer.snapshot().unwrap().2, true)
@@ -315,7 +378,6 @@ fn component_release_waits_for_its_final_queued_request() {
     let released = &shell.connection.shared.released_components;
     assert!(released.lock().unwrap().is_empty());
     let request = requests.try_recv().unwrap();
-    request.finish(Ok(ServiceValue::Empty));
-    drop(request);
+    request.completion.finish(Ok(ServiceValue::Empty));
     assert_eq!(*released.lock().unwrap(), [SessionId(42)]);
 }

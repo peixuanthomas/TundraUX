@@ -12,7 +12,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     mpsc,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use workspace_protocol::{
     FileOperationStatus, ServiceDomain, ServiceError, ServiceOperation, ServiceSessionSnapshot,
     ServiceValue, SessionId, WorkerId, WorkerRole,
@@ -31,19 +31,35 @@ struct Context {
 pub(super) const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
 pub(super) type Reply = Result<ServiceValue, ServiceError>;
 
+#[derive(Clone, Copy)]
+pub(super) enum RequestMode {
+    Async,
+    Blocking { deadline: Instant, refresh: bool },
+    ReserveFiles,
+    FinishFiles,
+}
+
 pub(super) struct Request {
     pub operation: ServiceOperation,
-    pub refresh_snapshot: bool,
+    pub completion: Completion,
+}
+
+pub(super) struct Completion {
+    pub mode: RequestMode,
     reply: mpsc::SyncSender<Reply>,
     ready: Arc<AtomicBool>,
     // Keep the component's activity alive until its last queued operation has run.
     _component: Option<Arc<Component>>,
 }
 
-impl Request {
-    pub(super) fn finish(&self, result: Reply) {
+impl Completion {
+    pub(super) fn refresh_snapshot(&self) -> bool {
+        !matches!(self.mode, RequestMode::Blocking { refresh: false, .. })
+    }
+
+    pub(super) fn finish(self, result: Reply) {
         let _ = self.reply.send(result);
-        if self.refresh_snapshot {
+        if self.refresh_snapshot() {
             self.ready.store(true, Ordering::Release);
             crate::process_host::event_loop::wake();
         }
@@ -96,7 +112,7 @@ pub(crate) struct SyncState {
 
 struct Connection {
     worker: WorkerId,
-    commands: tokio::sync::mpsc::Sender<Request>,
+    commands: Mutex<tokio::sync::mpsc::Sender<Request>>,
     shared: Arc<Shared>,
     jobs: Option<ServiceJobs>,
     _rpc: Option<watchdog::OwnedTask<()>>,
@@ -166,7 +182,7 @@ impl SessionServicesClient {
     ) -> (Arc<Self>, impl FnMut(Reply)) {
         let (client, mut requests) = Self::test_connection(snapshot, WorkerRole::App(SessionId(1)));
         (client, move |reply| {
-            requests.try_recv().unwrap().finish(reply)
+            requests.try_recv().unwrap().completion.finish(reply)
         })
     }
 
@@ -184,7 +200,7 @@ impl SessionServicesClient {
                 role,
                 generation: workspace_protocol::ProcessGeneration(1),
             },
-            commands,
+            commands: Mutex::new(commands),
             jobs: None,
             _rpc: None,
             shared,
@@ -224,7 +240,7 @@ impl SessionServicesClient {
             .map_err(|_| service_error(ServiceError::Unavailable))??;
         let connection = Arc::new(Connection {
             worker: connection.worker(),
-            commands,
+            commands: Mutex::new(commands),
             shared,
             jobs: Some(jobs),
             _rpc: Some(rpc),
@@ -438,13 +454,31 @@ impl SessionServicesClient {
     }
 
     pub(crate) fn submit(&self, operation: ServiceOperation) -> io::Result<mpsc::Receiver<Reply>> {
-        self.enqueue(operation, true)
+        self.enqueue(operation, RequestMode::Async)
+    }
+
+    pub(crate) fn submit_file_activity(
+        &self,
+        request: &ExplorerSharedRequest,
+        revision: u64,
+    ) -> io::Result<mpsc::Receiver<Reply>> {
+        let mode = match request {
+            ExplorerSharedRequest::SetBusy(true) => RequestMode::ReserveFiles,
+            ExplorerSharedRequest::SetBusy(false) | ExplorerSharedRequest::Batch(_) => {
+                RequestMode::FinishFiles
+            }
+            _ => return Err(io::ErrorKind::InvalidInput.into()),
+        };
+        let operation = ServiceOperation::UpdateFileOperations {
+            operation: Self::encode(request)?,
+        };
+        self.enqueue(Self::authorized(operation, revision), mode)
     }
 
     fn enqueue(
         &self,
         mut operation: ServiceOperation,
-        refresh_snapshot: bool,
+        mode: RequestMode,
     ) -> io::Result<mpsc::Receiver<Reply>> {
         if let Some(scope) = &self.component {
             let ServiceOperation::Authorized {
@@ -463,15 +497,25 @@ impl SessionServicesClient {
             }
             *component = Some(scope.id);
         }
-        let (reply, receiver) = mpsc::sync_channel(1);
-        self.connection
+        // One file task can hold the worker's reservation. It always needs room to release it.
+        let commands = self
+            .connection
             .commands
+            .lock()
+            .map_err(|_| service_error(ServiceError::Unavailable))?;
+        if !matches!(mode, RequestMode::FinishFiles) && commands.capacity() <= 1 {
+            return Err(service_error(ServiceError::Unavailable));
+        }
+        let (reply, receiver) = mpsc::sync_channel(1);
+        commands
             .try_send(Request {
                 operation,
-                refresh_snapshot,
-                reply,
-                ready: self.ready.clone(),
-                _component: self.component.clone(),
+                completion: Completion {
+                    mode,
+                    reply,
+                    ready: self.ready.clone(),
+                    _component: self.component.clone(),
+                },
             })
             .map_err(|_| service_error(ServiceError::Unavailable))?;
         Ok(receiver)
@@ -512,8 +556,17 @@ impl SessionServicesClient {
 
     /// Blocking adapter for storage and file-operation workers. UI writes use submit.
     pub(crate) fn request(&self, operation: ServiceOperation) -> io::Result<ServiceValue> {
-        self.submit(operation)?
-            .recv_timeout(REQUEST_TIMEOUT)
+        self.blocking_request(operation, true)
+    }
+
+    fn blocking_request(
+        &self,
+        operation: ServiceOperation,
+        refresh: bool,
+    ) -> io::Result<ServiceValue> {
+        let deadline = Instant::now() + REQUEST_TIMEOUT;
+        self.enqueue(operation, RequestMode::Blocking { deadline, refresh })?
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
             .map_err(|_| service_error(ServiceError::Unavailable))?
             .map_err(service_error)
     }
@@ -529,10 +582,7 @@ impl SessionServicesClient {
         if session != authorization.as_ref().map(|auth| auth.session_id.as_str()) {
             return Err(service_error(ServiceError::Forbidden));
         }
-        self.enqueue(Self::authorized(operation, revision), false)?
-            .recv_timeout(REQUEST_TIMEOUT)
-            .map_err(|_| service_error(ServiceError::Unavailable))?
-            .map_err(service_error)
+        self.blocking_request(Self::authorized(operation, revision), false)
     }
 
     pub(crate) fn decode<T: DeserializeOwned>(domain: &ServiceDomain) -> io::Result<(u64, T)> {
@@ -793,6 +843,17 @@ impl ExplorerSharedOperations for SessionServicesClient {
                 .as_ref()
                 .map_err(|error| service_error(error.clone()))?
                 .revision;
+            if matches!(
+                request,
+                ExplorerSharedRequest::SetBusy(_) | ExplorerSharedRequest::Batch(_)
+            ) {
+                let value = client
+                    .submit_file_activity(&request, revision)?
+                    .recv()
+                    .map_err(|_| service_error(ServiceError::Unavailable))?
+                    .map_err(service_error)?;
+                return Self::decode_value(value).map(|(_, value)| value);
+            }
             let operation = Self::authorized(
                 ServiceOperation::UpdateFileOperations {
                     operation: Self::encode(&request)?,
