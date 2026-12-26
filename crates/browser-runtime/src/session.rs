@@ -91,6 +91,7 @@ pub(crate) struct Session<'a> {
     pending: HashMap<u64, Pending>,
     view: view::View,
     downloads: Downloads<'a>,
+    html_url: Option<&'a str>,
 }
 
 fn tab_url(value: &Value) -> String {
@@ -132,6 +133,7 @@ impl<'a> Session<'a> {
         events: &'a Events,
         serial: &'a mut u64,
         region: &'a mut Region,
+        html_url: Option<&'a str>,
     ) -> io::Result<Self> {
         let mut session = Self {
             pipe,
@@ -143,13 +145,18 @@ impl<'a> Session<'a> {
             pending: HashMap::new(),
             view: view::View::default(),
             downloads: Downloads::new(downloads, events),
+            html_url,
         };
         session.request(
             0,
             "Browser.setDownloadBehavior",
-            json!({
-                "behavior":"allowAndName","downloadPath":downloads,"eventsEnabled":true,
-            }),
+            if html_url.is_some() {
+                json!({"behavior":"deny"})
+            } else {
+                json!({
+                    "behavior":"allowAndName","downloadPath":downloads,"eventsEnabled":true,
+                })
+            },
             Reply::DownloadPolicy,
         )?;
         Ok(session)
@@ -414,7 +421,8 @@ impl<'a> Session<'a> {
         if info["subtype"] == "prerender" {
             return Ok(());
         }
-        if self.tabs.len() >= crate::MAX_TABS {
+        if self.tabs.len() >= crate::MAX_TABS || (self.html_url.is_some() && !self.tabs.is_empty())
+        {
             self.send(
                 0,
                 "Target.closeTarget",
@@ -446,6 +454,10 @@ impl<'a> Session<'a> {
             "Page.setInterceptFileChooserDialog",
             json!({"enabled":true}),
         )?;
+        if let Some(url) = self.html_url {
+            self.request(id, "Page.navigate", json!({"url":url}), Reply::Navigate)?;
+            return self.switch(id);
+        }
         self.send(
             id,
             "Fetch.enable",

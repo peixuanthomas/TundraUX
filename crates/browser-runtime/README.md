@@ -12,6 +12,12 @@ The executable comes from the engine installer. The startup probe uses a fresh
 temporary profile, checks the protocol version and runs a script on a blank
 page to verify that the sandboxed renderer also starts.
 
+`Browser::open_html` uses the same sandboxed engine and input loop for one
+local `.html` or `.htm` file. It turns the absolute path into a file URL so
+Chromium resolves relative resources from the document directory. Each window
+uses a temporary profile, denies downloads and closes extra tabs. The regular
+browser address bar and navigation commands still reject file URLs.
+
 The first window uses the probe to read the installed engine's user agent.
 The process reuses that result for the same engine path. For interactive
 browsing, Chromium keeps its platform and version but uses the desktop
@@ -126,7 +132,8 @@ The startup test uses a temporary directory with sample window records and
 site files. It does not launch a browser or require access to the macOS Keychain.
 Set `TUNDRA_TEST_CHROMIUM` to the path of a verified executable to also exercise
 private startup, recovery, local HTTP pages, controls, transfers, cookies,
-tab navigation and graphics. A local page checks the document request,
+tab navigation and graphics. The local HTML test loads a stylesheet, script
+and image from relative paths and clicks a button. A local page checks the document request,
 page scripts and subsequent requests across language and time zone changes, new tabs
 and a site data reset. A local player fixture checks the initial
 document, the page script and a segment request in the current tab, a new

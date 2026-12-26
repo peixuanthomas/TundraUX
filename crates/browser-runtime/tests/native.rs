@@ -296,7 +296,7 @@ fn server_handles_preconnect_and_fragmented_headers() {
     });
 }
 
-fn with_browser(run: impl FnOnce(&Browser, &str, &std::path::Path)) {
+fn with_watchdog(run: impl FnOnce(&watchdog::AppWatchdog, &std::path::Path)) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap();
     let config = WatchdogConfig::new(
@@ -315,28 +315,113 @@ fn with_browser(run: impl FnOnce(&Browser, &str, &std::path::Path)) {
             AppCriticality::Optional,
         ))
         .unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/", listener.local_addr().unwrap());
-    let done = AtomicBool::new(false);
-    thread::scope(|scope| {
-        scope.spawn(|| serve(listener, &done));
-        let _stop = Stop(&done);
-        let browser = Browser::start(
-            &watchdog,
-            executable(),
-            root.join("profile"),
-            root.join("downloads"),
-            Region::new("en-US", "UTC"),
+    run(&watchdog, &root);
+    runtime.shutdown().unwrap();
+}
+
+fn with_browser(run: impl FnOnce(&Browser, &str, &std::path::Path)) {
+    with_watchdog(|watchdog, root| {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let done = AtomicBool::new(false);
+        thread::scope(|scope| {
+            scope.spawn(|| serve(listener, &done));
+            let _stop = Stop(&done);
+            let browser = Browser::start(
+                watchdog,
+                executable(),
+                root.join("profile"),
+                root.join("downloads"),
+                Region::new("en-US", "UTC"),
+            )
+            .unwrap();
+            run(&browser, &url, root);
+            browser.shutdown();
+            assert_eq!(
+                std::fs::read_dir(root.join("downloads")).unwrap().count(),
+                0
+            );
+        });
+    });
+}
+
+#[test]
+fn local_html_rejects_non_documents_before_starting_chromium() {
+    with_watchdog(|watchdog, root| {
+        let open =
+            |path| Browser::open_html(watchdog, PathBuf::new(), path, Region::new("en-US", "UTC"));
+        for path in [PathBuf::from("relative.html"), root.join("private.txt")] {
+            assert!(matches!(open(path), Err(e) if e.kind() == std::io::ErrorKind::InvalidInput));
+        }
+        let directory = root.join("folder.html");
+        std::fs::create_dir(&directory).unwrap();
+        for path in [directory, root.join("missing.html")] {
+            let browser = open(path).unwrap();
+            wait(
+                &browser,
+                |e| matches!(e, Event::Error(code) if code == "FILE_MISSING"),
+            );
+            browser.shutdown();
+        }
+    });
+}
+
+#[test]
+#[ignore = "requires a real sandboxed Chromium browser"]
+fn local_html_loads_relative_resources_and_accepts_input() {
+    with_watchdog(|watchdog, root| {
+        let path = root.join("网页 #100%.HTM");
+        std::fs::write(
+            &path,
+            r#"<!doctype html><meta charset="utf-8">
+            <link rel="stylesheet" href="style.css">
+            <img src="icon.svg" alt="Icon">
+            <button onclick="this.textContent='Clicked'">Loading</button>
+            <script src="page.js"></script>"#,
         )
         .unwrap();
-        run(&browser, &url, &root);
-        browser.shutdown();
-        assert_eq!(
-            std::fs::read_dir(root.join("downloads")).unwrap().count(),
-            0
+        std::fs::write(root.join("style.css"), "button { color: rgb(1, 2, 3); }").unwrap();
+        std::fs::write(
+            root.join("icon.svg"),
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24"/>"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("page.js"),
+            r#"
+            window.onload = () => {
+                const b = document.querySelector('button');
+                if (getComputedStyle(b).color === 'rgb(1, 2, 3)' && document.images[0].naturalWidth === 32)
+                    b.textContent = '已加载';
+            };
+        "#,
+        )
+        .unwrap();
+        let browser =
+            Browser::open_html(watchdog, executable(), path, Region::new("zh-CN", "UTC")).unwrap();
+        let viewport = |mode| Command::Viewport {
+            jpeg_height: None,
+            width: 800,
+            height: 480,
+            mode,
+            visible: true,
+        };
+        browser.send(viewport(ViewMode::Text)).unwrap();
+        let loaded = page(&browser, |p| has(p, "已加载"));
+        let button = loaded
+            .items
+            .iter()
+            .find(|i| i.kind == Kind::Button)
+            .unwrap();
+        browser.send(Command::Activate(button.id)).unwrap();
+        page(&browser, |p| has(p, "Clicked"));
+        browser.send(viewport(ViewMode::Graphics)).unwrap();
+        wait(
+            &browser,
+            |e| matches!(e, Event::Frame(f) if f.width == 800 && f.height == 480),
         );
+        browser.shutdown();
     });
-    runtime.shutdown().unwrap();
 }
 
 #[test]

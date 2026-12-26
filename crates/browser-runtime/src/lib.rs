@@ -23,6 +23,19 @@ pub struct Browser {
     events: Events,
 }
 
+enum Source {
+    Browser {
+        profile: PathBuf,
+        downloads: PathBuf,
+    },
+    Html(PathBuf),
+}
+
+pub fn is_html_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+}
+
 impl Browser {
     /// Both directories are private to this UX user. The profile survives normal shutdown.
     pub fn start(
@@ -30,6 +43,33 @@ impl Browser {
         executable: PathBuf,
         profile: PathBuf,
         downloads: PathBuf,
+        region: Region,
+    ) -> io::Result<Self> {
+        Self::spawn(
+            watchdog,
+            executable,
+            Source::Browser { profile, downloads },
+            region,
+        )
+    }
+
+    /// Open one local document in a disposable Chromium profile.
+    pub fn open_html(
+        watchdog: &AppWatchdog,
+        executable: PathBuf,
+        path: PathBuf,
+        region: Region,
+    ) -> io::Result<Self> {
+        if !path.is_absolute() || !is_html_path(&path) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        Self::spawn(watchdog, executable, Source::Html(path), region)
+    }
+
+    fn spawn(
+        watchdog: &AppWatchdog,
+        executable: PathBuf,
+        source: Source,
         mut region: Region,
     ) -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -44,8 +84,7 @@ impl Browser {
             .spawn_thread_with_cancellation(TaskSpec::one_shot(id), move |cancel| {
                 let result = run(
                     &executable,
-                    &profile,
-                    &downloads,
+                    &source,
                     &mut region,
                     &receiver,
                     &output,
@@ -109,13 +148,36 @@ impl Drop for Browser {
 
 fn run(
     executable: &Path,
-    profile: &Path,
-    downloads: &Path,
+    source: &Source,
     region: &mut Region,
     commands: &mpsc::Receiver<(u64, Command)>,
     events: &Events,
     cancel: &ThreadCancellation,
 ) -> io::Result<()> {
+    let mut serial = 0;
+    let (profile, downloads) = match source {
+        Source::Browser { profile, downloads } => (profile, downloads),
+        Source::Html(path) => {
+            if !fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+                events.push(Event::Error("FILE_MISSING".into()));
+                return Ok(());
+            }
+            let url = url::Url::from_file_path(path).map_err(|_| io::ErrorKind::InvalidInput)?;
+            let profile = private_dir(&std::env::temp_dir())?;
+            let pipe =
+                pipe::Pipe::open(executable, profile.path(), region, || cancel.is_cancelled())?;
+            let mut session = session::Session::new(
+                pipe,
+                profile.path(),
+                events,
+                &mut serial,
+                region,
+                Some(url.as_str()),
+            )?;
+            session.run(commands, cancel)?;
+            return Ok(());
+        }
+    };
     let user_data = profile.join("chromium");
     let mut directory = fs::DirBuilder::new();
     directory.recursive(true);
@@ -129,7 +191,6 @@ fn run(
         directory.create(root)?;
         platform::validate_no_follow_path(root, true).map_err(io::Error::other)?;
     }
-    let mut serial = 0;
     loop {
         directory.create(&user_data)?;
         platform::validate_no_follow_path(&user_data, true).map_err(io::Error::other)?;
@@ -137,7 +198,7 @@ fn run(
         let temporary = private_dir(downloads)?;
         let pipe = pipe::Pipe::open(executable, &user_data, region, || cancel.is_cancelled())?;
         let mut session =
-            session::Session::new(pipe, temporary.path(), events, &mut serial, region)?;
+            session::Session::new(pipe, temporary.path(), events, &mut serial, region, None)?;
         if !session.run(commands, cancel)? {
             return Ok(());
         }
