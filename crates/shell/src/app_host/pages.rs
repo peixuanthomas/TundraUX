@@ -457,6 +457,9 @@ impl AppHost<Pages> {
         if saving {
             return;
         }
+        let browser = &self.view.state.pages.browser;
+        let pending_settings =
+            browser.selected_id().is_some() && !browser.settings_actions.is_empty();
         if confirm_task
             || self.has_running_operations()
             || self
@@ -486,7 +489,7 @@ impl AppHost<Pages> {
                 .with_key(WINDOW_CLOSE_TASK_KEY),
             );
             self.redraw.request_redraw();
-        } else {
+        } else if !pending_settings {
             self.view.state.window_close = WindowClose::Confirmed;
         }
     }

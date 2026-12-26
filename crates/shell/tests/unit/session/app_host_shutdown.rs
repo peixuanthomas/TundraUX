@@ -619,6 +619,46 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
 }
 
 #[test]
+fn browser_close_preserves_all_settings_received_before_the_close_request() {
+    use tundra_sdk::web::{Provider, Request};
+
+    with_browser_host(|host| {
+        let now = Instant::now();
+        host.view.state.window_owner = WindowOwner::View(WindowApplication::Browser);
+        host.view.state.reset_navigation(ShellScreen::Browser);
+        host.view.theme_reloader = UserThemeReloader::new(None, now);
+        host.window.services.acknowledge_updates();
+        host.window.next_service_sync = now + Duration::from_secs(60);
+        while host
+            .view
+            .state
+            .notification_dismiss_active_modal_without_response()
+        {}
+        for action in [
+            Request::SetRestoreTabs(true),
+            Request::SetSearchEngine(Provider::Bing),
+        ] {
+            host.receive(ShellToApp::BrowserAction(action)).unwrap();
+        }
+        host.receive(ShellToApp::RequestClose).unwrap();
+        while host.window.close_status == WindowClose::Checking {
+            assert!(
+                now.elapsed() < Duration::from_secs(3),
+                "browser did not close"
+            );
+            host.poll(Instant::now()).unwrap();
+            std::thread::sleep(HOST_TICK);
+        }
+        assert_eq!(host.window.close_status, WindowClose::Confirmed);
+        host.view.browser.take().unwrap().stop();
+        let storage = host.view.state.storage_manager.as_ref().unwrap();
+        let saved = storage.load_browser_data("alice").unwrap();
+        assert!(saved.restore_tabs);
+        assert_eq!(saved.search_engine, Provider::Bing);
+    });
+}
+
+#[test]
 fn closing_an_installing_browser_requires_confirmation_but_a_version_check_does_not() {
     with_browser_host(|host| {
         while host
@@ -629,6 +669,10 @@ fn closing_an_installing_browser_requires_confirmation_but_a_version_check_does_
         host.view.state.pages.browser.job = Some(tundra_sdk::web::Job::Check);
         assert!(!host.has_running_operations());
         host.view.state.pages.browser.job = Some(tundra_sdk::web::Job::Install);
+        host.receive(ShellToApp::BrowserAction(
+            tundra_sdk::web::Request::SetRestoreTabs(true),
+        ))
+        .unwrap();
         host.receive(ShellToApp::RequestClose).unwrap();
         host.check_close();
         assert_eq!(host.view.state.window_close, WindowClose::Checking);
@@ -641,6 +685,7 @@ fn closing_an_installing_browser_requires_confirmation_but_a_version_check_does_
             host.view.state.pages.browser.job,
             Some(tundra_sdk::web::Job::Install)
         );
+        assert_eq!(host.view.state.pages.browser.settings_actions.len(), 1);
     });
 }
 
