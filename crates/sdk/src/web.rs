@@ -1,15 +1,6 @@
 //! Browser service data. A settings snapshot never contains page contents or profile paths.
-mod rules;
-pub use rules::{
-    BrowserRules, DownloadOpen, DownloadPrompt, DownloadTracker, EngineOperation, EngineRules,
-    ViewDocument,
-};
-
 use crate::{Template, Text};
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{path::PathBuf, sync::Arc};
 use url::Url;
 
 pub fn web_url(text: &str) -> Option<String> {
@@ -257,8 +248,6 @@ pub enum Label {
 pub type Labels = Arc<std::collections::HashMap<Label, Text>>;
 
 pub struct Page<'a> {
-    /// Returns one filename for a collision. The file service keeps the original directory.
-    pub alternate_name: fn(&Path, u64) -> Option<std::ffi::OsString>,
     pub labels: &'static Labels,
     pub id: &'static str,
     pub tabs: &'a [Tab],

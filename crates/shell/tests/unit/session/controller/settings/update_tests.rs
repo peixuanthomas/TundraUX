@@ -8,8 +8,7 @@ fn update_settings_view(
     admin: bool,
 ) -> (Vec<ui::SettingsCardViewModel>, ui::SettingsUpdateViewModel) {
     use tundra_sdk::App as _;
-    let app = crate::process_host::registry::Entry::Settings
-        .model::<tundra_sdk::settings::SettingsTemplate>();
+    let app = crate::components::settings::create();
     let build = super::view::settings_build(identity, update, platform, supported, admin);
     super::view::update_settings_view(
         app.page().sections,
@@ -207,9 +206,9 @@ fn saved_settings_and_validation_messages_rerender_with_their_arguments() {
         category = format!("{:?}", ui::SettingsCategory::RegionTime)
     )
     .into();
-    let invalid = (SETTINGS_FORMS.parse_extensions)("bad/suffix").unwrap_err();
+    let invalid = settings::forms::parse_extensions("bad/suffix").unwrap_err();
     let relation =
-        (SETTINGS_UPDATE.update_relation_label)(&update_service::UpdateRelation::Diverged {
+        settings::update::update_relation_label(&update_service::UpdateRelation::Diverged {
             remote_ahead: 2,
             local_ahead: 3,
         });
@@ -319,7 +318,7 @@ fn checked_update_state(relation: update_service::UpdateRelation) -> SettingsUpd
                 message: "Release notes\nwith body".into(),
             }],
         }),
-        ..(SETTINGS_UPDATE.new_state)(Default::default())
+        ..settings::update::new_state(Default::default())
     }
 }
 
@@ -370,8 +369,8 @@ fn beta_keeps_history_when_current_and_confirms_a_different_build() {
     );
     assert!(!view.action.unwrap().enabled);
 
-    assert!((SETTINGS_UPDATE.select_build)(&mut update, older.clone()));
-    update.confirmed_sha = (SETTINGS_UPDATE.selected_build)(&update).map(str::to_owned);
+    assert!(settings::update::select_build(&mut update, older.clone()));
+    update.confirmed_sha = settings::update::selected_build(&update).map(str::to_owned);
     let (cards, view) = update_settings_view(&identity, &update, PlatformKind::Linux, true, true);
     assert!(cards[0].items[2].value.contains("bbbbbbb"));
     assert!(view.action.unwrap().enabled);
@@ -454,7 +453,7 @@ fn settings_update_history_keeps_the_selected_sha_and_cancels_an_old_press() {
     });
     let head = "a".repeat(40);
     let older = "b".repeat(40);
-    state.settings_update_state = (SETTINGS_UPDATE.new_state)(storage::LinuxUpdateMode::Beta);
+    state.settings_update_state = settings::update::new_state(storage::LinuxUpdateMode::Beta);
     let mut check = checked_update_state(UpdateRelation::Identical)
         .check_result
         .unwrap();
@@ -470,12 +469,12 @@ fn settings_update_history_keeps_the_selected_sha_and_cancels_an_old_press() {
             }),
         })
         .into()));
-    (SETTINGS_UPDATE.checked)(&mut state.settings_update_state, check);
+    settings::update::checked(&mut state.settings_update_state, check);
     state.refresh_hit_map();
     let platform = platform::mock::UnsupportedPlatform;
     state.apply_input_with_platform(InputEvent::key(InputKey::Down), &platform);
     assert_eq!(
-        (SETTINGS_UPDATE.selected_build)(&state.settings_update_state),
+        settings::update::selected_build(&state.settings_update_state),
         Some(older.as_str())
     );
     state.apply_input_with_platform(
@@ -486,7 +485,7 @@ fn settings_update_history_keeps_the_selected_sha_and_cancels_an_old_press() {
         &platform,
     );
     assert_eq!(
-        (SETTINGS_UPDATE.selected_build)(&state.settings_update_state),
+        settings::update::selected_build(&state.settings_update_state),
         Some(older.as_str())
     );
     let graph = state.current_update_graph().unwrap();
@@ -498,7 +497,7 @@ fn settings_update_history_keeps_the_selected_sha_and_cancels_an_old_press() {
     state.apply_input_with_platform(InputEvent::FocusLost, &platform);
     state.apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, first), &platform);
     assert_eq!(
-        (SETTINGS_UPDATE.selected_build)(&state.settings_update_state),
+        settings::update::selected_build(&state.settings_update_state),
         Some(older.as_str())
     );
     state.apply_input_with_platform(InputEvent::FocusGained, &platform);
@@ -508,7 +507,7 @@ fn settings_update_history_keeps_the_selected_sha_and_cancels_an_old_press() {
     );
     state.apply_input_with_platform(InputEvent::mouse_up(PointerButton::Left, first), &platform);
     assert_eq!(
-        (SETTINGS_UPDATE.selected_build)(&state.settings_update_state),
+        settings::update::selected_build(&state.settings_update_state),
         Some(head.as_str())
     );
 }

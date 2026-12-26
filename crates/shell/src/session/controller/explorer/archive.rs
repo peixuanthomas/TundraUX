@@ -1,4 +1,4 @@
-use crate::process_host::registry::EXPLORER_ARCHIVE;
+use crate::components::explorer;
 use crate::session::*;
 use file_service::tasks::{ExplorerArchivePlan, ExplorerTaskPlan};
 use file_service::{ExplorerConflict, ExplorerConflictAction};
@@ -27,7 +27,7 @@ fn password_field() -> FormField {
         secret: true,
         ..FormField::text(
             "password",
-            (EXPLORER_ARCHIVE.password_label)().render_current(),
+            explorer::archive::password_label().render_current(),
             "",
         )
     }
@@ -38,7 +38,7 @@ impl ExplorerArchiveDialog {
         let [field, choice, ..] = self.form.fields.as_mut_slice() else {
             return;
         };
-        if !(EXPLORER_ARCHIVE.update_format)(&mut self.draft, &choice.value, &mut field.value) {
+        if !explorer::archive::update_format(&mut self.draft, &choice.value, &mut field.value) {
             return;
         }
         field.input = None;
@@ -62,17 +62,16 @@ impl ShellSession {
         if state.operation.is_some() {
             return;
         }
-        let Some(draft) = (EXPLORER_ARCHIVE.create)(paths, directory) else {
+        let Some(draft) = explorer::archive::create(paths, directory) else {
             return;
         };
-        let labels = (EXPLORER_ARCHIVE.form_labels)(&draft.inputs);
+        let labels = explorer::archive::form_labels(&draft.inputs);
         let mut format = FormField::text(
             "format",
-            (EXPLORER_ARCHIVE.format_label)().render_current(),
-            EXPLORER_ARCHIVE.formats[0].1,
+            explorer::archive::format_label().render_current(),
+            explorer::archive::FORMATS[0].1,
         );
-        format.choices = EXPLORER_ARCHIVE
-            .formats
+        format.choices = explorer::archive::FORMATS
             .iter()
             .map(|(_, label)| (*label).to_owned())
             .collect();
@@ -103,7 +102,7 @@ impl ShellSession {
         destination: Option<PathBuf>,
         password_retry: Option<String>,
     ) {
-        let draft = match (EXPLORER_ARCHIVE.extract)(source, destination) {
+        let draft = match explorer::archive::extract(source, destination) {
             Ok(draft) => draft,
             Err(message) => {
                 self.report_explorer_task_error(message);
@@ -120,7 +119,7 @@ impl ShellSession {
             ));
             return;
         }
-        let labels = (EXPLORER_ARCHIVE.form_labels)(&draft.inputs);
+        let labels = explorer::archive::form_labels(&draft.inputs);
         let mut fields = vec![FormField::text(
             "destination",
             labels.destination.render_current(),
@@ -178,7 +177,7 @@ impl ShellSession {
         let Some(dialog) = &mut self.pages.explorer.archive_dialog else {
             return;
         };
-        let (target, confirm, collision) = match (EXPLORER_ARCHIVE.submit)(
+        let (target, confirm, collision) = match explorer::archive::submit(
             &dialog.draft,
             &dialog.form.fields[0].value,
             decision,

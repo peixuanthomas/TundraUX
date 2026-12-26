@@ -72,11 +72,12 @@ fn staying_in_explorer_preserves_its_input_purpose_model_and_alert() {
             crate::explorer_rules(),
         )));
         state.pages.explorer.explorer_purpose = purpose;
-        state.pages.explorer.editor_picker_owner = Some(owner);
+        state.pages.explorer.editor_picker_owner =
+            Some((owner, state.pages.editor.editor_document_generation));
         state.pages.explorer.explorer_input_mode = ExplorerInputMode::Address;
         state.pages.explorer.explorer_input = "unfinished address".into();
         state.pages.explorer.explorer_input_replace_all = true;
-        state.pages.explorer.explorer_overlay_mode = Some(ExplorerOverlayMode::Options);
+        state.pages.explorer.explorer_overlay_mode = Some(ExplorerOverlayMode::Properties);
         state.notify_page_alert_with_key(
             EXPLORER_ALERT_KEY,
             "keep this error",

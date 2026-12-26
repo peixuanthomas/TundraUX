@@ -371,7 +371,7 @@ impl ShellSession {
             );
         }
         if self.pages.management.management_state.kind == Some(ManagementKind::SystemSettings) {
-            message = (crate::process_host::registry::SETTINGS_TIME.form_help)(
+            message = crate::components::settings::system_time::form_help(
                 &action.id,
                 i18n::tr!("system-settings-help"),
                 i18n::tr!("system-settings-servers-help"),
@@ -507,7 +507,7 @@ impl ShellSession {
             return;
         }
         if effect == AppEffect::EditConfiguration {
-            if let Some(edit) = (DOCUMENT.config.from_fields)(values) {
+            if let Some(edit) = editor::config::from_fields(values) {
                 self.begin_config_editor(edit);
             }
             return;

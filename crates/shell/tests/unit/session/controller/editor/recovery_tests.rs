@@ -44,10 +44,8 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
             document_engine::EditorCommand::InsertText("dirty draft".into()),
             &platform::mock::UnsupportedPlatform,
         );
-        let failed_at = (crate::process_host::registry::DOCUMENT.recovery.deadline)(
-            &state.pages.editor.recovery,
-        )
-        .unwrap();
+        let failed_at =
+            crate::components::editor::recovery::deadline(&state.pages.editor.recovery).unwrap();
         let blocked = if acquire_fails {
             let directory = document_engine::recovery::editor_recovery_directory(&paths, "alice");
             std::fs::create_dir_all(directory.parent().unwrap()).unwrap();
@@ -67,38 +65,23 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
         };
 
         assert!(state.persist_editor_recovery_if_due(failed_at));
-        let retry_at = failed_at
-            + crate::process_host::registry::DOCUMENT
-                .recovery
-                .retry_interval;
+        let retry_at = failed_at + crate::components::editor::recovery::INTERVAL;
         assert!(state.pages.editor.recovery.last_write().is_none());
         assert!(state.app.editor_state().unwrap().is_dirty());
         assert!(state.pages.common.error_message.is_some());
         assert_eq!(
-            state.background_timer_timeout(
-                failed_at,
-                crate::process_host::registry::DOCUMENT
-                    .recovery
-                    .retry_interval
-            ),
-            crate::process_host::registry::DOCUMENT
-                .recovery
-                .retry_interval
+            state
+                .background_timer_timeout(failed_at, crate::components::editor::recovery::INTERVAL),
+            crate::components::editor::recovery::INTERVAL
         );
         state.apply_editor_command(
             document_engine::EditorCommand::InsertText(" plus edits".into()),
             &platform::mock::UnsupportedPlatform,
         );
         assert_eq!(
-            state.background_timer_timeout(
-                failed_at,
-                crate::process_host::registry::DOCUMENT
-                    .recovery
-                    .retry_interval
-            ),
-            crate::process_host::registry::DOCUMENT
-                .recovery
-                .retry_interval
+            state
+                .background_timer_timeout(failed_at, crate::components::editor::recovery::INTERVAL),
+            crate::components::editor::recovery::INTERVAL
         );
         if acquire_fails {
             std::fs::remove_file(&blocked).unwrap();
@@ -111,9 +94,7 @@ fn recovery_failures_back_off_without_marking_the_draft_saved() {
         assert_eq!(
             state.background_timer_timeout(
                 just_before,
-                crate::process_host::registry::DOCUMENT
-                    .recovery
-                    .retry_interval
+                crate::components::editor::recovery::INTERVAL
             ),
             Duration::from_millis(1)
         );

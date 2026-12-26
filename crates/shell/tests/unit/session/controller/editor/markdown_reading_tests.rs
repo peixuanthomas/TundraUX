@@ -369,7 +369,7 @@ fn markdown_links_open_in_browser_on_click_or_ctrl_enter_but_not_selection() {
         WindowApplication, WindowLaunch, WindowOwner, WindowRequest,
     };
     let mut state = session("links.md", b"[Browser guide](https://example.org/guide)");
-    state.window_owner = WindowOwner::App(WindowApplication::Editor);
+    state.window_owner = WindowOwner::View(WindowApplication::Editor);
     state.toggle_editor_markdown_reading();
     poll_until(&mut state, |s| s.editor_markdown_reading_cache().is_some());
     let layout = state.editor_current_layout();

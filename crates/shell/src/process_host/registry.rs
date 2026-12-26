@@ -1,24 +1,21 @@
-//! This is the one place where the executable links concrete App crates.
-pub(crate) const BROWSER_RULES: tundra_sdk::web::BrowserRules = app_browser::BROWSER_RULES;
-pub(crate) const CLOCK_ERROR: fn(tundra_sdk::clock::ServiceError) -> tundra_sdk::Text =
-    app_clock::service_error;
+//! The Shell catalog provides labels and commands for all built-ins.
+//! Only independent applications have an SDK factory.
+use crate::components::{
+    browser, clock, editor, explorer, home, launcher, script_editor, settings, setup,
+};
+use launch_service::BuiltInApplicationDescriptor;
+use platform::{PlatformKind, management::ManagementKind};
+use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
+use tundra_sdk::help::{Binding as CommandBinding, Key};
+
+use super::list::ListFactory;
+use tundra_sdk::{Instance, Launch, Template};
+
 pub(crate) const COMMAND_LIFECYCLE: tundra_sdk::terminal::LifecycleRules =
     app_command_line::LIFECYCLE;
-pub(crate) const DOCUMENT: tundra_sdk::document::Rules = app_editor::RULES;
-pub(crate) const EXPLORER_ARCHIVE: tundra_sdk::files::archive::ArchiveRules =
-    app_explorer::ARCHIVE_RULES;
-pub(crate) const EXPLORER_LOCATIONS: tundra_sdk::files::LocationRules =
-    app_explorer::LOCATION_RULES;
-pub(crate) const EXPLORER_PROPERTIES: tundra_sdk::files::properties::PropertyRules =
-    app_explorer::PROPERTY_RULES;
-pub(crate) const HOME_SHORTCUTS: tundra_sdk::grid::ShortcutDefaults = app_home::SHORTCUTS;
 pub(crate) const LOG_RULES: tundra_sdk::logs::LogRules = app_logs::LOG_RULES;
 pub(crate) const PACKAGE_RULES: tundra_sdk::PackageRules = app_packages::SERVICE_RULES;
-pub(crate) const SETTINGS_FORMS: tundra_sdk::settings::forms::FormRules = app_settings::FORM_RULES;
-pub(crate) const SETTINGS_TIME: tundra_sdk::settings::system_time::TimeRules =
-    app_settings::TIME_RULES;
-pub(crate) const SETTINGS_UPDATE: tundra_sdk::settings::update::UpdateRules =
-    app_settings::UPDATE_RULES;
 pub(crate) const STATUS_DIAGNOSTICS: tundra_sdk::dashboard::diagnostics::DiagnosticRules =
     app_system_status::DIAGNOSTIC_RULES;
 pub(crate) const STATUS_LAYOUT: tundra_sdk::dashboard::LayoutRules =
@@ -27,27 +24,6 @@ pub(crate) const STATUS_METRICS: tundra_sdk::dashboard::metrics::MetricRules =
     app_system_status::METRIC_RULES;
 pub(crate) const STATUS_REPORT: tundra_sdk::dashboard::report::ReportRules =
     app_system_status::REPORT_RULES;
-use launch_service::BuiltInApplicationDescriptor;
-use platform::{PlatformKind, management::ManagementKind};
-use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
-use tundra_sdk::help::{Binding as CommandBinding, Key};
-
-pub(crate) const FILE_TYPES: tundra_sdk::files::FileTypes = tundra_sdk::files::FileTypes {
-    audio: audio_runtime::is_audio_path,
-    pdf: document_engine::is_pdf_path,
-    log: document_engine::is_log_document_path,
-    read_only: document_engine::is_read_only_preview_path,
-    named_document: document_engine::has_named_file_association,
-};
-
-pub fn explorer_rules() -> &'static dyn tundra_sdk::files::BrowserRules {
-    static RULES: app_explorer::Rules = app_explorer::rules(FILE_TYPES);
-    &RULES
-}
-
-use super::list::ListFactory;
-use tundra_sdk::{Instance, Launch, Template};
 
 pub(crate) trait RegisteredTemplate: Template + Sized + 'static {
     fn factory(factory: Factory) -> Option<fn() -> Instance<Self>>;
@@ -101,21 +77,67 @@ impl RegisteredTemplate for tundra_sdk::ListTemplate {
 templates! {
     Player => tundra_sdk::media::PlayerTemplate;
     Terminal => tundra_sdk::terminal::TerminalTemplate;
-    Document => tundra_sdk::document::DocumentTemplate;
-    Files => tundra_sdk::files::FileTemplate;
-    Settings => tundra_sdk::settings::SettingsTemplate;
     Dashboard => tundra_sdk::dashboard::DashboardTemplate;
-    Web => tundra_sdk::web::WebTemplate;
-    Clock => tundra_sdk::clock::ClockTemplate;
     Table => tundra_sdk::management::ManagementTemplate;
     Logs => tundra_sdk::logs::LogTemplate;
-    Wizard => tundra_sdk::wizard::WizardTemplate;
-    Grid => tundra_sdk::grid::GridTemplate;
+}
+
+// Plain launches travel as an ID. The others require a WindowLaunch payload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Entry {
+    Editor,
+    Explorer,
+    Settings,
+    Clock,
+    SystemStatus,
+    Music,
+    Logs,
+    Packages,
+    #[serde(skip)]
+    Browser,
+    #[serde(skip)]
+    CommandLine,
+    #[serde(skip)]
+    ScriptEditor,
+    #[serde(skip)]
+    Management(ManagementKind),
+    #[serde(skip)]
+    Setup,
+    #[serde(skip)]
+    Home,
+    #[serde(skip)]
+    Launcher,
 }
 
 impl Entry {
+    pub fn is_plain_launch(self) -> bool {
+        matches!(
+            self,
+            Self::Editor
+                | Self::Explorer
+                | Self::Settings
+                | Self::Clock
+                | Self::SystemStatus
+                | Self::Music
+                | Self::Logs
+                | Self::Packages
+        )
+    }
+
     pub fn registration(self) -> Option<&'static Application> {
-        APPLICATIONS.iter().find(|app| app.entry == self)
+        if self.is_component() {
+            return None;
+        }
+        APPLICATIONS.iter().find(|app| app.metadata.entry == self)
+    }
+
+    pub fn metadata(self) -> Option<&'static Metadata> {
+        catalog().find(|item| item.entry == self)
+    }
+
+    fn catalog_entry(self) -> &'static Metadata {
+        self.metadata().expect("built-in catalog entry")
     }
 
     pub(crate) fn registered(self) -> &'static Application {
@@ -140,15 +162,15 @@ impl Entry {
     }
 
     pub fn resources(self) -> tundra_sdk::ApplicationResources {
-        self.registered().resources
+        self.catalog_entry().resources
     }
 
     pub fn name_key(self) -> &'static str {
-        self.registered().descriptor.name
+        self.catalog_entry().descriptor.name
     }
 
     pub fn commands(self, key: Key) -> impl Iterator<Item = &'static str> {
-        self.registration()
+        self.metadata()
             .into_iter()
             .flat_map(|app| {
                 app.commands.get_or_init(|| {
@@ -169,7 +191,7 @@ impl Entry {
         if let Self::Management(kind) = self {
             return kind.id();
         }
-        self.registered().key()
+        self.catalog_entry().key()
     }
 
     pub fn is_layer(self) -> bool {
@@ -177,7 +199,7 @@ impl Entry {
     }
 
     pub fn needs(self, service: HostService) -> bool {
-        self.registration()
+        self.metadata()
             .is_some_and(|app| app.services.contains(&service))
     }
 
@@ -204,8 +226,7 @@ pub(crate) enum HostService {
 }
 
 #[derive(Clone)]
-pub(crate) struct Application {
-    pub factory: Factory,
+pub(crate) struct Metadata {
     preferences: Option<tundra_sdk::settings::Preferences>,
     pub services: &'static [HostService],
     commands: OnceLock<Vec<CommandBinding>>,
@@ -216,7 +237,7 @@ pub(crate) struct Application {
     pub split_order: Option<u8>,
 }
 
-impl Application {
+impl Metadata {
     pub fn key(&self) -> &'static str {
         self.descriptor.id.trim_start_matches("builtin.")
     }
@@ -232,30 +253,41 @@ impl Application {
     }
 
     pub fn available_on(&self, platform: PlatformKind, can_execute_command_line: bool) -> bool {
-        if !self.descriptor.available_on_platform(platform)
-            || (self.descriptor.admin_only && !can_execute_command_line)
+        self.descriptor.available_on_platform(platform)
+            && (!self.descriptor.admin_only || can_execute_command_line)
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Application {
+    pub metadata: Metadata,
+    pub factory: Factory,
+}
+
+impl Application {
+    pub fn available_on(&self, platform: PlatformKind, can_execute_command_line: bool) -> bool {
+        if !self
+            .metadata
+            .available_on(platform, can_execute_command_line)
         {
             return false;
         }
         let required = match self.factory {
-            Factory::List(_) | Factory::Wizard(_) | Factory::Clock(_) => return true,
+            Factory::List(_) => return true,
             Factory::Player(_) => HostService::Playback,
             Factory::Terminal(_) => HostService::Terminal,
-            Factory::Document(_) => HostService::Document,
-            Factory::Files(_) => HostService::Directory,
-            Factory::Settings(_) => HostService::SystemSettings,
             Factory::Dashboard(_) | Factory::Logs(_) => HostService::Diagnostics,
-            Factory::Web(_) => HostService::Web,
-            Factory::Grid(_) if self.entry == Entry::Home => return true,
-            Factory::Grid(_) => HostService::LaunchCatalog,
             Factory::Table(_) => {
                 return self
+                    .metadata
                     .management_scope()
                     .and_then(|kind| Entry::Management(kind).registration())
-                    .is_some_and(|owner| owner.descriptor.available_on_platform(platform));
+                    .is_some_and(|owner| {
+                        owner.metadata.descriptor.available_on_platform(platform)
+                    });
             }
         };
-        self.services.contains(&required)
+        self.metadata.services.contains(&required)
     }
 
     pub fn launch<T: RegisteredTemplate>(&self, launch: Launch) -> (Instance<T>, Vec<T::Effect>) {
@@ -277,117 +309,144 @@ const ALL: &[PlatformKind] = &[
 ];
 const LINUX: &[PlatformKind] = &[PlatformKind::Linux];
 
-macro_rules! applications {
-    ($($key:literal, $app:ident, $template:ident $(($service_factory:path))? $(=> $direct:ident)? $(: $route:expr)?, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $([$($service:ident $(($scope:ident))?),+])?;)+) => {
-        // Only plain launches travel as an ID. Layers and scoped requests need their own payload.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-        pub(crate) enum Entry {
-            $($(#[serde(rename = $key)] $direct,)?)+
-            #[serde(skip)] Browser,
-            #[serde(skip)] CommandLine,
-            #[serde(skip)] ScriptEditor,
-            #[serde(skip)] Management(ManagementKind),
-            #[serde(skip)] Setup,
-            #[serde(skip)] Home,
-            #[serde(skip)] Launcher,
+macro_rules! metadata {
+    ($key:literal, $module:ident, $entry:expr, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $([$($service:ident $(($scope:ident))?),+])?; $admin:expr, $help:expr) => {
+        Metadata {
+            entry: $entry,
+            descriptor: BuiltInApplicationDescriptor {
+                id: concat!("builtin.", $key),
+                name: concat!("app-", $key, "-name"),
+                description: concat!("app-", $key, "-description"),
+                type_label: if $entry.is_component() {
+                    "app-catalog-component-type"
+                } else {
+                    "app-catalog-builtin-type"
+                },
+                admin_only: $admin,
+                platforms: $platforms,
+            },
+            services: &[$($(HostService::$service $((ManagementKind::$scope))?),+)?],
+            resources: $module::RESOURCES,
+            commands: OnceLock::new(),
+            help: $help,
+            preferences: metadata!(@preferences $module $($preferences)?),
+            split_order: metadata!(@rank $($rank)?),
         }
+    };
+    (@preferences $module:ident) => { None };
+    (@preferences $module:ident Preferences) => { Some($module::PREFERENCES) };
+    (@rank) => { None };
+    (@rank $rank:literal) => { Some($rank) };
+}
 
+macro_rules! components {
+    ($($key:literal, $module:ident, $entry:ident, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $([$($service:ident),+])?;)+) => {
         impl Entry {
-            pub fn is_plain_launch(self) -> bool {
-                match self {
-                    $($(Self::$direct => true,)?)+
-                    _ => false,
-                }
+            pub const fn is_component(self) -> bool {
+                matches!(self, $(Self::$entry)|+)
             }
         }
 
-        static CATALOG: [Application; [$($key),+].len()] = [$(
+        static COMPONENTS: [Metadata; [$($key),+].len()] = [$(
+            metadata!($key, $module, Entry::$entry, $platforms $(, $rank)? $(+ $preferences)? $([$($service),+])?; false, Some($module::help)),
+        )+];
+    };
+}
+
+components! {
+    "editor", editor, Editor, ALL + Preferences [Document, Script];
+    "script-editor", script_editor, ScriptEditor, LINUX [Document, Script];
+    "explorer", explorer, Explorer, ALL, 0 + Preferences [Directory];
+    "settings", settings, Settings, ALL, 13 [SystemSettings, Diagnostics];
+    "browser", browser, Browser, ALL + Preferences [Web];
+    "clock", clock, Clock, ALL [Clock];
+    "setup", setup, Setup, ALL;
+    "home", home, Home, ALL;
+    "launcher", launcher, Launcher, ALL [LaunchCatalog];
+}
+
+macro_rules! applications {
+    ($($key:literal, $app:ident, $template:ident $(($service_factory:path))? => $route:expr, $platforms:ident $(, $rank:literal)? $(+ $preferences:ident)? $([$($service:ident $(($scope:ident))?),+])?;)+) => {
+        pub(crate) static APPLICATIONS: [Application; [$($key),+].len()] = [$(
             Application {
-                services: &[$($(HostService::$service $((ManagementKind::$scope))?),+)?],
-                commands: OnceLock::new(),
-                descriptor: BuiltInApplicationDescriptor {
-                    id: concat!("builtin.", $key),
-                    name: concat!("app-", $key, "-name"),
-                    description: concat!("app-", $key, "-description"),
-                    type_label: "Built-in application",
-                    admin_only: matches!(applications!(@factory $app $template $(($service_factory))?), Factory::Terminal(_)),
-                    platforms: $platforms,
-                },
-                entry: $(Entry::$direct)? $($route)?,
-                resources: $app::RESOURCES,
+                metadata: metadata!(
+                    $key, $app, $route, $platforms $(, $rank)? $(+ $preferences)? $([$($service $(($scope))?),+])?;
+                    matches!(applications!(@factory $app $template $(($service_factory))?), Factory::Terminal(_)),
+                    applications!(@help $app $template)
+                ),
                 factory: applications!(@factory $app $template $(($service_factory))?),
-                preferences: applications!(@preferences $app $($preferences)?),
-                help: applications!(@help $app $template),
-                split_order: applications!(@rank $($rank)?),
             },
         )+];
-        pub(crate) static APPLICATIONS: &[Application] = &CATALOG;
-
-        #[test]
-        fn every_factory_supports_a_display_independent_lifecycle() {
-            for app in APPLICATIONS {
-                let expected = match app.entry {
-                    Entry::CommandLine => tundra_sdk::Close::Wait,
-                    Entry::Setup => tundra_sdk::Close::Cancel,
-                    _ => tundra_sdk::Close::Allow,
-                };
-                assert_eq!(app.factory.check_lifecycle(), expected, "{}", app.key());
-            }
-        }
     };
     (@factory $app:ident List($service:path)) => {
         Factory::List(ListFactory::Bound(|| super::list::bind($app::create(), $service())))
     };
     (@factory $app:ident List) => { Factory::List(ListFactory::Standard($app::create)) };
     (@factory $app:ident $kind:ident) => { Factory::$kind($app::create) };
-    (@preferences $app:ident) => { None };
-    (@preferences $app:ident Preferences) => { Some($app::PREFERENCES) };
     // List and player templates derive help from their active commands.
     (@help $app:ident List) => { None };
     (@help $app:ident Player) => { None };
     (@help $app:ident $kind:ident) => { Some($app::help) };
-    (@rank) => { None };
-    (@rank $rank:literal) => { Some($rank) };
 }
 
 applications! {
-    "command-line", app_command_line, Terminal: Entry::CommandLine, ALL + Preferences [Terminal];
-    "editor", app_editor, Document => Editor, ALL + Preferences [Document, Script];
-    "script-editor", app_script_editor, Document: Entry::ScriptEditor, LINUX [Document, Script];
-    "explorer", app_explorer, Files => Explorer, ALL, 0 + Preferences [Directory];
-    "settings", app_settings, Settings => Settings, ALL, 13 [SystemSettings, Diagnostics];
-    "system-status", app_system_status, Dashboard => SystemStatus, ALL, 14 [Diagnostics];
-    "music", app_music, Player => Music, DESKTOP [Playback];
-    "browser", app_browser, Web: Entry::Browser, ALL + Preferences [Web];
-    "clock", app_clock, Clock => Clock, ALL [Clock];
-    "users", app_users, Table: Entry::Management(ManagementKind::Users), LINUX, 8;
-    "logs", app_logs, Logs => Logs, ALL, 11 [Diagnostics];
-    "services", app_services, Table: Entry::Management(ManagementKind::Services), LINUX, 2;
-    "processes", app_processes, Table: Entry::Management(ManagementKind::Processes), LINUX, 3;
-    "packages", app_packages, List => Packages, DESKTOP, 1 [Packages, LauncherCommands];
-    "network", app_network, Table: Entry::Management(ManagementKind::Network), LINUX, 4;
-    "disks", app_disks, Table: Entry::Management(ManagementKind::Disks), LINUX, 5;
-    "firewall", app_firewall, Table: Entry::Management(ManagementKind::Firewall), LINUX, 6;
-    "ssh", app_ssh, Table: Entry::Management(ManagementKind::Ssh), LINUX, 7;
-    "backups", app_backups, Table: Entry::Management(ManagementKind::Backups), LINUX, 12;
-    "scheduled-tasks", app_scheduled_tasks, Table: Entry::Management(ManagementKind::ScheduledTasks), LINUX, 9;
-    "tasks", app_tasks, Table: Entry::Management(ManagementKind::Tasks), DESKTOP, 10;
-    "setup", app_setup, Wizard: Entry::Setup, ALL;
-    "home", app_home, Grid: Entry::Home, ALL;
-    "launcher", app_launcher, Grid: Entry::Launcher, ALL [LaunchCatalog];
+    "command-line", app_command_line, Terminal => Entry::CommandLine, ALL + Preferences [Terminal];
+    "system-status", app_system_status, Dashboard => Entry::SystemStatus, ALL, 14 [Diagnostics];
+    "music", app_music, Player => Entry::Music, DESKTOP [Playback];
+    "users", app_users, Table => Entry::Management(ManagementKind::Users), LINUX, 8;
+    "logs", app_logs, Logs => Entry::Logs, ALL, 11 [Diagnostics];
+    "services", app_services, Table => Entry::Management(ManagementKind::Services), LINUX, 2;
+    "processes", app_processes, Table => Entry::Management(ManagementKind::Processes), LINUX, 3;
+    "packages", app_packages, List => Entry::Packages, DESKTOP, 1 [Packages, LauncherCommands];
+    "network", app_network, Table => Entry::Management(ManagementKind::Network), LINUX, 4;
+    "disks", app_disks, Table => Entry::Management(ManagementKind::Disks), LINUX, 5;
+    "firewall", app_firewall, Table => Entry::Management(ManagementKind::Firewall), LINUX, 6;
+    "ssh", app_ssh, Table => Entry::Management(ManagementKind::Ssh), LINUX, 7;
+    "backups", app_backups, Table => Entry::Management(ManagementKind::Backups), LINUX, 12;
+    "scheduled-tasks", app_scheduled_tasks, Table => Entry::Management(ManagementKind::ScheduledTasks), LINUX, 9;
+    "tasks", app_tasks, Table => Entry::Management(ManagementKind::Tasks), DESKTOP, 10;
+}
+
+pub(crate) fn catalog() -> impl Iterator<Item = &'static Metadata> {
+    static CATALOG: std::sync::LazyLock<Vec<&Metadata>> = std::sync::LazyLock::new(|| {
+        let mut entries = APPLICATIONS
+            .iter()
+            .map(|app| &app.metadata)
+            .chain(&COMPONENTS)
+            .collect::<Vec<_>>();
+        // Keep the original default Launcher order independent of window ownership.
+        entries.sort_by_key(|item| match item.entry {
+            Entry::CommandLine => 0,
+            Entry::Editor => 1,
+            Entry::ScriptEditor => 2,
+            Entry::Explorer => 3,
+            Entry::Settings => 4,
+            Entry::SystemStatus => 5,
+            Entry::Music => 6,
+            Entry::Browser => 7,
+            Entry::Clock => 8,
+            _ => 9,
+        });
+        entries
+    });
+    CATALOG.iter().copied()
 }
 
 pub(crate) fn available(
     platform: PlatformKind,
     can_execute_command_line: bool,
-) -> impl Iterator<Item = &'static Application> {
-    APPLICATIONS.iter().filter(move |app| {
-        !app.entry.is_layer() && app.available_on(platform, can_execute_command_line)
+) -> impl Iterator<Item = &'static Metadata> {
+    catalog().filter(move |item| {
+        !item.entry.is_layer()
+            && match item.entry.registration() {
+                Some(app) => app.available_on(platform, can_execute_command_line),
+                None => item.available_on(platform, can_execute_command_line),
+            }
     })
 }
 
 pub(crate) fn preferences() -> impl Iterator<Item = tundra_sdk::settings::Preferences> {
-    APPLICATIONS.iter().filter_map(|app| app.preferences)
+    catalog().filter_map(|item| item.preferences)
 }
 
 pub(crate) fn launch_management(
@@ -413,11 +472,9 @@ pub(crate) fn management(kind: ManagementKind) -> Option<tundra_sdk::management:
     launch_management(kind).map(|(app, _)| app)
 }
 
-pub(crate) fn find(id: &str) -> Option<&'static Application> {
+pub(crate) fn find(id: &str) -> Option<&'static Metadata> {
     let key = canonical_key(id.strip_prefix("builtin.").unwrap_or(id));
-    APPLICATIONS
-        .iter()
-        .find(|app| app.descriptor.id.strip_prefix("builtin.") == Some(key))
+    catalog().find(|item| item.key() == key)
 }
 
 pub(crate) fn canonical_key(key: &str) -> &str {
@@ -432,8 +489,8 @@ pub(crate) fn canonical_key(key: &str) -> &str {
 pub(crate) fn add_resources(
     snapshot: &mut i18n::LanguageSnapshot,
 ) -> Result<(), i18n::LanguageError> {
-    for app in APPLICATIONS {
-        snapshot.add_application(app.resources)?;
+    for item in catalog() {
+        snapshot.add_application(item.resources)?;
     }
     Ok(())
 }

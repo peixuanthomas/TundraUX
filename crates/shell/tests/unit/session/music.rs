@@ -273,13 +273,7 @@ fn playback_failures_report_once_until_the_player_recovers() {
                 error: error.then_some(tundra_sdk::media::AudioError::Worker),
                 ..Default::default()
             };
-            player
-                .update(
-                    Event::Playback(snapshot),
-                    &mut host.window,
-                    &mut host.view.notifications,
-                )
-                .unwrap();
+            player.update(Event::Playback(snapshot), &mut host.view.notifications);
             assert_eq!(host.view.notifications.take_reports().len(), count);
         }
     });

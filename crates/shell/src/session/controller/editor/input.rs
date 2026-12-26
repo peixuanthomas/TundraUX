@@ -1,5 +1,5 @@
 use super::*;
-use crate::process_host::registry::DOCUMENT;
+use crate::components::editor;
 use crate::session::*;
 use tundra_sdk::document::text::TableFeedback;
 use tundra_sdk::{document::commands::from_key, help::Key};
@@ -1004,7 +1004,7 @@ impl ShellSession {
     }
 
     fn report_table(&mut self, feedback: TableFeedback) {
-        if let Some(message) = (DOCUMENT.table_status)(feedback) {
+        if let Some(message) = editor::table::status(feedback) {
             self.notify_status(message);
         }
     }

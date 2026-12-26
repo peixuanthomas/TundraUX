@@ -46,7 +46,7 @@ impl ShellSession {
         }
         match self
             .page_application()
-            .and_then(|entry| entry.registration()?.help)
+            .and_then(|entry| entry.metadata()?.help)
         {
             Some(help) => PageHelpViewModel::application(help()),
             None => page_help(PageHelpScreen::Management),

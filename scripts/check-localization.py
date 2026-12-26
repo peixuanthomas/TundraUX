@@ -28,9 +28,11 @@ def main():
     english = entries("en-US", LOCALES)
     chinese = entries("zh-CN", LOCALES)
     errors = []
-    for app_dir in sorted((ROOT / "apps").glob("*/Cargo.toml")):
-        app = app_dir.parent.name
-        directory = app_dir.parent / "locales"
+    owners = [manifest.parent for manifest in (ROOT / "apps").glob("*/Cargo.toml")]
+    owners += [module.parent for module in (ROOT / "crates/shell/src/components").glob("*/mod.rs")]
+    for owner in sorted(owners):
+        app = owner.name.replace("_", "-")
+        directory = owner / "locales"
         for code, catalog in (("en-US", english), ("zh-CN", chinese)):
             local = entries(code, directory)
             if not local:

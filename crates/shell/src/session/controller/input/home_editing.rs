@@ -22,7 +22,7 @@ impl ShellSession {
 
     pub(in crate::session) fn refresh_home_preferences(&mut self) {
         if self.window_owner
-            == window_launch::WindowOwner::App(window_launch::WindowApplication::Launcher)
+            == window_launch::WindowOwner::View(window_launch::WindowApplication::Launcher)
         {
             if self.app.launcher_state().is_some() {
                 self.load_launcher_shortcuts();

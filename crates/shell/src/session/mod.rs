@@ -52,6 +52,7 @@ const EDITOR_ALERT_KEY: &str = "editor.operation";
 const CLOCK_STORAGE_ALERT_KEY: &str = "clock.storage";
 const CLOCK_MANAGE_NOTIFICATION_KEY_PREFIX: &str = "clock.manage";
 const CLOCK_DUE_NOTIFICATION_KEY_PREFIX: &str = "clock.due";
+#[path = "../app_host/mod.rs"]
 mod app_host;
 mod automation;
 mod browser_host;
@@ -65,6 +66,7 @@ mod script_host;
 mod vim_host;
 mod window_launch;
 mod window_state;
+#[path = "../workspace/mod.rs"]
 mod workspace;
 pub(crate) use compositor::ScreenCompositor;
 #[cfg(test)]

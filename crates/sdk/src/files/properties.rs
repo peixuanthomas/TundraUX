@@ -2,7 +2,7 @@
 use std::path::Path;
 
 use super::ExplorerEntryKind;
-use crate::{Text, settings::ExplorerSizeFormat};
+use crate::Text;
 
 #[derive(Default)]
 pub struct Attributes {
@@ -32,10 +32,4 @@ pub struct Dialog {
     pub title: Text,
     pub rows: Vec<(Text, Text)>,
     pub close: Text,
-}
-
-pub struct PropertyRules {
-    pub size_label: fn(u64, ExplorerSizeFormat) -> String,
-    pub labels: fn(&Attributes) -> Vec<String>,
-    pub dialog: fn(Option<Item<'_>>, usize, bool, ExplorerSizeFormat) -> Dialog,
 }

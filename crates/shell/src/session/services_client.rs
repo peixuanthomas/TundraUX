@@ -313,7 +313,7 @@ impl SessionServicesClient {
             && sync.home_revision != Some(home.revision)
             && matches!(
                 state.window_owner,
-                window_launch::WindowOwner::App(
+                window_launch::WindowOwner::View(
                     window_launch::WindowApplication::Home
                         | window_launch::WindowApplication::Launcher
                 )
@@ -787,7 +787,7 @@ use workspace_protocol::{HomePreferences, HomeUpdate};
 impl ShellSession {
     pub(crate) fn reload_home_on_focus(&mut self) {
         if self.window_owner
-            != window_launch::WindowOwner::App(window_launch::WindowApplication::Home)
+            != window_launch::WindowOwner::View(window_launch::WindowApplication::Home)
         {
             return;
         }

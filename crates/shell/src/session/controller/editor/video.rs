@@ -1,3 +1,4 @@
+use crate::components::editor;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU8, AtomicU16, Ordering},
@@ -9,7 +10,6 @@ use ui::{
 use video_runtime::{Error, Frame, Request, Source};
 
 use super::tasks::next_editor_task_id;
-use crate::process_host::registry::DOCUMENT;
 use crate::session::*;
 use tundra_sdk::document::video::{Command, Effect};
 
@@ -73,7 +73,7 @@ impl EditorVideoPreview {
     }
 
     fn apply(&mut self, command: Command) {
-        match (DOCUMENT.video)(&mut self.view.playback, command) {
+        match editor::video::update(&mut self.view.playback, command) {
             Effect::Restart => self.cancel(),
             Effect::Volume(volume) => self.task.volume.store(volume, Ordering::Relaxed),
             Effect::None => {}

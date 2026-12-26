@@ -54,7 +54,7 @@ impl ShellSession {
             return;
         }
         let (width, height) = self.terminal_size;
-        let (minimum_width, minimum_height) = if self.window_owner.is_app() {
+        let (minimum_width, minimum_height) = if self.window_owner.is_view() {
             let minimum = workspace_protocol::MIN_CONTENT_SIZE;
             (minimum.width, minimum.height + 2)
         } else {
@@ -96,6 +96,7 @@ impl ShellSession {
                     self.window_owner
                         .template_entry(window_launch::WindowApplication::CommandLine)
                         .registered()
+                        .metadata
                         .descriptor
                         .localized_name()
                 },

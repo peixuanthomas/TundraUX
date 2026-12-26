@@ -10,6 +10,48 @@ fn frame(sequence: u64) -> WindowFrame {
 }
 
 #[test]
+fn local_views_keep_the_latest_frame_and_drain_close_before_disconnect() {
+    let (mut shell, mut view) = Connection::<ShellToApp, AppToShell>::local_pair();
+    let mut first = frame(1);
+    first.startup_timings = Some(AppStartupTimings::default());
+    view.queue_owned(AppToShell::Frame(first)).unwrap();
+    view.queue_owned(AppToShell::InputFence { serial: 2 })
+        .unwrap();
+    view.queue_owned(AppToShell::Frame(frame(2))).unwrap();
+    view.queue_owned(AppToShell::Closed).unwrap();
+    drop(view);
+    let output = shell.poll().unwrap();
+    assert_eq!(output.len(), 3);
+    assert_eq!(output[0], AppToShell::InputFence { serial: 2 });
+    assert_eq!(output[1].frame().unwrap().sequence, 2);
+    assert!(output[1].frame().unwrap().startup_timings.is_some());
+    assert_eq!(output[2], AppToShell::Closed);
+    assert_eq!(shell.poll().unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+}
+
+#[test]
+fn local_input_backpressure_reserves_close_and_does_not_stall_other_views() {
+    let (mut shell, mut view) = Connection::<ShellToApp, AppToShell>::local_pair();
+    let (mut other, mut peer) = Connection::<ShellToApp, AppToShell>::local_pair();
+    let key = ShellToApp::Help {
+        layout: LayoutGeneration(1),
+    };
+    for _ in 0..MAX_MESSAGES - RESERVED_MESSAGES {
+        shell.queue(&key).unwrap();
+    }
+    assert_eq!(
+        shell.queue(&key).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+    assert!(shell.write_backpressured());
+    shell.queue(&ShellToApp::RequestClose).unwrap();
+    other.queue(&key).unwrap();
+    assert_eq!(peer.poll().unwrap(), [key]);
+    assert_eq!(view.poll().unwrap().last(), Some(&ShellToApp::RequestClose));
+    assert!(!shell.pending_write());
+}
+
+#[test]
 fn coalescing_preserves_startup_and_keeps_fence_before_the_replacing_frame() {
     let queue = Queue::new(1024);
     let mut first = frame(1);

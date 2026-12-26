@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn only_a_registered_clock_owner_can_change_the_shared_scheduler() {
+fn only_the_clock_component_can_change_the_shared_scheduler() {
     use crate::session::window_launch::{WindowApplication, WindowOwner};
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
@@ -9,12 +9,12 @@ fn only_a_registered_clock_owner_can_change_the_shared_scheduler() {
         ShellHomeMode::User,
     );
     set_test_auth_role(&mut state, UserRole::User);
-    state.window_owner = WindowOwner::App(WindowApplication::Clock);
+    state.window_owner = WindowOwner::View(WindowApplication::Clock);
     state.clock_scheduler = Some(ClockScheduler::default());
     state.open_clock();
     state.open_clock_create_dialog();
     assert!(state.pages.clock.clock_create_state.is_some());
-    state.window_owner = WindowOwner::App(WindowApplication::Editor);
+    state.window_owner = WindowOwner::View(WindowApplication::Editor);
     state.create_clock_entry(ScheduledClockEntryKind::DailyAlarm);
     assert!(
         state
@@ -27,6 +27,32 @@ fn only_a_registered_clock_owner_can_change_the_shared_scheduler() {
     state.close_clock_create_dialog();
     state.open_clock_create_dialog();
     assert!(state.pages.clock.clock_create_state.is_none());
+}
+
+#[test]
+fn clock_window_leaves_due_reminders_for_the_desktop() {
+    use crate::session::window_launch::{WindowApplication, WindowOwner};
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 36),
+        ShellHomeMode::User,
+    );
+    set_test_auth_role(&mut state, UserRole::User);
+    while state.notification_dismiss_active_modal_without_response() {}
+    let now = Instant::now();
+    let snapshot = state.app.clock_snapshot();
+    let mut scheduler = ClockScheduler::default();
+    let timer = scheduler
+        .add_countdown(Duration::from_secs(1), now)
+        .unwrap();
+    assert_eq!(scheduler.toggle_strong(timer), Some(true));
+    state.clock_scheduler = Some(scheduler);
+    state.window_owner = WindowOwner::View(WindowApplication::Clock);
+    state.advance_clock_background_at(&snapshot, now + Duration::from_secs(2));
+    assert!(state.to_notification_view_model().is_none());
+    state.window_owner = WindowOwner::Shell;
+    state.advance_clock_background_at(&snapshot, now + Duration::from_secs(2));
+    assert!(state.to_notification_view_model().is_some());
 }
 
 #[test]

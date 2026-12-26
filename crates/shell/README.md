@@ -1,6 +1,6 @@
 # shell
 
-`shell` provides `tundra-shell` and coordinates the workspace. The guardian supervises Shell, SessionServices and one AppHost per managed window. Each AppHost runs the Shell code that binds an application to UI templates and renders the window. The Shell worker reads the terminal, composes those frames and writes the final display. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture) for the connections between them.
+`shell` provides `tundra-shell` and owns the [desktop and core tools](src/components/). A window ID identifies a view. The [execution policy](src/app_host/local.rs) chooses a managed thread in Shell for Setup, Home, Launcher, Settings and Clock. Full Explorer, Editor, Script Editor and Browser sessions run in supervised processes to isolate expensive operations. Independent SDK apps also use isolated workers. Shell reads terminal input and composes the final display. See the [process diagram](../../docs/README-TECHNICAL.md#process-architecture).
 
 The [host state](src/host_state/) stores session data and the service handles for each window. It uses [session-core](../session-core/README.md) for instance storage and notifications. The [App and service guide](docs/applications.md) identifies where edits, file operations, launches and diagnostics are decided and performed.
 
@@ -16,7 +16,7 @@ The built-in `/shutdown` and `/reboot` commands request a normal workspace close
 
 ## Opening files and media
 
-An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination. Shell returns the result to the requesting window only after a clean picker exit.
+An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination. The picker stays inside the caller’s window. Editor and Browser check the page, document or transfer identity before applying a result. Music requests the same picker through the SDK and continues polling playback while it is open. Closing the caller also releases the picker.
 
 [Music](../../apps/music/README.md) runs in a single AppHost. Explorer sends native audio paths to the registered player. The first and subsequent file selections use the same message, including when the window is minimized. Its audio worker stops when the host exits. Old Music (New) pins restore Music.
 
@@ -26,6 +26,8 @@ The [player template](../ui/src/player/mod.rs) handles Music button presses on r
 
 ## Browser
 
+[Settings maintenance](src/session/browser_host/offline.rs) shares the engine operations with Browser. When the browser is closed, configuration changes and engine checks run in the background without a hidden window. An explicit browser launch waits for pending profile writes or engine changes.
+
 [BrowserHost](src/session/browser_host.rs) starts one managed Chromium process on demand, using a private profile for the current UX account. Browser supplies bookmark drafts and navigation targets, tracks downloads and decides when to request a destination or show a published file. The host owns the file picker and delivery workers. Closing a background tab preserves the active page. Use the wheel over the tab strip to reveal more tabs. On new tabs, arrows navigate bookmarks and Enter opens the selected site. Address bar searches default to Google and respect saved provider choices. When no engine is installed, **Download and install** starts an installation from Browser itself. If the automatic version check is still running, the installer waits for its result. Cancelling the check also cancels the pending installation. Engine settings expose only valid keyboard actions. Invalid install or rollback requests preserve the session and downloads. Explicit data deletion can clear a corrupt account record. Closing a window during an engine installation or an approved download requires confirmation. Automatic version checks never block closing. The [native integration test](src/session/browser_host/tests.rs) serves a local page and checks profile isolation and capture suspension.
 
 Browser uses the TundraUX display language for web requests and regional formats. It uses the configured TundraUX time zone, with UTC as the default if the setting is empty or invalid. Changes apply to all tabs. Refresh an open page to request it in the new language. Sites may use their own language settings.
@@ -34,7 +36,7 @@ An open Browser window suspends the Shell's idle weather screen, even when minim
 
 When a window starts, Shell waits for its welcome message and sends initialization and the latest viewport before queued requests such as browser status.
 
-**More → Browser settings** opens **Settings → Application settings → Browser** below the source window. If the split will not fit, closing Settings restores the prior window layout. [Browser settings](src/session/browser_settings.rs) sends changes to the running browser, including when covered. With Browser closed, search, tab and privacy changes use the current account's storage and engine jobs start a Browser window in the background.
+**More → Browser settings** opens **Settings → Application settings → Browser** below the source window. If the split will not fit, closing Settings restores the prior window layout. [Browser settings](src/session/browser_settings.rs) sends changes to the running browser, including when covered. Requests made while Browser is closing wait for its decision. Cancelling the close returns them to Browser. After exit, Shell applies them to the same account in the background.
 
 **Restore previous tabs** defaults to off. When enabled, Browser remembers open HTTP and HTTPS addresses at close and reopens them in order. The first page uses the startup tab. Blank tabs are skipped, so closing with only blank tabs leaves one new tab on the next launch. A link that opens Browser follows the restored pages.
 
@@ -64,7 +66,10 @@ Explicit appearance fields in the file override personal preferences. Values pas
 | [`startup/`](src/startup/) | `launch_args` parses public flags; `linux_startup` checks identity and root confirmation; `terminal_size` measures the minimum. `banner` and `startup_banner` draw the startup logo. |
 | [`process_host/`](src/process_host/) | `guardian` creates workers and recovers the terminal; `client` connects each worker; `transport` handles managed IPC and bounded window codecs; `event_loop` wakes hosts. `delegated` registers Linux CLI children; `desktop` delegates Windows desktop opens to the guardian. |
 | [`input/`](src/input/) | `terminal_events` maps Crossterm into UI events; `terminal_batch` drains and coalesces them. `input_events`, `shell_commands`, `shell_components`, and `shortcuts` define Shell routing vocabulary. |
-| [`session/`](src/session/) | Interactive Shell and AppHost business loops, window and page state, controllers, and frame composition; see the breakdown below. |
+| [`components/`](src/components/) | Core desktop behavior, translated resources, commands and tests |
+| [`workspace/`](src/workspace/) | Window selection, layout, layer placement, input and worker lifetime |
+| [`app_host/`](src/app_host/) | Shared view lifecycle, local view runner, application adapters and isolated worker entry point |
+| [`session/`](src/session/) | Interactive Shell loop, page controllers, navigation, services and frame composition |
 | [`session_services/`](src/session_services/) | `server` and `state` own shared revisions, persist writes, and handle file-operation requests. `clock` manages shared clock state. `client`, `client_worker`, and `client_jobs` exchange requests and publish cached snapshots or completion receipts. |
 | [`notification_center`](src/notification_center.rs) | Shell-facing notification types |
 | [`previews/`](src/previews/) | Local debug programs for common controls, the on-screen keyboard and [inline text effects](docs/previews.md#inline-text-effects). Rolltext uses the theme accent unless you pass `--color`. |
@@ -74,8 +79,8 @@ Explicit appearance fields in the file override personal preferences. Values pas
 
 | Area | Modules under [`src/session/`](src/session/) | Responsibility |
 | --- | --- | --- |
-| Host loops | `runtime`, `app_host`, `construction`, `ui_state` | Drive Shell and AppHost, construct their initial state, and store host-specific UI state |
-| Window management | `workspace/`, `window_state`, `window_launch` | Track live windows, split topology, focus, Ctrl+W, taskbar and chooser state, viewport generations, and managed launches |
+| Host loops | `runtime`, `construction`, `ui_state` | Drive Shell and AppHost, construct their initial state, and store host-specific UI state |
+| Window management | `window_state`, `window_launch` | Track live windows, split topology, focus, Ctrl+W, taskbar and chooser state, viewport generations, and managed launches |
 | Pages | `navigation`, `page_state`, `page_lifecycle`, `tasks` | Keep the opening path and per-instance state, run close checks, and associate each job and reply with its owner |
 | Page actions | `controller/`, `queries`, `services_client`, `clock_workspace`, `localization` | Dispatch page commands, consume background work, and bridge session snapshots, clock state, and language to a window |
 | Native child hosts | `command_line_runtime`, `vim_host` (including `install`), `script_host` | Start and poll the runtime for each window; handle terminal input, editor synchronization or script results, and cleanup |
@@ -108,7 +113,7 @@ Log services submit field values and service links to the Logs application, use 
 Scheduled-task forms send field values and path and preview results to the application-owned SDK draft. The host retains the worker, permission checks and original native task target.
 The embedded prompt reads its translations from the registry and uses the Command Line application's SDK rules for shutdown and restart. Shell validates native options and handles the workspace request.
 The reminder scheduler starts a Clock instance on the first reminder or storage failure. It supplies notices across retries even when the Clock window is closed.
-The browser runtime adapter uses registered SDK rules to apply navigation updates, schedule engine work and track transfers. It owns the browser process, file delivery and worker cancellation.
+The browser runtime adapter uses the Browser component to apply navigation updates, schedule engine work and track transfers. It owns the browser process, file delivery and worker cancellation.
 
 On first **Save and run**, the Script Editor waits for the selected file to finish saving, then runs it once. Cancelling the save picker leaves the script idle.
 
@@ -132,31 +137,31 @@ Built-in apps send operation results through the notification center. AppHost fo
 
 Explorer uses the file count to locate rows and the scrollbar. After manual scrolling, F5 refreshes the current directory without moving the viewport back to the focused file. It formats names, sizes and dates only for the rows visible at the current window size. The context menu and Properties read the focused file directly when it is the only selection, and Properties uses the selection count for multiple files. Quick locations are checked when the sidebar is loaded or refreshed and again when opened.
 
-## SDK application windows
+## Core components and SDK application windows
 
-[The executable registry](src/process_host/registry.rs) lists 21 ordinary entries plus Setup, Home and Launcher. It provides creation functions, localized resources, platform and permission filters, preference providers and split order. Home, Launcher, the split chooser and taskbar use the same stable IDs. Old music-next and packages-next shortcuts open the single current entry in each case.
+[The catalog](src/process_host/registry.rs) combines nine Shell components with 15 independent SDK applications. Components expose their own operations directly and supply metadata for launchers, help, platform support and translations. Only the independent apps have application factories. Stable IDs preserve shortcuts, including old music-next and packages-next pins.
 
-Each registration specifies a typed factory for one of 13 SDK templates. AppHost binds the entry to its page before dispatching initial effects. Web, grid and terminal windows use the owning registration for their model and help. Terminal authorization applies to every terminal factory and PTY restart keeps that selection. Additional documents keep the document registration when returning from the script workspace. File pickers and scoped service logs retain the native path or requested log scope. Additional tables declare a single service scope such as `[Management(Services)]`. AppHost checks the platform of that scope as well as the application. Other scopes keep their own registration. Auxiliary management dialogs use the same lifecycle. Package data and Launcher commands require both the corresponding registered service and current session permissions.
+Independent apps supply typed factories for list, player, terminal, dashboard, logs and management templates. Terminal authorization applies to each terminal factory. PTY restart keeps the selected factory. Additional tables declare a single service scope such as `[Management(Services)]`. The host checks the platform and the current session’s permissions for the requested service.
 
-The [application registry](src/process_host/registry.rs) lists the services needed by each entry. Ordinary wizards receive the session environment and return through the normal close check. Only the Setup layer owns the full display and may save the first profile. Only entries declaring clock access receive the shared alarm profile. The Shell keeps scheduling reminders after those windows close. Both editors use the document service. AppHost connects the script runtime when a document first requests a script workspace, including when a regular Editor window switches to that workspace. Ordinary launches pass a registered ID to the template driver. Layer, interpreter, terminal, URL and management requests use dedicated launch data. The ID decoder rejects those routes, so it cannot bypass their payload checks. The [catalog tests](tests/unit/application_catalog.rs) check IDs, service requirements, keyboard bindings and both languages.
+The [application registry](src/process_host/registry.rs) lists the services needed by each entry. Only the Setup layer owns the full display and may save the first profile. Only entries declaring clock access receive the shared alarm profile. The Shell keeps scheduling reminders after those windows close. Both editors use the document service. AppHost connects the script runtime when a document first requests a script workspace, including when a regular Editor window switches to that workspace. Ordinary launches pass a stable catalog ID to the template driver. Layer, interpreter, terminal, URL and management requests use dedicated launch data. The ID decoder rejects those routes, so it cannot bypass their payload checks. The [catalog tests](tests/unit/application_catalog.rs) check IDs, service requirements, keyboard bindings and both languages.
 
-Every window uses the same [AppHost lifecycle](src/session/app_host/lifecycle.rs). It validates the login, then passes the decoded configuration, authorization revision and permitted profile directly to the selected template adapter. Managed windows never fall back to account files for a missing profile. The host accepts each input serial once for a visible, current layout. Keyboard and activation events require focus. The wheel can scroll another pane under the pointer without changing keyboard focus. If a hidden window exits during a click, the [workspace](src/session/workspace/windows.rs) keeps the press in the unchanged pane. Removing a visible pane, changing focus or resizing still cancels it.
+Every window uses the same [AppHost lifecycle](src/app_host/lifecycle.rs). It validates the login, then passes the decoded configuration, authorization revision and permitted profile directly to the selected template adapter. Managed windows never fall back to account files for a missing profile. The host accepts each input serial once for a visible, current layout. Keyboard and activation events require focus. The wheel can scroll another pane under the pointer without changing keyboard focus. If a hidden window exits during a click, the [workspace](src/workspace/windows.rs) keeps the press in the unchanged pane. Removing a visible pane, changing focus or resizing still cancels it.
 
 The host delivers session updates, negotiates close, schedules redraws and captures complete window frames. A hidden window continues to receive results and skips drawing. A close can wait for a save or for work already sent to a shared service, without submitting a second write.
 
-[List and player controls](src/session/app_host/controls/mod.rs) keep just their SDK instance, controls and requested services. [Page services](src/session/app_host/pages.rs) attach the native runtimes needed by the selected content. [Page bindings](src/session/page_state/bindings.rs) declare the control state, initial focus, keyboard and pointer routes, view and close probe together. Covered pages keep their bindings for service replies. Dialogs and global shortcuts take precedence, while terminal programs keep their native key events. Only terminal and document windows need terminal processes. Browser, Vim and script runtimes attach to the respective content.
+[List and player controls](src/app_host/controls/mod.rs) keep just their SDK instance, controls and requested services. [Page services](src/app_host/pages.rs) attach the native runtimes needed by the selected content. [Page bindings](src/session/page_state/bindings.rs) declare the control state, initial focus, keyboard and pointer routes, view and close probe together. Covered pages keep their bindings for service replies. Dialogs and global shortcuts take precedence, while terminal programs keep their native key events. Only terminal and document windows need terminal processes. Browser, Vim and script runtimes attach to the respective content.
 
-[Player services](src/session/app_host/controls/player.rs) start the audio worker on demand. Opening more audio forwards native paths to the current instance. The notification panel controls the same playback session. [Player tests](tests/unit/session/music.rs) check controls under two page IDs at three window sizes.
+[Player services](src/app_host/controls/player.rs) start the audio worker on demand. Opening more audio forwards native paths to the current instance. The notification panel controls the same playback session. [Player tests](tests/unit/session/music.rs) check controls under two page IDs at three window sizes.
 
 Local lists do not initialize package storage, workers or approval dialogs. A list can register a host-side [ListService](src/process_host/list.rs) with `List(create_service) => EntryName`. The constructor runs once per window. Submit work without blocking, return final replies from `poll`, and cancel by request ID. The host drops duplicate and late replies. Each service is responsible for checking permission to use its native resources.
 
-[Package services](src/session/app_host/controls/services.rs) keep native targets in the originating window. They check the snapshot, current policy and actual target before execution. Package source editing uses a separate configuration window. A successful install can prefill a Launcher entry for the user to review.
+[Package services](src/app_host/controls/services.rs) keep native targets in the originating window. They check the snapshot, current policy and actual target before execution. Package source editing uses a separate configuration window. A successful install can prefill a Launcher entry for the user to review.
 
 Run the [application and workspace checks](../../docs/app-host-validation.md) after changing the registry or the window lifecycle.
 
 ### What an App requests and what Shell draws
 
-An App accepts a typed event and returns a page or a request through the [SDK](../sdk/README.md). Record IDs and actions stay stable when the window changes size. [AppHost](src/session/app_host.rs) maps keyboard and pointer input to those actions and checks permissions before calling a service. [UI templates](../ui/src/screens/) measure, wrap, style and draw each page. The [workspace](src/session/workspace/) places the resulting frames, clips them to their windows and composes shared controls and overlays.
+An App accepts a typed event and returns a page or a request through the [SDK](../sdk/README.md). Record IDs and actions stay stable when the window changes size. [AppHost](src/app_host/mod.rs) maps keyboard and pointer input to those actions and checks permissions before calling a service. [UI templates](../ui/src/screens/) measure, wrap, style and draw each page. The [workspace](src/workspace/) places the resulting frames, clips them to their windows and composes shared controls and overlays.
 
 | Application | App responsibilities | Host responsibilities |
 | --- | --- | --- |
@@ -173,15 +178,15 @@ An App accepts a typed event and returns a page or a request through the [SDK](.
 
 ### Setup and desktop layers
 
-[Workspace layers](src/session/workspace/layers.rs) keep Setup, Home and Launcher in their own AppHost processes. Setup gets the full viewport. Home stays alive behind ordinary windows. Launcher covers the current workspace temporarily without replacing its split tree. Closing Launcher reveals the current live selection. A saved command can be checked and opened by ID without loading the Launcher grid.
+[Workspace layers](src/workspace/layers.rs) run Setup, Home and Launcher on managed Shell threads. Setup gets the full viewport. Home stays alive behind ordinary windows. Launcher covers the current workspace temporarily without replacing its split tree. Closing Launcher reveals the current live selection. A saved command can be checked and opened by ID without loading the Launcher grid.
 
-The first-run AppHost uses the SDK wizard page for display, focus and help. The host supplies installed languages, terminal capabilities and settings locks, then passes stable action and choice IDs back to the App. SessionServices verifies and saves the accepted first-run preferences. Window sizing and the return to Home keep the full-screen setup path. A button press belongs to its current wizard step, so changing steps cancels the pending release.
+The Setup component uses the shared wizard page for display, focus and help. The host supplies installed languages, terminal capabilities and settings locks, then passes stable action and choice IDs back to Setup. SessionServices verifies and saves the accepted first-run preferences. Window sizing and the return to Home keep the full-screen setup path. A button press belongs to its current wizard step, so changing steps cancels the pending release.
 
-Only the desktop owner builds a Home page. One page supplies the visible shortcuts, labels, selection and edit mode for a frame. Launcher can use Home’s registered shortcut defaults without creating a desktop instance.
+Only the desktop owner builds a Home page. One page supplies the visible shortcuts, labels, selection and edit mode for a frame. Launcher can use Home’s shortcut defaults without creating a desktop instance.
 
-Home and Launcher use UI grid measurements for scrollbar and drag input. The host sends stable entry IDs back to the grid App before saving a change to the order.
+Home and Launcher use UI grid measurements for scrollbar and drag input. The host sends stable entry IDs back to the owning component before saving a change to the order.
 
-For a saved executable the host checks the current record with the launch service, asks the registered Launcher App for its decision, and presents the localized prompt returned by the App.
+The Launcher component supplies the localized prompt for a saved executable. Its background task checks the executable, working directory and interpreter, keeping slow paths off the desktop input loop. Shell ignores results if the account, shortcut or requesting page changed.
 
 Opening a saved Launcher entry reads the current configuration asynchronously from SessionServices. A managed worker checks the executable and working directory. Shell discards stale results when the user signs out, closes the page, or changes the saved target. A newly saved command can launch immediately before the next periodic update.
 
@@ -189,27 +194,27 @@ AppHost prepares the visible icon pixels for Home and Launcher. Setup previews u
 
 ### Selection, display and input
 
-AppHost prepares one [template layout](../ui/src/screens/shell/geometry.rs) for icon loading, hit regions, automation and rendering. A change of size, language or page invalidates that layout. A release must still point at the original content, even when a different tile occupies the same position with the same automation ID. Shell completes overlay transitions over frames from the desktop process.
+AppHost prepares one [template layout](../ui/src/screens/shell/geometry.rs) for icon loading, hit regions, automation and rendering. A change of size, language or page invalidates that layout. A release must still point at the original content, even when a different tile occupies the same position with the same automation ID. Shell completes overlay transitions over frames from the desktop layer.
 
-F1 and shortcut lookup use the same application registration from the current page binding. Embedded video, PDF and diagnostics keep their own help. The registry caches action IDs and key bindings separately from translated labels. Documents and diagnostic views can supply their own bindings. Log and management detail keys use the visible height. Closing management details restores the original focus and releases the target of a paged lookup. The log viewer checks that a double-clicked record can still be opened.
+F1 and shortcut lookup use the same catalog entry for the current page. Embedded video, PDF and diagnostics keep their own help. The registry caches action IDs and key bindings separately from translated labels. Documents and diagnostic views can supply their own bindings. Log and management detail keys use the visible height. Closing management details restores the original focus and releases the target of a paged lookup. The log viewer checks that a double-clicked record can still be opened.
 
 Management tables use the UI list's range anchor to resolve Shift-clicks. Sorting and refresh preserve the anchor while its ID is present. A new view or filter resets it. The App receives the selected IDs and the host verifies native targets before executing actions.
 
 Explorer and file pickers use the same input, focus and scrolling adapter. Selection changes use the current in-memory listing, so a directory background menu can clear the selection without opening storage. The Select control returns focus to the current file when the list has entries. Narrowing a window while Quick Access has focus returns focus to the file list. A Quick Access tap opens its directory on release, including immediately after a resize. Completed transfer requests go through Explorer's rules before Shell calls the file service.
 
-The registry binds Explorer's location, property and archive rules through the SDK. Shell adapters send native facts and use the returned paths, property rows and archive decisions. Archive forms, Save As errors, the search engine picker and the dashboard discard prompt render localized text supplied by their applications.
+Shell calls Explorer’s location, property and archive rules directly. Shell adapters send native facts and use the returned paths, property rows and archive decisions. Archive forms, Save As errors, the search engine picker and the dashboard discard prompt render localized text supplied by their applications.
 
-Both document workspaces get search options, dialog labels, file decisions and table messages from the App. Shell supplies the current cursor preferences and access to the App’s cursor settings form. The host saves those preferences after checking permission. The editor integration test measures the translated buttons in the session’s language before clicking them. UI restores the reader’s log position using the current viewport. AppHost checks the revision before replacing text.
+Both document workspaces get search options, dialog labels, file decisions and table messages from the Editor component. Shell supplies the current cursor preferences and access to the cursor settings form. The host saves those preferences after checking permission. The editor integration test measures the translated buttons in the session’s language before clicking them. UI restores the reader’s log position using the current viewport. AppHost checks the revision before replacing text.
 
-The document host uses registered SDK policies for PDF page planning, video commands, table feedback and draft recovery. The host holds raster caches, decoder tasks and file leases.
+The document host calls the Editor component for PDF page planning, video commands, table feedback and draft recovery. The host holds raster caches, decoder tasks and file leases.
 
 Script launch rechecks the current document snapshot before using its readiness flag and validating the saved path. The same readiness flag drives the Run label. Variables, the call stack and breakpoints page by the visible rows, and the wheel stops at the end of each list. Clicking the expression field uses the displayed text columns when editing is available.
 
-The configuration editor collects the current candidate and routes review requests through the registered SDK workflow. The host checks the requested path, permission and version before invoking the system configuration service.
+The configuration editor collects the current candidate and routes review requests through the Editor component. The host checks the requested path, permission and version before invoking the system configuration service.
 
 ### Settings, diagnostics and reminders
 
-The registry binds Settings form, system time and update rules through the SDK. The adapters provide current settings and service capabilities and handle permissions, persistence and worker replies.
+The Settings component owns forms, system time and update rules. The adapters provide current settings and service capabilities and handle permissions, persistence and worker replies.
 
 The Settings update adapter passes the UI Kit's selected SHA to Settings. Settings validates the revision before Shell opens confirmation or submits work to the update service.
 
@@ -225,7 +230,7 @@ On Unix, each guardian holds a lock inside its private socket directory. The nex
 
 Shell attaches to the current system user and initializes assets and storage. Every launch shows the white frost animation with a glacial ridge above the TundraUX wordmark, then opens first-time setup or Home. The terminal cursor stays hidden from the startup banner into the workspace until a page requests it. Shell owns global input, pane focus, the display, and idle weather. AppHosts own their page state and child processes. Keeping idle weather in the Shell prevents an AppHost from interpreting a wake action in its active dialog.
 
-AppHost runs recovery and task cleanup once on normal close, supervisor shutdown, or an IPC error. Explicitly discarded drafts remain discarded. The guardian can terminate an unresponsive window and clean up its children independently. It assigns worker generations from one counter per run, so the watchdog can reject stale identities without keeping a generation record for each closed window. If the Windows Shell stops during an inline image, the guardian releases the terminal display before restoring the original cursor. The embedded Command Line's explicit `/debug test-watchdog-panic` request reaches Shell's fullscreen panic boundary; ordinary command exit codes and AppHost failures stay within their window.
+AppHost runs recovery and task cleanup once on normal close, supervisor shutdown, or an IPC error. Explicitly discarded drafts remain discarded. The guardian can terminate an unresponsive isolated worker and clean up its children independently. For a local window, force-close disconnects its queues. The managed thread exits cooperatively without sending a kill request for Shell. A failed local view or one of its tasks produces a diagnostic report without terminating the desktop. The guardian assigns worker generations from one counter per run, so the watchdog can reject stale identities without keeping a generation record for each closed window. If the Windows Shell stops during an inline image, the guardian releases the terminal display before restoring the original cursor. The embedded Command Line's explicit `/debug test-watchdog-panic` request reaches Shell's fullscreen panic boundary; ordinary command exit codes and AppHost failures stay within their window.
 
 SessionServices shares configuration, profile, clock, system status, and file operation state. It checks the profile revision and saves appearance and dashboard changes before publication. A background connection checks for changes every 250 ms and allows up to 2 seconds for each reply. Local components share the Shell connection and immutable snapshots. Each has independent update tracking, write results and input acknowledgements. The service validates the original login and limits each component to ordinary window permissions. Isolated workers connect directly.
 
@@ -271,14 +276,11 @@ flowchart LR
 
 Settings time queries, management tasks, log refreshes and command-line startup release finished task records when submitting new work in the same group.
 
-Opening a managed application restores a running window or creates an AppHost if needed. **New session** starts a separate AppHost. Opening a subpage within an application creates a new `PageInstanceId`. Covered pages retain their state, and task results are checked against their owner.
+Opening an entry restores its running window when possible. **New session** allocates a separate view and its own window ID. Opening a subpage within an application creates a new `PageInstanceId`. Covered pages retain their state, and task results are checked against their owner.
 
-Shell validates the configured language and its English fallback during the startup animation. Both editors can show the shared document commands in F1 help with just their own app resources and the common catalog. It sends the current validated resources and language choices to new AppHosts. AppHosts rebuild their translation bundles in memory and load from disk if the shared resources are unavailable or the configured language has changed. Choosing the current language again in Settings refreshes the resources for new windows.
+Shell validates the configured language and its English fallback during the startup animation. Both editors use component resources and the common catalog for F1 help. Local views share the current snapshot and asset store directly. Shell sends validated resources and language choices to new isolated workers. AppHosts rebuild their translation bundles in memory and load from disk if the shared resources are unavailable or the configured language has changed. Choosing the current language again in Settings refreshes the resources for new windows.
 
-Shell caches the exported language data for each language generation. Initialization shares this immutable data through the Shell's queues instead of copying its strings for every window. New AppHosts consume the received data and restore shared translation bundles alongside loading static assets; unavailable or mismatched language data follows the same disk recovery path as before.
-
-Worker entry connects to the guardian before loading language bundles. AppHosts use the Shell snapshot when constructing the session; early failures retain the lazy embedded diagnostic fallback.
-After an AppHost welcomes the Shell, its current viewport and initialization join the bounded background sender in the same event-loop turn, before the next terminal draw or wait.
+Shell caches the exported language data for each language generation. An isolated worker connects to the guardian before loading language bundles. After its welcome, Shell queues the current viewport and initialization in the same event-loop turn. A local view receives the viewport, resource handles and service context directly.
 
 When closing a page with running work, users can continue in the background, cancel and close, or stay on the page. watchdog handles task execution and process supervision; Shell handles the page a task belongs to, cancellation choices, and result presentation.
 
@@ -298,7 +300,7 @@ Split the focused pane incrementally: three-window T layouts are supported, with
 
 A new window opened from another app uses the first unfocused pane in layout order when the workspace is split. In a single pane, Shell tries left/right, then top/bottom, then temporarily replaces the current window. Closing or minimizing the new window restores the covered pane and returns focus to the app that opened it.
 
-The Editor opens File Explorer in a separate window for Open, first save and Save As. Once you choose a file or confirm a filename, the picker closes and sends the path back to the requesting Editor or Script Editor window. Esc or Close cancels the picker. The draft stays with the Editor. In **Go to File**, Shell draws the name and unsaved marker for each open document and sends its page ID back to the App.
+Editor uses the shared Explorer page for Open, first save and Save As. Esc cancels the picker and returns to the requesting document. Its draft stays attached to the original page. The picker has no separate taskbar item and leaves neighboring panes in place. In **Go to File**, Shell draws each document’s name and unsaved marker and selects it by page ID.
 
 Explorer and the Editor picker open Word, Excel, PowerPoint and supported image files in a read-only Editor window. The background loader prepares the text and embedded pictures together. Scrolling uses the in-memory image data. The [editor guide](../../docs/source-editor.md#documents-and-images) lists the supported extensions.
 
@@ -430,11 +432,11 @@ For a verified iTerm2 image protocol outside tmux, Shell passes Browser and play
 
 Per-window input queues stop admitting new application input when their bounded capacity is full. Shell reports that condition while keeping window management and other windows available; external CLI input receives a retryable `busy` response. Pointer cancellation, input fences, and close messages retain reserved queue capacity.
 
-`tundra-shell logs query --module ux.workspace --format jsonl` shows one `app-startup` event per new AppHost whose first usable frame the Shell accepts. The application ID, workspace run ID, and window session ID identify the sample. Durations in `message_args` are monotonic microseconds.
+`tundra-shell logs query --module ux.workspace --format jsonl` shows one `app-startup` event per new view whose first usable frame the Shell accepts. The application ID, workspace run ID, and window session ID identify the sample. Durations in `message_args` are monotonic microseconds.
 
 | Field | Measurement |
 | --- | --- |
-| `total_us` | From sending `SpawnApp` to accepting the first frame for the current viewport |
+| `total_us` | From requesting the view to accepting the first frame for the current viewport |
 | `spawn_app_us` | From sending `SpawnApp` to receiving `AppStarted`. Includes the OS process launch (`process_spawn_us`) and the guardian's subsequent wait for worker readiness and shared-service registration (`guardian_ready_wait_us`) |
 | `handshake_us` | From receiving `AppStarted` through connecting to AppHost, exchanging Hello/Welcome, and queuing Init |
 | `services_setup_us` | From AppHost receiving Init through connecting to SessionServices, reading configuration, and registering its local watchdog |
@@ -443,7 +445,7 @@ Per-window input queues stop admitting new application input when their bounded 
 | `first_frame_ready_us` | From session initialization to preparation of AppHost's first frame. Includes its first event-loop poll (`first_poll_us`), any wait to render, and the actual draw and capture (`first_draw_us`) |
 | `window_ipc_us` | Remaining time after the Init enqueue. Includes Init delivery, frame serialization and delivery, Shell polling and validation, and any wait for a subsequent frame if the first viewport is stale |
 
-Restoring an existing window creates no startup sample. Page-specific background work can continue after the first frame.
+Local entries have zero process launch and handshake times. The remaining delivery time includes thread scheduling and queue delivery. Restoring an existing window creates no startup sample. Page-specific background work can continue after the first frame.
 
 AppHosts without terminal image support skip PNG file reads while loading all catalogs, clock glyphs, and text artwork before their first frame. Hosts with image support keep all image bytes available for appearance changes.
 

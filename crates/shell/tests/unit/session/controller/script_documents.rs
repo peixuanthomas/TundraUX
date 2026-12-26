@@ -13,7 +13,7 @@ fn script_path(name: &str) -> std::path::PathBuf {
 }
 
 fn script() -> Instance<DocumentTemplate> {
-    crate::process_host::registry::Entry::ScriptEditor.model()
+    crate::components::script_editor::create()
 }
 
 fn toggle(app: &mut Instance<DocumentTemplate>, path: &Path, line: usize) {

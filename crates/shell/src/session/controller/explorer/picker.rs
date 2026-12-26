@@ -1,10 +1,20 @@
 use super::{FileEffect, FileEvent};
+use crate::components::explorer;
 use crate::session::*;
 use file_service::PickerFilter;
-use window_launch::PickMode;
+use tundra_sdk::files::PickMode;
 
 impl ShellSession {
-    pub(in crate::session) fn open_file_picker(&mut self, platform: &dyn Platform, mode: PickMode) {
+    pub(in crate::session) fn open_file_picker(
+        &mut self,
+        platform: &dyn Platform,
+        mode: PickMode,
+        snapshot: Option<document_engine::SaveSnapshot>,
+    ) -> Option<PageInstanceId> {
+        if self.is_strict_guest() || self.auth_session().is_none() {
+            return None;
+        }
+        let storage = self.storage_manager.clone()?;
         let filter = match &mode {
             PickMode::Files { accept, .. } => Some(PickerFilter::files(accept)),
             PickMode::Folder => Some(PickerFilter::Folders),
@@ -16,21 +26,26 @@ impl ShellSession {
             ExplorerPurpose::EditorOpen
         };
         let preferred = self.explorer_user_dirs(platform).ok().and_then(|dirs| {
-            (super::EXPLORER_LOCATIONS.picker)(super::folders(&dirs), &mode)
-                .map(std::path::Path::to_owned)
+            explorer::locations::picker(super::folders(&dirs), &mode).map(std::path::Path::to_owned)
         });
-        if let Some(path) = preferred.filter(|p| p.is_dir())
-            && let Some(storage) = self.storage_manager.clone()
-        {
+        let previous = self.active_page_id();
+        if let Some(path) = preferred.filter(|p| p.is_dir()) {
             self.open_explorer_at(platform, &storage, path, purpose);
         } else {
             self.open_default_explorer(platform, purpose);
         }
-        if self.active_screen() != ShellScreen::Explorer {
-            return;
+        if self.active_screen() != ShellScreen::Explorer || previous == self.active_page_id() {
+            return None;
         }
         match mode {
-            PickMode::Editor(name) => self.configure_editor_picker(name, None),
+            PickMode::Editor(name) => {
+                self.pages.explorer.editor_picker_owner = self
+                    .pages
+                    .editor
+                    .selected_id()
+                    .map(|id| (id, self.pages.editor.editor_document_generation));
+                self.configure_editor_picker(name, snapshot);
+            }
             PickMode::Download(name) => self.configure_editor_picker(Some(name), None),
             PickMode::Folder | PickMode::Files { .. } => {
                 self.update_explorer_state(|state| {
@@ -40,6 +55,7 @@ impl ShellSession {
                 self.refresh_hit_map();
             }
         }
+        Some(self.active_page_id())
     }
 
     pub(in crate::session) fn confirm_picker(&mut self) {
@@ -55,7 +71,7 @@ impl ShellSession {
             Some(FileEffect::InvalidSelection(message)) => return self.notify_toast(message),
             _ => return,
         };
-        // Recheck the current selection and native file identity before replying to another window.
+        // A file may have changed since its directory was listed.
         let Some(state) = self.app.explorer_state() else {
             return;
         };
@@ -106,22 +122,18 @@ impl ShellSession {
                     .allowed
             })
         {
-            self.window_picked_files = paths;
+            self.return_picker_paths(paths);
         } else {
             self.notify_toast(i18n::msg!("picker-invalid-files"));
         }
     }
 
-    pub(in crate::session) fn finish_file_picker(
-        &mut self,
-        request: u64,
-        paths: Vec<PathBuf>,
-        platform: &dyn Platform,
-    ) {
-        if let Some((_, panel)) = self.pages.browser.picker.take_if(|(id, _)| *id == request) {
-            self.finish_browser_picker(panel, paths);
-            return;
+    pub(super) fn return_picker_paths(&mut self, paths: Vec<PathBuf>) {
+        if self.pages.explorer.picked_files.is_empty() {
+            self.pages.explorer.picked_files = paths;
+            if self.pages.browser.selected_id().is_some() {
+                self.close_explorer();
+            }
         }
-        self.finish_editor_file_picker(request, paths.into_iter().next(), platform);
     }
 }

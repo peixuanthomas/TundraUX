@@ -1,3 +1,33 @@
+use super::*;
+
+impl ShellSession {
+    pub(in crate::session) fn picker_fixture(
+        &mut self,
+        root: &std::path::Path,
+    ) -> platform::mock::MockPlatform {
+        let root = root.canonicalize().unwrap();
+        let paths = platform::AppPaths::from_binary_dir(&root).unwrap();
+        self.storage_manager = Some(StorageManager::open(paths.clone()).unwrap().manager);
+        if self.auth_session().is_none() {
+            self.app.dispatch_at(
+                crate::host_state::SessionCommand::SetAuthSession(Some(AuthSession {
+                    source: identity::IdentitySource::SystemCurrentProcess,
+                    session_id: "picker-session".into(),
+                    user_id: "tester".into(),
+                    username: "tester".into(),
+                    role: UserRole::User,
+                    started_at_epoch_ms: 1,
+                })),
+                Instant::now(),
+            );
+        }
+        platform::mock::MockPlatform::new(
+            platform::UserDirs::new(&root, &root, &root, &root, &root, &root, &root).unwrap(),
+            paths,
+        )
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn quick_location_helpers_preserve_raw_non_utf8_paths() {

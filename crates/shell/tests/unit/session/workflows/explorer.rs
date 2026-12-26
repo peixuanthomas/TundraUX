@@ -34,7 +34,7 @@ fn shared_picker_fixture(
         state.update_explorer_state(|s| {
             s.picker_filter = Some(file_service::PickerFilter::files(".mp3"))
         });
-        ExplorerPurpose::Pick(window_launch::PickMode::Files {
+        ExplorerPurpose::Pick(tundra_sdk::files::PickMode::Files {
             multiple: true,
             accept: ".mp3".into(),
         })
@@ -69,9 +69,9 @@ fn shared_picker_enter_uses_the_selected_file_after_focus_moves_to_a_folder() {
                     .value(),
                 "first.mp3"
             );
-            assert!(state.window_picked_files.is_empty());
+            assert!(state.pages.explorer.picked_files.is_empty());
         } else {
-            assert_eq!(state.window_picked_files, [root.join("first.mp3")]);
+            assert_eq!(state.pages.explorer.picked_files, [root.join("first.mp3")]);
         }
     }
 }
@@ -82,7 +82,7 @@ fn shared_picker_enter_rejects_mixed_selection_and_never_plays_a_save_selection(
         let (mut state, platform, _guard, _) = shared_picker_fixture(save);
         state.apply_explorer_command(ExplorerCommand::SelectAll, &platform);
         state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
-        assert!(state.window_picked_files.is_empty());
+        assert!(state.pages.explorer.picked_files.is_empty());
         if save {
             state.update_explorer_state(|s| {
                 s.update_browser(ExplorerCommand::Select(
@@ -132,7 +132,7 @@ fn shared_picker_enter_navigates_the_selected_folder_even_when_a_file_has_focus(
             state.app.explorer_state().unwrap().current_path,
             root.join("00-folder")
         );
-        assert!(state.window_picked_files.is_empty());
+        assert!(state.pages.explorer.picked_files.is_empty());
     }
 }
 
@@ -158,10 +158,10 @@ fn shared_picker_double_click_or_tap_targets_only_the_pressed_file() {
                 );
             }
             if save {
-                assert!(state.window_picked_files.is_empty());
+                assert!(state.pages.explorer.picked_files.is_empty());
                 state.apply_input_with_platform(InputEvent::key(InputKey::F(10)), &platform);
             }
-            assert_eq!(state.window_picked_files, [root.join("second.mp3")]);
+            assert_eq!(state.pages.explorer.picked_files, [root.join("second.mp3")]);
             assert_eq!(state.active_screen(), ShellScreen::Explorer);
         }
     }
@@ -775,7 +775,7 @@ fn subfolder_search_at_minimum_size_uses_the_selected_files_real_directory() {
                 assert_eq!(std::path::Path::new(&picker.current_path), nested);
                 assert_eq!(picker.save_picker.unwrap().input.value(), "first.txt");
                 state.submit_editor_save_as_from_explorer(&platform);
-                assert_eq!(state.window_picked_files, vec![path]);
+                assert_eq!(state.pages.explorer.picked_files, vec![path]);
             }
             state.apply_explorer_command(ExplorerCommand::Search(String::new()), &platform);
             assert!(state.pages.explorer.search_request.is_none());

@@ -130,7 +130,7 @@ impl NotificationHistory {
 
 impl ShellSession {
     pub(super) fn collect_desktop_reports(&mut self) {
-        if !self.window_owner.is_app() {
+        if !self.window_owner.is_view() {
             for report in self.app.take_notification_reports() {
                 self.notification_history.add(
                     None,

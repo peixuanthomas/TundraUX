@@ -72,9 +72,7 @@ impl ShellSession {
                 {
                     continue;
                 }
-                let Some(at) =
-                    (crate::process_host::registry::DOCUMENT.recovery.deadline)(&page.recovery)
-                else {
+                let Some(at) = crate::components::editor::recovery::deadline(&page.recovery) else {
                     return Duration::ZERO;
                 };
                 timeout = timeout.min(at.saturating_duration_since(now));

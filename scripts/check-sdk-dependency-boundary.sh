@@ -13,6 +13,17 @@ workspace = json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps"
 registry = Path("crates/shell/src/process_host/registry.rs")
 entries = registry.read_text(encoding="utf-8")
 packages = {p["name"]: p for p in workspace["packages"]}
+
+def check_catalog(directory, name):
+    for locale in ("en-US", "zh-CN"):
+        directory_locale = directory / "locales" / locale
+        keys = [key for source in directory_locale.glob("*.ftl")
+                for key in re.findall(r"^([a-zA-Z][\w-]*)\s*=", source.read_text(encoding="utf-8"), re.M)]
+        if any(not key.startswith(name + "-") for key in keys):
+            raise SystemExit(f"non-namespaced application message in {directory_locale}")
+        if not {name + "-name", name + "-description"} <= set(keys):
+            raise SystemExit(f"missing catalog labels in {directory_locale}")
+
 checked = 0
 for manifest in sorted(Path("apps").glob("*/Cargo.toml")):
     directory = manifest.parent
@@ -25,15 +36,17 @@ for manifest in sorted(Path("apps").glob("*/Cargo.toml")):
         raise SystemExit(f"{name} must depend only on tundra-sdk")
     if not (directory / "README.md").is_file() or f'"{key}", {name.replace("-", "_")},' not in entries:
         raise SystemExit(f"missing README or registration for {name}")
-    for locale in ("en-US", "zh-CN"):
-        directory_locale = directory / "locales" / locale
-        keys = [key for source in directory_locale.glob("*.ftl")
-                for key in re.findall(r"^([a-zA-Z][\w-]*)\s*=", source.read_text(encoding="utf-8"), re.M)]
-        if any(not key.startswith(name + "-") for key in keys):
-            raise SystemExit(f"non-namespaced application message in {directory_locale}")
-        if not {name + "-name", name + "-description"} <= set(keys):
-            raise SystemExit(f"missing catalog labels in {directory_locale}")
+    check_catalog(directory, name)
     checked += 1
+
+component_labels = set()
+for module in Path("crates/shell/src/components").glob("*/mod.rs"):
+    directory = module.parent
+    name = "app-" + directory.name.replace("_", "-")
+    if name in packages or (directory / "Cargo.toml").is_file():
+        raise SystemExit(f"{directory} must be a Shell module only")
+    check_catalog(directory, name)
+    component_labels.add(name)
 
 app_crates = {p["name"] for p in workspace["packages"] if p["name"].startswith("app-")}
 if "app" in packages or Path("crates/app/Cargo.toml").exists():
@@ -76,7 +89,7 @@ for path in Path("crates/shell/src").rglob("*.rs"):
     if path != registry and app_import.search(path.read_text(encoding="utf-8")):
         raise SystemExit(f"{path}: access concrete applications through the executable registry")
 
-app_label = re.compile(r'"(?:' + "|".join(sorted(app_crates)) + r')-[\w-]+"')
+app_label = re.compile(r'"(?:' + "|".join(sorted(app_crates | component_labels)) + r')-[\w-]+"')
 for path in Path("crates/ui/src").rglob("*.rs"):
     if match := app_label.search(path.read_text(encoding="utf-8")):
         raise SystemExit(f"{path}: supply {match[0]} through the template")
@@ -88,7 +101,7 @@ drawing = re.compile(r"\b(Rect|Frame|Buffer|KeyEvent|MouseEvent|HitMap|ShellComm
 for path in [*Path("apps").glob("*/src/**/*.rs"), *Path("crates/sdk/src").rglob("*.rs")]:
     if match := drawing.search(path.read_text(encoding="utf-8")):
         raise SystemExit(f"{path}: renderer-specific identifier {match[0]}")
-print(f"Checked {checked} independent application manifests, SDK and {len(services)} shared services.")
+print(f"Checked {checked} independent applications, {len(component_labels)} Shell components, SDK and {len(services)} shared services.")
 PY
 
 cargo tree --locked -p tundra-sdk --all-features --prefix none |

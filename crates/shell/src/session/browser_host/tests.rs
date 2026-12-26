@@ -46,8 +46,7 @@ fn settle(mut complete: impl FnMut() -> bool) {
 }
 
 fn settings_controls(page: &BrowserPageState) -> Vec<BrowserField> {
-    let mut app = crate::process_host::registry::Entry::Settings
-        .model::<tundra_sdk::settings::SettingsTemplate>();
+    let mut app = crate::components::settings::create();
     app.update(tundra_sdk::settings::Event::Register(
         crate::process_host::registry::preferences().collect(),
     ));
@@ -144,6 +143,57 @@ fn browser_follows_the_effective_icons_until_the_user_selects_a_mode() {
         assert!(poll(&mut host, &mut state));
         state.pages.browser.view.graphics_override = None;
         assert!(!poll(&mut host, &mut state));
+    });
+}
+
+#[test]
+fn settings_maintain_a_closed_browser_profile_in_order_without_an_engine() {
+    use web::{Provider, Request};
+    exercise(|watchdog, _, profile| {
+        let auth = seed_system_profile(&profile.storage, "reader", Default::default());
+        let mut state = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+        state.storage_manager = Some(profile.storage.clone());
+        state.app.dispatch_at(
+            crate::host_state::SessionCommand::SetAuthSession(Some(auth.clone())),
+            Instant::now(),
+        );
+        let mut maintenance = Maintenance::default();
+        maintenance.request(&auth, Request::SetSearchEngine(Provider::Bing));
+        maintenance.request(&auth, Request::SetRestoreTabs(true));
+        let mut status = None;
+        let result = watchdog.run_boundary(
+            watchdog::BoundarySpec::new("browser-settings", watchdog::BoundaryKind::UiSession),
+            std::panic::AssertUnwindSafe(|| {
+                settle(|| {
+                    if let Some(update) = maintenance.poll(&state, status.as_ref()) {
+                        status = Some(update);
+                    }
+                    !maintenance.busy()
+                });
+            }),
+        );
+        assert!(result.is_ok());
+        let status = status.unwrap();
+        assert_eq!(status.error, None);
+        assert!(status.restore_tabs && !status.engine.running && !status.engine.busy);
+        assert_eq!(status.provider, Provider::Bing);
+        let stored = profile.storage.load_browser_data(&auth.user_id).unwrap();
+        assert!(stored.restore_tabs);
+        assert_eq!(stored.search_engine, Provider::Bing);
+        assert!(state.window_launches.is_empty());
+        assert!(state.pages.browser.selected_id().is_none());
+
+        maintenance.request(&auth, Request::DeleteData);
+        state.app.dispatch_at(
+            crate::host_state::SessionCommand::SetAuthSession(None),
+            Instant::now(),
+        );
+        maintenance.poll(&state, None);
+        assert!(!maintenance.busy());
+        assert_eq!(
+            profile.storage.load_browser_data(&auth.user_id).unwrap(),
+            stored
+        );
     });
 }
 
@@ -475,12 +525,70 @@ fn errors_keep_diagnostic_codes_and_crash_recovery_controls() {
 }
 
 #[test]
+fn resetting_the_browser_closes_its_picker_before_another_link_arrives() {
+    exercise(|watchdog, root, profile| {
+        for reset in [Event::Closed, Event::SiteDataCleared] {
+            let mut host = BrowserHost::default();
+            host.profile = Some(profile.clone());
+            host.checked = Some(Instant::now());
+            let mut state = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
+            let platform = state.picker_fixture(root);
+            state.open_browser(None);
+            let owner = state.active_page_id();
+            let clipboard = state.text_clipboard();
+            let page = &mut *state.pages.browser;
+            page.view.engine.running = true;
+            page.view.panel_to(Panel::Web, Control::Canvas);
+            host.event(
+                page,
+                Event::Upload(browser_runtime::Upload {
+                    id: 17,
+                    origin: "https://example.org".into(),
+                    multiple: false,
+                    accept: ".txt".into(),
+                }),
+                &clipboard,
+                108,
+            );
+            assert!(host.show_prompt(page));
+            state.handle_browser_input_at(
+                InputEvent::key(InputKey::Enter),
+                Instant::now(),
+                &platform,
+            );
+            let picker = state.active_page_id();
+            assert_eq!(state.active_screen(), ShellScreen::Explorer);
+            host.event(&mut state.pages.browser, reset, &clipboard, 108);
+            assert!(host.poll(&mut state, &platform, watchdog, false));
+            assert_eq!(state.active_page_id(), owner);
+            assert!(state.page_screen(picker).is_none());
+            assert!(state.pages.browser.picker.is_none());
+            state.finish_browser_picker(picker, vec![root.join("late.txt")]);
+            assert!(
+                !state
+                    .pages
+                    .browser
+                    .commands
+                    .iter()
+                    .any(|command| matches!(command, Command::Upload { .. }))
+            );
+            state.open_browser(Some("https://example.org/next".into()));
+            assert_eq!(state.active_page_id(), owner);
+            assert_eq!(state.pages.browser.ids(), [owner]);
+        }
+    });
+}
+
+#[test]
 fn queued_prompts_do_not_replace_a_picker_or_an_open_dialog() {
     let mut page = BrowserPageState::default();
     let mut host = BrowserHost::default();
     let clipboard = text_clipboard::SessionTextClipboard::standalone();
     page.view.panel_to(Panel::Web, Control::Canvas);
-    page.picker = Some((9, Panel::Upload));
+    page.picker = Some((
+        PageInstanceId::new(),
+        page_state::BrowserFileRequest::Upload(9),
+    ));
     host.event(
         &mut page,
         Event::Dialog(browser_runtime::Dialog {
@@ -589,7 +697,7 @@ fn completed_transfers_wait_for_approval_and_cancelled_transfers_stay_cancelled(
         assert_eq!(page.view.data.downloads, [path.join("song (3).wav")]);
         assert!(!source.exists());
         assert!(page.dirty);
-        let records = (BROWSER_RULES.saved_transfers)(&page.view.data);
+        let records = browser::downloads::saved_transfers(&page.view.data);
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].saved, page.view.transfers[0].saved);
         assert!(!records[0].can_choose_path());
@@ -861,7 +969,7 @@ fn first_install_reuses_the_running_check_and_can_be_cancelled_or_retried() {
             host.profile = Some(profile);
             host.checked = Some(Instant::now());
             host.management = Some(management::Operation {
-                plan: web::EngineOperation {
+                plan: browser::engine::EngineOperation {
                     requested: Job::Check,
                     automatic: true,
                 },

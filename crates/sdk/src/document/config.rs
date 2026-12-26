@@ -1,10 +1,9 @@
 //! Private configuration documents exchanged with the system configuration service.
-use super::commands::EditorConfigAction as Action;
 use crate::{
     Text,
     management::{ManagementField as Field, Values},
 };
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// A proposed configuration, never an instruction to write it without review.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,31 +70,4 @@ pub enum Effect {
     Replace(String),
     Preview,
     Status(Text),
-}
-
-/// Review decisions and labels supplied by the application. The platform owns the actual write.
-pub struct Rules {
-    pub open: fn(PathBuf) -> State,
-    pub from_draft: fn(ConfigDraft) -> State,
-    pub save_as: fn(PathBuf, String) -> State,
-    pub from_fields: fn(Values) -> Option<State>,
-    pub check_document_change: fn(&State) -> Result<(), Text>,
-    pub save_action: fn(&State, &Path) -> Option<Action>,
-    pub check_open: fn(&State, bool) -> Result<(), Text>,
-    pub title: fn(&str) -> String,
-    pub submit_label: fn(&str) -> String,
-    pub activate: fn(&State, Action) -> Option<Effect>,
-    pub failure: fn(&mut State, bool, String) -> Effect,
-    pub history: fn(&State, Vec<String>) -> Effect,
-    pub preview: fn(&mut State, &str) -> Option<Effect>,
-    pub save_disabled: fn(&State, &[Field]) -> bool,
-    pub submit: fn(&mut State, &str, Vec<Field>, &mut dyn FnMut() -> String) -> Option<Effect>,
-    pub request_values: fn(&mut State, &str, Values, &mut dyn FnMut() -> String) -> Values,
-    pub finish: fn(
-        &mut State,
-        &str,
-        ConfigDocument,
-        &mut dyn FnMut() -> String,
-        &mut dyn FnMut() -> bool,
-    ) -> Vec<Effect>,
 }

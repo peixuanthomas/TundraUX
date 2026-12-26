@@ -84,10 +84,6 @@ pub enum ShellToApp<Launch> {
     ShowBrowserSettings,
     BrowserStatus(Option<tundra_sdk::web::Status>),
     BrowserAction(tundra_sdk::web::Request),
-    FilePickerResult {
-        request: u64,
-        paths: Vec<NativePath>,
-    },
     Back {
         layout: LayoutGeneration,
         action: BackAction,
@@ -121,7 +117,6 @@ pub enum AppToShell<Open, Report> {
     NotificationReport(Report),
     ToggleTasks,
     OpenApp(Open),
-    FilesPicked(Vec<NativePath>),
     LaunchFailed(String),
     CloseRequested,
     CloseDeferred,

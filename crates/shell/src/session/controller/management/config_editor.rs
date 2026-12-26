@@ -22,7 +22,7 @@ impl ShellSession {
             return;
         }
         self.pages.editor.editor_config = ConfigEditorState {
-            edit: (DOCUMENT.config.save_as)(path, self.config_text()),
+            edit: editor::config::save_as(path, self.config_text()),
             ..Default::default()
         };
         self.config_operation("read", Default::default());
@@ -59,10 +59,10 @@ impl ShellSession {
             .editor_state()
             .and_then(|s| s.selected_text())
             .unwrap_or_default();
-        let fields = (DOCUMENT.search.fields)(replace, &selected, remembered);
+        let fields = editor::search::fields(replace, &selected, remembered);
         self.config_form(
             if replace { "replace" } else { "find" },
-            (DOCUMENT.search.help)(),
+            editor::search::help(),
             fields,
         );
     }
@@ -108,7 +108,7 @@ impl ShellSession {
             self.reveal_source_caret();
             return;
         }
-        let query = (DOCUMENT.search.read)(&fields);
+        let query = editor::search::read(&fields);
         let engine = match SearchEngine::new(&query.text, query.options) {
             Ok(engine) => engine,
             Err(error) => {
@@ -129,7 +129,7 @@ impl ShellSession {
             self.pages.editor.editor_preview_task.cancel();
             self.pages.editor.editor_preview_request = None;
             self.pages.editor.editor_replace_preview = None;
-            if (DOCUMENT.search.background_preview)(source.len_bytes()) {
+            if editor::search::background_preview(source.len_bytes()) {
                 self.pages.editor.editor_preview_request = Some(Preview::new(
                     self.pages.editor.editor_document_generation,
                     revision,
@@ -143,7 +143,7 @@ impl ShellSession {
                 );
                 self.config_form(
                     "replace",
-                    (DOCUMENT.search.status)(SearchStatus::Searching).render_current(),
+                    editor::search::status(SearchStatus::Searching).render_current(),
                     fields,
                 );
             } else {
@@ -166,7 +166,7 @@ impl ShellSession {
                 .and_then(|s| s.search.as_ref())
                 .is_some_and(|s| !s.pending && s.total_matches == 0)
             {
-                self.notify_status((DOCUMENT.search.status)(SearchStatus::NoMatch));
+                self.notify_status(editor::search::status(SearchStatus::NoMatch));
             }
             self.reveal_source_caret();
         }
@@ -220,7 +220,7 @@ impl ShellSession {
         let Ok(replacements) = result else {
             self.config_form(
                 "replace",
-                (DOCUMENT.search.status)(SearchStatus::PreviewLimit).render_current(),
+                editor::search::status(SearchStatus::PreviewLimit).render_current(),
                 fields,
             );
             return;
@@ -229,7 +229,7 @@ impl ShellSession {
             return;
         };
         let revision = state.revision();
-        let message = (DOCUMENT.search.preview)(&replacements).map(|preview| {
+        let message = editor::search::preview(&replacements).map(|preview| {
             ui::editor_replacement_message(preview, |offset| {
                 state.source_position(offset).map(|(line, _)| line)
             })
@@ -258,7 +258,7 @@ impl ShellSession {
 
     pub(in crate::session) fn allow_editor_document_change(&mut self) -> bool {
         if let Err(message) =
-            (DOCUMENT.config.check_document_change)(&self.pages.editor.editor_config.edit)
+            editor::config::check_document_change(&self.pages.editor.editor_config.edit)
         {
             self.notify_toast(message);
             return false;
@@ -295,12 +295,12 @@ impl ShellSession {
         self.pages.management.management_state.form = Some(ManagementEditor {
             instance: next_management_form_instance(),
             input_states: Default::default(),
-            title: if let Some(dialog) = (DOCUMENT.dialog.from_id)(action) {
+            title: if let Some(dialog) = editor::dialog::Dialog::from_id(action) {
                 dialog.title()
             } else if action.starts_with("edit-") {
                 i18n::tr!(format!("config-editor-{action}"))
             } else {
-                (DOCUMENT.config.title)(action)
+                editor::config::title(action)
             },
             message,
             message_scroll: 0,
@@ -322,7 +322,7 @@ impl ShellSession {
         }
         self.pages.editor.editor_open_menu = None;
         if let Some(effect) =
-            (DOCUMENT.config.activate)(&self.pages.editor.editor_config.edit, action)
+            editor::config::activate(&self.pages.editor.editor_config.edit, action)
         {
             self.apply_config_effect(effect);
         }
@@ -337,7 +337,7 @@ impl ShellSession {
                 }
             }
             ConfigEffect::Request(action, values) => self.config_operation(action, values),
-            ConfigEffect::Open(path) => self.begin_config_editor((DOCUMENT.config.open)(path)),
+            ConfigEffect::Open(path) => self.begin_config_editor(editor::config::open(path)),
             ConfigEffect::Logs(unit, scope) => self.open_service_logs(&unit, &scope),
             ConfigEffect::Replace(text) => {
                 if let Some(document) = self.pages.editor.editor_config.edit.document.clone() {
@@ -350,13 +350,13 @@ impl ShellSession {
     }
 
     pub(super) fn config_save_disabled(&self, fields: &[ManagementField]) -> bool {
-        (DOCUMENT.config.save_disabled)(&self.pages.editor.editor_config.edit, fields)
+        editor::config::save_disabled(&self.pages.editor.editor_config.edit, fields)
     }
 
     fn config_preview(&mut self) {
         let text = self.config_text();
         if let Some(effect) =
-            (DOCUMENT.config.preview)(&mut self.pages.editor.editor_config.edit, &text)
+            editor::config::preview(&mut self.pages.editor.editor_config.edit, &text)
         {
             self.apply_config_effect(effect);
         }
@@ -372,7 +372,7 @@ impl ShellSession {
             return;
         }
         let source = self.app.editor_state();
-        if let Some(effect) = (DOCUMENT.config.submit)(
+        if let Some(effect) = editor::config::submit(
             &mut self.ui.pages.editor.editor_config.edit,
             action,
             fields,
@@ -392,7 +392,7 @@ impl ShellSession {
             && (self.app.editor_state().is_some_and(|s| s.is_dirty())
                 || self.pages.editor.editor_load_state.is_some()
                 || self.pages.editor.editor_save_state.is_some());
-        if let Err(message) = (DOCUMENT.config.check_open)(&edit, replacing_busy_document) {
+        if let Err(message) = editor::config::check_open(&edit, replacing_busy_document) {
             self.notify_toast(message);
             return;
         }
@@ -428,7 +428,7 @@ impl ShellSession {
             return;
         }
         let source = self.app.editor_state();
-        let mut values = (DOCUMENT.config.request_values)(
+        let mut values = editor::config::request_values(
             &mut self.ui.pages.editor.editor_config.edit,
             action,
             extra,
@@ -463,7 +463,7 @@ impl ShellSession {
             None,
             Some(format!(
                 "{}: {}",
-                (DOCUMENT.config.title)(action),
+                editor::config::title(action),
                 path.display()
             )),
         );
@@ -539,7 +539,7 @@ impl ShellSession {
                 self.pages.editor.editor_vim_save_result = Some(Err(message.clone()));
             }
             let edit = &mut self.pages.editor.editor_config.edit;
-            let effect = (DOCUMENT.config.failure)(edit, problem.exit_code == 5, message);
+            let effect = editor::config::failure(edit, problem.exit_code == 5, message);
             self.apply_config_effect(effect);
             return;
         }
@@ -553,7 +553,7 @@ impl ShellSession {
                 .iter()
                 .map(|r| r.id.clone())
                 .collect();
-            self.apply_config_effect((DOCUMENT.config.history)(
+            self.apply_config_effect(editor::config::history(
                 &self.pages.editor.editor_config.edit,
                 ids,
             ));
@@ -570,11 +570,8 @@ impl ShellSession {
             if self.pages.editor.editor_vim_write_pending {
                 self.pages.editor.editor_vim_save_result = Some(Err(message.clone()));
             }
-            let effect = (DOCUMENT.config.failure)(
-                &mut self.pages.editor.editor_config.edit,
-                false,
-                message,
-            );
+            let effect =
+                editor::config::failure(&mut self.pages.editor.editor_config.edit, false, message);
             if action == "reload" {
                 self.apply_config_effect(effect);
             }
@@ -586,7 +583,7 @@ impl ShellSession {
             self.pages.editor.editor_vim_save_result = Some(Ok(document.path.clone()));
         }
         let source = self.app.editor_state();
-        let effects = (DOCUMENT.config.finish)(
+        let effects = editor::config::finish(
             &mut self.ui.pages.editor.editor_config.edit,
             &action,
             document,

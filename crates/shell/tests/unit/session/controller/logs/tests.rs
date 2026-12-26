@@ -5,7 +5,7 @@ use tundra_sdk::logs::Filters;
 fn opening_a_managed_log_document_keeps_the_logs_page_and_its_filters() {
     let mut state = state(UserRole::User);
     state.open_logs();
-    state.window_owner = window_launch::WindowOwner::App(WindowApplication::Logs);
+    state.window_owner = window_launch::WindowOwner::View(WindowApplication::Logs);
     let owner = state.active_page_id();
     state.pages.logs.logs_state.selected = 2;
     state.pages.logs.app_mut().update(Event::Apply(Filters {

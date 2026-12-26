@@ -109,7 +109,7 @@ impl ShellSession {
                 .map(|v| v.view.clone());
             return model;
         }
-        let language_path = (DOCUMENT.dialog.language_path)(&self.pages.editor.editor_options)
+        let language_path = editor::dialog::language_path(&self.pages.editor.editor_options)
             .map(str::to_owned)
             .unwrap_or_else(|| {
                 state
@@ -302,7 +302,7 @@ impl ShellSession {
         model.status_actions = vec![
             (
                 ui::EditorMenuAction::Language,
-                (DOCUMENT.dialog.language_label)(
+                editor::dialog::language_label(
                     &self.pages.editor.editor_options,
                     state
                         .document
@@ -327,7 +327,7 @@ impl ShellSession {
             ),
             (
                 ui::EditorMenuAction::Indentation,
-                (DOCUMENT.dialog.indent_label)(&self.pages.editor.editor_options),
+                editor::dialog::indent_label(&self.pages.editor.editor_options),
             ),
         ];
         let line_keys = ui::EditorMenuAction::GoToLine.shortcut_label().unwrap();
@@ -444,7 +444,7 @@ impl ShellSession {
                         .editor
                         .editor_inline_replace_request
                         .as_ref()
-                        .map(|_| (DOCUMENT.search.status)(SearchStatus::Searching).render_current())
+                        .map(|_| editor::search::status(SearchStatus::Searching).render_current())
                 })
         };
         if !reading
@@ -460,7 +460,7 @@ impl ShellSession {
                     count: search.total_matches,
                 }
             };
-            model.status_message = Some((DOCUMENT.search.status)(status).render_current());
+            model.status_message = Some(editor::search::status(status).render_current());
         }
         if self.pages.editor.script_enabled() {
             model.script_breakpoints = Some(
@@ -540,10 +540,7 @@ impl ShellSession {
             .editor_settings_dialog
             .as_ref()
             .map(|dialog| ui::EditorSettingsViewModel {
-                description: (DOCUMENT.cursor_form)(
-                    dialog.draft,
-                    self.can_change_editor_settings(),
-                ),
+                description: editor::cursor::form(dialog.draft, self.can_change_editor_settings()),
                 interaction: dialog.interaction.clone(),
                 selected: dialog.selected,
             })

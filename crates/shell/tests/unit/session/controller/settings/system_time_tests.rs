@@ -79,8 +79,7 @@ fn automatic_time_status_distinguishes_loading_from_unavailable_results() {
     crate::process_host::registry::add_resources(&mut language).unwrap();
     let _scope = i18n::enter_snapshot(language.into());
     use tundra_sdk::App as _;
-    let settings = crate::process_host::registry::Entry::Settings
-        .model::<tundra_sdk::settings::SettingsTemplate>();
+    let settings = crate::components::settings::create();
     let automatic_item = |time: &SystemTimeSettings| {
         let state = settings_state(time.clone());
         super::super::view::settings_cards(

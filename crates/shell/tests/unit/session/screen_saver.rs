@@ -67,7 +67,7 @@ fn app_windows_leave_idle_weather_to_the_shell_and_keep_dialog_input() {
     let now = Instant::now();
     let mut state = session(now, 30);
     state.window_owner =
-        WindowOwner::App(crate::session::window_launch::WindowApplication::Settings);
+        WindowOwner::View(crate::session::window_launch::WindowApplication::Settings);
     state.set_navigation_path(vec![ShellScreen::Settings]);
     state.apply_input_at(InputEvent::key(InputKey::F(1)), now);
     assert!(!state.interactive_overlays().is_empty());

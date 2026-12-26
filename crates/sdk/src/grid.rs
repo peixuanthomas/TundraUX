@@ -265,7 +265,6 @@ pub enum Event {
     },
     Remove(String),
     ToggleView,
-    ResolveLaunch(LaunchTarget),
     LaunchDenied,
     LaunchPrompt {
         path: std::path::PathBuf,
@@ -310,7 +309,6 @@ pub enum Effect {
     Invalid(Text),
     Notice(Text),
     ViewMode(LauncherViewMode),
-    LaunchPlan(LaunchPlan),
     Prompt(Prompt),
     Return,
     PowerMenu,

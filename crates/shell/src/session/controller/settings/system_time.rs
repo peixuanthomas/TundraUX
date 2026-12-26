@@ -418,11 +418,11 @@ impl ShellSession {
         else {
             return;
         };
-        let id = (SETTINGS_TIME.action)(&change);
+        let id = settings::system_time::action(&change);
         let Some((_, action)) = time.action(id) else {
             return;
         };
-        if let Some((key, value)) = (SETTINGS_TIME.value)(change, &action.fields)
+        if let Some((key, value)) = settings::system_time::value(change, &action.fields)
             && let Some(mut command) = time.command(id)
         {
             command.values.insert(key, value);
@@ -446,9 +446,9 @@ impl ShellSession {
         };
         let fields = state
             .system_time
-            .action(SETTINGS_TIME.servers_action)
+            .action(settings::system_time::SERVERS)
             .map(|(_, action)| action.fields.as_slice());
-        let options = match (SETTINGS_TIME.servers)(fields) {
+        let options = match settings::system_time::servers(fields) {
             tundra_sdk::settings::system_time::ServerPicker::Inspect(action) => {
                 if let Some(command) = state.system_time.command(action) {
                     self.submit_system_time_command(command);
@@ -477,7 +477,7 @@ impl ShellSession {
         };
         let Some(field) = state
             .system_time
-            .action(SETTINGS_TIME.servers_action)
+            .action(settings::system_time::SERVERS)
             .and_then(|(_, action)| action.fields.get(index))
             .cloned()
         else {

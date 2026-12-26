@@ -670,19 +670,18 @@ fn unsaved_launch_waits_for_the_original_documents_save_picker() {
 
 #[test]
 fn script_picker_returns_a_document_to_the_requesting_window() {
-    let platform = &platform::mock::UnsupportedPlatform;
     let mut state = session();
     state.window_owner =
-        window_launch::WindowOwner::App(window_launch::WindowApplication::ScriptEditor);
+        window_launch::WindowOwner::View(window_launch::WindowApplication::ScriptEditor);
     let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("open.sh");
+    let platform = &state.picker_fixture(root.path());
+    let path = root.path().canonicalize().unwrap().join("open.sh");
     std::fs::write(&path, "#!/bin/sh\necho picked\n").unwrap();
 
     state.open_editor_picker(platform);
-    let request = state.editor_file_picker.as_ref().unwrap().request;
-    assert_eq!(state.window_launches.len(), 1);
-    state.window_launches.clear();
-    state.finish_editor_file_picker(request, Some(path.clone()), platform);
+    assert_eq!(state.active_screen(), ShellScreen::Explorer);
+    assert!(state.select_explorer_path(&path));
+    state.apply_explorer_command(ExplorerCommand::OpenSelected, platform);
     assert!(state.window_launches.is_empty());
     assert_eq!(
         state.pages.editor.editor_load_state.as_ref().unwrap().path,
@@ -694,24 +693,30 @@ fn script_picker_returns_a_document_to_the_requesting_window() {
 
 #[test]
 fn managed_first_save_waits_for_the_picker_and_only_launches_after_a_successful_write() {
-    let platform = &platform::mock::UnsupportedPlatform;
     let mut state = session();
-    state.window_owner = window_launch::WindowOwner::App(window_launch::WindowApplication::Editor);
+    let root = tempfile::tempdir().unwrap();
+    let platform = &state.picker_fixture(root.path());
+    state.window_owner = window_launch::WindowOwner::View(window_launch::WindowApplication::Editor);
     state.request_script_launch(false, platform);
-    let request = state.editor_file_picker.as_ref().unwrap().request;
+    assert_eq!(state.active_screen(), ShellScreen::Explorer);
     assert!(!state.poll_script_launch(platform));
 
-    state.finish_editor_file_picker(request, None, platform);
+    state.close_explorer();
     assert!(state.poll_script_launch(platform));
     assert_eq!(state.pages.editor.script_state().status, ScriptStatus::Idle);
     assert!(state.script_requests.is_empty());
 
     state.request_script_launch(false, platform);
-    let request = state.editor_file_picker.as_ref().unwrap().request;
+    assert_eq!(state.active_screen(), ShellScreen::Explorer);
     assert!(!state.poll_script_launch(platform));
-    let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("script.sh");
-    state.finish_editor_file_picker(request, Some(path.clone()), platform);
+    let path = root.path().canonicalize().unwrap().join("script.sh");
+    let ExplorerPurpose::EditorSaveAs { input, .. } = &mut state.pages.explorer.explorer_purpose
+    else {
+        panic!("expected an inline save picker");
+    };
+    input.set_value("script.sh");
+    assert!(state.submit_editor_save_as_from_explorer(platform));
+    assert_eq!(state.active_screen(), ShellScreen::Editor);
     assert!(!state.poll_script_launch(platform));
     let deadline = Instant::now() + Duration::from_secs(5);
     while state.pages.editor.editor_save_state.is_some() {

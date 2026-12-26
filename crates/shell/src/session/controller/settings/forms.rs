@@ -4,7 +4,7 @@ use crate::session::*;
 impl ShellSession {
     pub(in crate::session) fn open_settings_picker(&mut self, kind: ui::SettingsPickerKind) {
         use tundra_sdk::settings::forms::PickerAccess;
-        match (SETTINGS_FORMS.picker_access)(
+        match settings::forms::picker_access(
             kind,
             self.ascii_assets.theme_id() == ui::DEFAULT_THEME_ID,
             self.render_capabilities().color == ui::ColorCapability::TrueColor,
@@ -49,16 +49,14 @@ impl ShellSession {
         }
         let config = self.app.storage_config();
         match kind {
-            ui::SettingsPickerKind::AutoAdmin => SETTINGS_FORMS
-                .auto_admin_policies
+            ui::SettingsPickerKind::AutoAdmin => settings::forms::AUTO_ADMIN_POLICIES
                 .iter()
                 .position(|policy| *policy == config.auto_admin)
                 .unwrap(),
             ui::SettingsPickerKind::ScreenTimeout => {
-                (SETTINGS_FORMS.timeout_index)(config.screen_timeout_seconds)
+                settings::forms::timeout_index(config.screen_timeout_seconds)
             }
-            ui::SettingsPickerKind::TopBarStatusAlignment => SETTINGS_FORMS
-                .top_bar_alignments
+            ui::SettingsPickerKind::TopBarStatusAlignment => settings::forms::TOP_BAR_ALIGNMENTS
                 .iter()
                 .position(|alignment| *alignment == config.top_bar.status_alignment)
                 .unwrap(),
@@ -263,15 +261,17 @@ impl ShellSession {
                 let index = option.source_index.unwrap_or(picker.selected_index);
                 let field = match picker.kind {
                     ui::SettingsPickerKind::AutoAdmin => {
-                        config.auto_admin = SETTINGS_FORMS.auto_admin_policies[index];
+                        config.auto_admin = settings::forms::AUTO_ADMIN_POLICIES[index];
                         ui::SettingsField::AutoAdmin
                     }
                     ui::SettingsPickerKind::ScreenTimeout => {
-                        config.screen_timeout_seconds = SETTINGS_FORMS.timeout_options[index];
+                        config.screen_timeout_seconds =
+                            settings::forms::SCREEN_TIMEOUT_OPTIONS[index];
                         ui::SettingsField::ScreenTimeout
                     }
                     ui::SettingsPickerKind::TopBarStatusAlignment => {
-                        config.top_bar.status_alignment = SETTINGS_FORMS.top_bar_alignments[index];
+                        config.top_bar.status_alignment =
+                            settings::forms::TOP_BAR_ALIGNMENTS[index];
                         ui::SettingsField::TopBarStatusAlignment
                     }
                     ui::SettingsPickerKind::CommandLineShell => {
@@ -436,7 +436,7 @@ impl ShellSession {
                 Ok(config) => {
                     state.replace_storage_config(config);
                     if let Some((catalog, loaded)) = candidate {
-                        if state.window_owner.is_app()
+                        if state.window_owner.is_view()
                             && state.language_code() == loaded.snapshot.code()
                         {
                             state.window_language_reloaded =
@@ -484,7 +484,7 @@ impl ShellSession {
         }
         self.replace_storage_config(config);
         if let Some((catalog, loaded)) = candidate {
-            if self.window_owner.is_app() && self.language_code() == loaded.snapshot.code() {
+            if self.window_owner.is_view() && self.language_code() == loaded.snapshot.code() {
                 self.window_language_reloaded = Some(loaded.snapshot.code().to_owned());
             }
             self.publish_language(catalog, loaded);
@@ -531,7 +531,7 @@ impl ShellSession {
             self.set_settings_error(i18n::msg!("settings-admin-required"));
             return;
         }
-        let value = (SETTINGS_FORMS.format_extensions)(
+        let value = settings::forms::format_extensions(
             &self.app.storage_config().editor.explorer_open_extensions,
         );
         if let Some(state) = self.pages.settings.settings_state.as_mut() {
@@ -645,7 +645,7 @@ impl ShellSession {
         else {
             return;
         };
-        let extensions = match (SETTINGS_FORMS.parse_extensions)(&value) {
+        let extensions = match settings::forms::parse_extensions(&value) {
             Ok(extensions) => extensions,
             Err(error) => {
                 if let Some(editor) = self
@@ -724,7 +724,7 @@ impl ShellSession {
         else {
             return;
         };
-        let Some((title, message)) = (SETTINGS_FORMS.weather_confirmation)(&editor.value) else {
+        let Some((title, message)) = settings::forms::weather_confirmation(&editor.value) else {
             self.save_settings_weather_location();
             return;
         };
@@ -756,7 +756,7 @@ impl ShellSession {
             .settings_state
             .as_ref()
             .and_then(|state| state.weather_location_editor.as_ref())
-            .map(|editor| (SETTINGS_FORMS.weather_location)(&editor.value))
+            .map(|editor| settings::forms::weather_location(&editor.value))
         else {
             return;
         };
@@ -831,7 +831,7 @@ impl ShellSession {
                 if let Some(state) = self.pages.settings.settings_state.as_mut()
                     && let Some(color_editor) = state.color_editor.as_mut()
                 {
-                    color_editor.error = Some((SETTINGS_FORMS.color_error)());
+                    color_editor.error = Some(settings::forms::color_error());
                 }
                 return;
             }

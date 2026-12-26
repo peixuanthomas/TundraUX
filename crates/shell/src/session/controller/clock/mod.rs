@@ -1,16 +1,13 @@
 use crate::session::window_launch::WindowApplication;
 mod input;
 pub(in crate::session) mod sync;
-use crate::process_host::registry::{CLOCK_ERROR, HostService};
+use crate::components::clock::service_error;
+use crate::process_host::registry::HostService;
 use crate::session::*;
 use crate::session_services::SessionServicesClient;
 use tundra_sdk::clock::{ClockTemplate, Effect, Entry, Event, Kind, Mutation, ServiceError};
 use tundra_sdk::{App, Instance};
 use ui::components::ListNavigation;
-
-fn new_clock() -> Instance<ClockTemplate> {
-    WindowApplication::Clock.model()
-}
 
 fn entry_kind(kind: ScheduledClockEntryKind) -> Kind {
     match kind {
@@ -22,12 +19,12 @@ fn entry_kind(kind: ScheduledClockEntryKind) -> Kind {
 impl ShellSession {
     pub(in crate::session) fn clock_read_only(&self) -> bool {
         self.is_strict_guest()
-            || self.window_owner.is_app() && !self.window_owner.needs(HostService::Clock)
+            || self.window_owner.is_view() && !self.window_owner.needs(HostService::Clock)
     }
 
     pub(in crate::session) fn open_clock(&mut self) {
-        let entry = self.window_owner.template_entry(WindowApplication::Clock);
-        if self.route_window_launch(WindowLaunch::App(entry)) {
+        let entry = WindowApplication::Clock;
+        if self.route_window_launch(WindowLaunch::Builtin(entry)) {
             return;
         }
         self.enter_new_page(ShellScreen::Clock);
@@ -39,7 +36,7 @@ impl ShellSession {
             ShellComponent::ClockNewButton
         };
         self.sync_clock_selection();
-        self.notify_status(entry.registered().descriptor.localized_name());
+        self.notify_status(WindowLaunch::Builtin(entry).localized_title());
         self.refresh_hit_map();
     }
 
@@ -68,7 +65,7 @@ impl ShellSession {
             Err(error) => {
                 self.notify_alert_with_key(
                     CLOCK_STORAGE_ALERT_KEY,
-                    CLOCK_ERROR(ServiceError::Load(error.to_string())),
+                    service_error(ServiceError::Load(error.to_string())),
                     ui::NotificationTone::Error,
                 );
                 return;
@@ -218,7 +215,7 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn advance_clock_background(&mut self) -> bool {
-        if self.window_owner.is_app() || self.clock_scheduler.is_none() {
+        if self.window_owner.is_view() || self.clock_scheduler.is_none() {
             return false;
         }
         let snapshot = self.app.clock_snapshot();
@@ -231,7 +228,7 @@ impl ShellSession {
         now: Instant,
     ) -> bool {
         let changed = self.notification_expire(now);
-        if self.window_owner.is_app() {
+        if self.window_owner.is_view() {
             return changed;
         }
         if SessionServicesClient::current().is_some() {
@@ -276,7 +273,7 @@ impl ShellSession {
             return Vec::new();
         }
         self.clock_reminders
-            .get_or_insert_with(new_clock)
+            .get_or_insert_with(crate::components::clock::create)
             .update(event)
     }
 
@@ -355,7 +352,7 @@ impl ShellSession {
 
     pub(in crate::session) fn open_clock_create_dialog(&mut self) {
         if self.clock_read_only() {
-            self.notify_status(CLOCK_ERROR(ServiceError::ReadOnly));
+            self.notify_status(service_error(ServiceError::ReadOnly));
             return;
         }
         if self.clock_scheduler.is_none() {
@@ -413,11 +410,10 @@ impl ShellSession {
     }
 
     fn clock_app(&mut self) -> &mut Instance<ClockTemplate> {
-        let owner = self.window_owner;
         self.pages
             .clock
             .clock_app
-            .get_or_insert_with(|| owner.template_entry(WindowApplication::Clock).model())
+            .get_or_insert_with(crate::components::clock::create)
     }
 
     fn clock_entries(&self, now: Instant) -> Vec<Entry> {
@@ -477,7 +473,7 @@ impl ShellSession {
 
     fn submit_clock_change(&mut self, mutation: Mutation) {
         if self.clock_read_only() {
-            self.clock_change_failed(CLOCK_ERROR(ServiceError::ReadOnly));
+            self.clock_change_failed(service_error(ServiceError::ReadOnly));
             return;
         }
         let now = Instant::now();
@@ -716,7 +712,7 @@ impl ShellSession {
         let Some(previous) = self.clock_scheduler.clone() else {
             return;
         };
-        let mut app = new_clock();
+        let mut app = crate::components::clock::create();
         app.update(Event::Snapshot {
             entries: self.clock_entries(now),
             writable: !self.is_strict_guest(),
@@ -743,7 +739,7 @@ impl ShellSession {
 
 fn clock_scheduler_error_message(error: &ClockSchedulerError) -> i18n::LocalizedText {
     match error {
-        ClockSchedulerError::IdSpaceExhausted => CLOCK_ERROR(ServiceError::NoIds),
-        ClockSchedulerError::EntryNotFound => CLOCK_ERROR(ServiceError::EntryMissing),
+        ClockSchedulerError::IdSpaceExhausted => service_error(ServiceError::NoIds),
+        ClockSchedulerError::EntryNotFound => service_error(ServiceError::EntryMissing),
     }
 }

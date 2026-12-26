@@ -5,8 +5,7 @@ use ui::{
 };
 
 fn ordinary_apps() -> impl Iterator<Item = launch_service::BuiltInApplicationDescriptor> {
-    APPLICATIONS
-        .iter()
+    catalog()
         .filter(|app| !app.entry.is_layer())
         .map(|app| app.descriptor)
 }
@@ -22,9 +21,11 @@ fn every_entry_has_a_unique_stable_id_and_bilingual_title_and_description() {
         add_resources(snapshot).unwrap();
     }
     let mut ids = std::collections::HashSet::new();
-    assert_eq!(APPLICATIONS.len(), 24);
+    assert_eq!(APPLICATIONS.len(), 15);
+    assert_eq!(COMPONENTS.len(), 9);
+    assert_eq!(catalog().count(), 24);
     assert_eq!(ordinary_apps().count(), 21);
-    for app in APPLICATIONS {
+    for app in catalog() {
         let d = app.descriptor;
         assert!(ids.insert(d.id));
         assert_eq!(find(d.id).unwrap().entry, app.entry);
@@ -46,7 +47,13 @@ fn every_entry_has_a_unique_stable_id_and_bilingual_title_and_description() {
                 );
             }
         }
-        assert_eq!(chinese.render_text(&d.localized_type_label()), "内置应用");
+        let (en, zh) = if app.entry.is_component() {
+            ("System component", "系统组件")
+        } else {
+            ("Built-in application", "内置应用")
+        };
+        assert_eq!(english.render_text(&d.localized_type_label()), en);
+        assert_eq!(chinese.render_text(&d.localized_type_label()), zh);
         assert_ne!(
             english.render_text(&d.localized_description()),
             chinese.render_text(&d.localized_description()),
@@ -220,12 +227,15 @@ fn built_in_launcher_tiles_render_theme_art_and_supply_terminal_images() {
 #[test]
 fn app_help_uses_only_its_own_resources_in_both_languages() {
     use tundra_sdk::help::Section;
-    for app in APPLICATIONS {
-        if matches!(app.factory, Factory::List(_) | Factory::Player(_)) {
+    for app in catalog() {
+        if matches!(
+            app.entry.registration().map(|app| app.factory),
+            Some(Factory::List(_) | Factory::Player(_))
+        ) {
             assert!(app.help.is_none());
             continue;
         }
-        let create = app.help.expect("registered App help");
+        let create = app.help.expect("built-in help");
         for language in ["en-US", "zh-CN"] {
             app.resources
                 .with_language(language, || {
@@ -280,7 +290,7 @@ fn app_help_uses_only_its_own_resources_in_both_languages() {
 
 #[test]
 fn direct_template_ids_are_stable_on_the_wire_and_reject_unknown_entries() {
-    for registered in APPLICATIONS {
+    for registered in catalog() {
         let entry = registered.entry;
         if !entry.is_plain_launch() {
             assert!(serde_json::to_value(entry).is_err());
@@ -318,7 +328,7 @@ fn shortcut_lookup_uses_app_keys_without_caching_translated_labels() {
         Some(Key::ShiftEnter)
     );
 
-    for registered in APPLICATIONS {
+    for registered in catalog() {
         let Some(help) = registered.help else {
             continue;
         };
@@ -339,11 +349,14 @@ fn shortcut_lookup_uses_app_keys_without_caching_translated_labels() {
 
 #[test]
 fn application_services_follow_the_registration() {
-    for app in APPLICATIONS {
+    for app in catalog() {
         let entry = app.entry;
         assert_eq!(
             entry.needs(HostService::Playback),
-            matches!(app.factory, Factory::Player(_))
+            matches!(
+                entry.registration().map(|app| app.factory),
+                Some(Factory::Player(_))
+            )
         );
         if entry.needs(HostService::Script) {
             assert!(entry.needs(HostService::Document));
@@ -360,27 +373,30 @@ fn application_services_follow_the_registration() {
 
 #[test]
 fn a_template_cannot_launch_without_its_required_service() {
-    for app in APPLICATIONS {
+    for app in &APPLICATIONS {
         let platform = app
+            .metadata
             .descriptor
             .platforms
             .iter()
             .copied()
             .find(|&platform| app.available_on(platform, true))
-            .unwrap_or_else(|| panic!("no supported platform for {}", app.key()));
+            .unwrap_or_else(|| panic!("no supported platform for {}", app.metadata.key()));
         if matches!(app.factory, Factory::Terminal(_)) {
             assert!(!app.available_on(platform, false));
         }
-        if matches!(
-            app.factory,
-            Factory::List(_) | Factory::Wizard(_) | Factory::Clock(_)
-        ) || matches!(app.entry, Entry::Home | Entry::Management(_))
+        if matches!(app.factory, Factory::List(_))
+            || matches!(app.metadata.entry, Entry::Management(_))
         {
             continue;
         }
         let mut missing = app.clone();
-        missing.services = &[];
-        assert!(!missing.available_on(platform, true), "{}", app.key());
+        missing.metadata.services = &[];
+        assert!(
+            !missing.available_on(platform, true),
+            "{}",
+            app.metadata.key()
+        );
     }
 }
 
@@ -390,12 +406,98 @@ fn an_additional_table_cannot_expand_a_service_beyond_its_supported_platforms() 
         .registered()
         .clone();
     // Emulate a plain registration on all platforms, with a Linux-only service.
-    app.entry = Entry::Clock;
-    app.descriptor.platforms = ALL;
+    app.metadata.entry = Entry::Clock;
+    app.metadata.descriptor.platforms = ALL;
     assert!(!app.available_on(PlatformKind::Linux, true));
-    app.services = &[HostService::Management(ManagementKind::Services)];
+    app.metadata.services = &[HostService::Management(ManagementKind::Services)];
     assert!(app.available_on(PlatformKind::Linux, true));
     assert!(!app.available_on(PlatformKind::Macos, true));
-    app.services = &[HostService::Management(ManagementKind::SystemSettings)];
+    app.metadata.services = &[HostService::Management(ManagementKind::SystemSettings)];
     assert!(!app.available_on(PlatformKind::Linux, true));
+}
+
+#[test]
+fn default_launcher_order_interleaves_components_and_independent_apps() {
+    let first = available(PlatformKind::Linux, true)
+        .take(9)
+        .map(Metadata::key)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        first,
+        [
+            "command-line",
+            "editor",
+            "script-editor",
+            "explorer",
+            "settings",
+            "system-status",
+            "music",
+            "browser",
+            "clock"
+        ]
+    );
+    assert_eq!(
+        available(PlatformKind::Macos, false).next().unwrap().entry,
+        Entry::Editor
+    );
+}
+
+#[test]
+fn shell_components_keep_their_catalog_entries_without_an_application_factory() {
+    for entry in [
+        Entry::Home,
+        Entry::Setup,
+        Entry::Launcher,
+        Entry::Explorer,
+        Entry::Editor,
+        Entry::ScriptEditor,
+        Entry::Browser,
+        Entry::Clock,
+        Entry::Settings,
+    ] {
+        assert!(entry.is_component(), "{entry:?}");
+        assert!(entry.registration().is_none(), "{entry:?}");
+        assert_eq!(find(entry.id()).unwrap().entry, entry);
+    }
+    for app in &APPLICATIONS {
+        assert!(!app.metadata.entry.is_component());
+        assert!(app.metadata.entry.registration().is_some());
+    }
+}
+
+#[test]
+fn shell_components_start_and_close_without_an_application_host() {
+    use tundra_sdk::{App, Close};
+
+    fn check<T: tundra_sdk::Template>(mut component: Instance<T>, close: Close) {
+        component.start(Launch::default());
+        let _ = component.page();
+        assert_eq!(component.request_close(), close);
+    }
+
+    check(home::create(), Close::Allow);
+    check(setup::create(), Close::Cancel);
+    check(launcher::create(), Close::Allow);
+    check(explorer::create(), Close::Allow);
+    check(editor::create(), Close::Allow);
+    check(script_editor::create(), Close::Allow);
+    check(browser::create(), Close::Allow);
+    check(clock::create(), Close::Allow);
+    check(settings::create(), Close::Allow);
+}
+
+#[test]
+fn every_factory_supports_a_display_independent_lifecycle() {
+    for app in &APPLICATIONS {
+        let expected = match app.metadata.entry {
+            Entry::CommandLine => tundra_sdk::Close::Wait,
+            _ => tundra_sdk::Close::Allow,
+        };
+        assert_eq!(
+            app.factory.check_lifecycle(),
+            expected,
+            "{}",
+            app.metadata.key()
+        );
+    }
 }

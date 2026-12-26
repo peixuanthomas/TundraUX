@@ -164,7 +164,8 @@ fn shared_paste_checks_the_current_directory_and_action_after_the_reply() {
         |state: &ShellSession| state.app.explorer_state().unwrap().pending_conflict.clone();
     state.paste_into_directory(previous, platform.as_ref());
     assert!(conflict(&state).is_none());
-    state.pages.explorer.explorer_purpose = ExplorerPurpose::Pick(window_launch::PickMode::Folder);
+    state.pages.explorer.explorer_purpose =
+        ExplorerPurpose::Pick(tundra_sdk::files::PickMode::Folder);
     state.paste_into_directory(target.clone(), platform.as_ref());
     assert!(conflict(&state).is_none());
     state.pages.explorer.explorer_purpose = ExplorerPurpose::Browse;

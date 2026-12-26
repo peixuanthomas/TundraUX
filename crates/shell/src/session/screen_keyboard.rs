@@ -163,7 +163,7 @@ impl ShellSession {
         }
         if let ui::ShellLayout::Full { bottom, .. } = ui::compute_shell_layout(bounds) {
             // AppHost sends only the content rows to Shell.
-            let slide = if self.window_owner.is_app() {
+            let slide = if self.window_owner.is_view() {
                 0
             } else {
                 (u32::from(bottom.height) * u32::from(visibility)).div_ceil(1_000) as u16

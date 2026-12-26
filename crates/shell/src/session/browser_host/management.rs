@@ -2,7 +2,7 @@ use super::*;
 use engine::{Engine, Progress, Recovery, Release};
 
 pub(super) struct Operation {
-    pub(super) plan: web::EngineOperation,
+    pub(super) plan: browser::engine::EngineOperation,
     pub(super) progress: mpsc::Receiver<Progress>,
     pub(super) worker: Worker<(Outcome, Recovery)>,
 }
@@ -17,6 +17,72 @@ pub(super) enum Outcome {
 }
 
 impl Profile {
+    pub(super) fn execute(
+        &self,
+        action: Job,
+        directory: &std::path::Path,
+        release: Option<Release>,
+        cancel: &UpdateCancellation,
+        tx: &platform::task_events::Sender<Progress>,
+    ) -> io::Result<(Outcome, Recovery)> {
+        cancel.check().map_err(io::Error::other)?;
+        let result: io::Result<Outcome> = match action {
+            Job::Start => Ok(Outcome::Startup(
+                self.storage.load_browser_data(&self.user).ok(),
+                engine::installed(directory),
+            )),
+            Job::Check => engine::check(directory, cancel)
+                .map(Outcome::Checked)
+                .map_err(io::Error::other),
+            Job::Install => {
+                let release = release.ok_or(io::ErrorKind::InvalidInput)?;
+                let mut last = None;
+                let installed = engine::install(
+                    directory,
+                    &release,
+                    &mut |p| {
+                        // Keep installer progress bounded even on a fast network.
+                        if last.is_none_or(|(phase, when): (engine::Phase, Instant)| {
+                            phase != p.phase || when.elapsed() >= Duration::from_millis(100)
+                        }) {
+                            last = Some((p.phase, Instant::now()));
+                            let _ = tx.send(p);
+                        }
+                    },
+                    cancel,
+                    |path| browser_runtime::probe_with_cancellation(path, || cancel.is_cancelled()),
+                )
+                .map_err(io::Error::other)?;
+                Ok(Outcome::Ready(Some(installed)))
+            }
+            Job::Restart => engine::installed(directory)
+                .map(Outcome::Ready)
+                .map_err(io::Error::other),
+            Job::Rollback => engine::rollback(directory, cancel, |path| {
+                browser_runtime::probe_with_cancellation(path, || cancel.is_cancelled())
+            })
+            .map(|installed| Outcome::Ready(Some(installed)))
+            .map_err(io::Error::other),
+            Job::Uninstall => {
+                engine::uninstall(directory).map_err(io::Error::other)?;
+                Ok(Outcome::Ready(None))
+            }
+            Job::ClearSites => {
+                browser_runtime::clear_site_data(&self.path())?;
+                Ok(Outcome::Ready(None))
+            }
+            Job::DeleteData => {
+                self.clear()?;
+                Ok(Outcome::Startup(
+                    Some(BrowserData::default()),
+                    engine::installed(directory),
+                ))
+            }
+            _ => Err(io::ErrorKind::InvalidInput.into()),
+        };
+        Ok((result?, engine::recovery(directory)))
+    }
+
     fn path(&self) -> PathBuf {
         self.storage.browser_profile(&self.user)
     }
@@ -34,11 +100,7 @@ impl BrowserHost {
             .as_ref()
             .is_some_and(|op| op.plan.requested == Job::Install)
             || page.job == Some(Job::Install)
-            || page
-                .view
-                .transfers
-                .iter()
-                .any(BROWSER_RULES.download_pending)
+            || page.view.transfers.iter().any(browser::downloads::pending)
     }
 
     pub(super) fn manage(
@@ -49,11 +111,8 @@ impl BrowserHost {
     ) -> bool {
         let mut changed = false;
         if let Some(op) = &mut self.management {
-            if (BROWSER_RULES.engine.handle_pending)(
-                &mut op.plan,
-                &mut page.job,
-                page.view.offer_install,
-            ) {
+            if browser::engine::handle_pending(&mut op.plan, &mut page.job, page.view.offer_install)
+            {
                 op.worker.cancel.cancel();
             }
             if let Some(progress) = op.progress.try_iter().last() {
@@ -70,7 +129,7 @@ impl BrowserHost {
         if page.view.engine.directory.as_os_str().is_empty() {
             return changed;
         }
-        let Some(plan) = (BROWSER_RULES.engine.next)(
+        let Some(plan) = browser::engine::next(
             &mut page.job,
             self.save.is_some(),
             !page.settings_actions.is_empty(),
@@ -78,7 +137,7 @@ impl BrowserHost {
         ) else {
             return changed;
         };
-        let action = match (BROWSER_RULES.engine.action)(
+        let action = match browser::engine::action(
             plan,
             &engine_status(&page.view.engine),
             page.view.offer_install,
@@ -117,64 +176,7 @@ impl BrowserHost {
             if let Some(browser) = browser {
                 browser.shutdown();
             }
-            cancel.check().map_err(io::Error::other)?;
-            let result: io::Result<Outcome> = match action {
-                Job::Start => Ok(Outcome::Startup(
-                    profile.storage.load_browser_data(&profile.user).ok(),
-                    engine::installed(&directory),
-                )),
-                Job::Check => engine::check(&directory, cancel)
-                    .map(Outcome::Checked)
-                    .map_err(io::Error::other),
-                Job::Install => {
-                    let release = release.ok_or(io::ErrorKind::InvalidInput)?;
-                    let mut last = None;
-                    let installed = engine::install(
-                        &directory,
-                        &release,
-                        &mut |p| {
-                            // Keep installer progress bounded even on a fast network.
-                            if last.is_none_or(|(phase, when): (engine::Phase, Instant)| {
-                                phase != p.phase || when.elapsed() >= Duration::from_millis(100)
-                            }) {
-                                last = Some((p.phase, Instant::now()));
-                                let _ = tx.send(p);
-                            }
-                        },
-                        cancel,
-                        |path| {
-                            browser_runtime::probe_with_cancellation(path, || cancel.is_cancelled())
-                        },
-                    )
-                    .map_err(io::Error::other)?;
-                    Ok(Outcome::Ready(Some(installed)))
-                }
-                Job::Restart => engine::installed(&directory)
-                    .map(Outcome::Ready)
-                    .map_err(io::Error::other),
-                Job::Rollback => engine::rollback(&directory, cancel, |path| {
-                    browser_runtime::probe_with_cancellation(path, || cancel.is_cancelled())
-                })
-                .map(|installed| Outcome::Ready(Some(installed)))
-                .map_err(io::Error::other),
-                Job::Uninstall => {
-                    engine::uninstall(&directory).map_err(io::Error::other)?;
-                    Ok(Outcome::Ready(None))
-                }
-                Job::ClearSites => {
-                    browser_runtime::clear_site_data(&profile.path())?;
-                    Ok(Outcome::Ready(None))
-                }
-                Job::DeleteData => {
-                    profile.clear()?;
-                    Ok(Outcome::Startup(
-                        Some(BrowserData::default()),
-                        engine::installed(&directory),
-                    ))
-                }
-                _ => Err(io::ErrorKind::InvalidInput.into()),
-            };
-            Ok((result?, engine::recovery(&directory)))
+            profile.execute(action, &directory, release, cancel, &tx)
         });
         match worker {
             Ok(worker) => {
@@ -214,7 +216,7 @@ impl BrowserHost {
                 return;
             }
             Err(error) => {
-                if (BROWSER_RULES.engine.report_error)(
+                if browser::engine::report_error(
                     op.plan,
                     v.panel == Panel::Engine,
                     page.feedback.error.is_some(),
@@ -234,7 +236,7 @@ impl BrowserHost {
                     page.links.clear();
                 }
                 if let Some(data) = data {
-                    v.transfers = (BROWSER_RULES.saved_transfers)(&data);
+                    v.transfers = browser::downloads::saved_transfers(&data);
                     v.data = Arc::new(data);
                     application(&mut page.app).update(web::Event::Library(v.data.clone()));
                 } else {
@@ -251,14 +253,10 @@ impl BrowserHost {
                 }
             }
             Outcome::Checked(release) => {
-                (BROWSER_RULES.engine.checked)(
-                    op.plan,
-                    &mut page.job,
-                    op.worker.cancel.is_cancelled(),
-                );
+                browser::engine::checked(op.plan, &mut page.job, op.worker.cancel.is_cancelled());
                 if page.feedback.error.is_none()
                     && (v.panel == Panel::Engine || v.web())
-                    && let Some(label) = (BROWSER_RULES.engine.version_notice)(
+                    && let Some(label) = browser::engine::version_notice(
                         v.engine.installed.as_deref(),
                         &release.version,
                         v.panel == Panel::Engine,

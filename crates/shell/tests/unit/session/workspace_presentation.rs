@@ -46,7 +46,7 @@ fn focused_package_window_requests_a_draft_in_the_launcher_host() {
             .manager,
     );
     let mut package = shell.clone();
-    package.window_owner = super::super::window_launch::WindowOwner::App(
+    package.window_owner = super::super::window_launch::WindowOwner::View(
         WindowLaunch::for_builtin("packages").unwrap().application(),
     );
     package.open_package_launcher_form("Demo".into(), "/usr/bin/demo".into());
@@ -67,7 +67,7 @@ fn focused_package_window_requests_a_draft_in_the_launcher_host() {
     };
     assert!(shell.window_launches.is_empty());
     let mut launcher = shell.clone();
-    launcher.window_owner = super::super::window_launch::WindowOwner::App(
+    launcher.window_owner = super::super::window_launch::WindowOwner::View(
         super::super::window_launch::WindowApplication::Launcher,
     );
     WindowLaunch::Launcher {

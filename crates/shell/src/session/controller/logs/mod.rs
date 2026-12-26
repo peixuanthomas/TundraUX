@@ -261,11 +261,11 @@ impl ShellSession {
             return;
         }
         let entry = self.window_owner.template_entry(WindowApplication::Logs);
-        if self.route_window_launch(WindowLaunch::App(entry)) {
+        if self.route_window_launch(WindowLaunch::Builtin(entry)) {
             return;
         }
         self.enter_new_page(ShellScreen::Logs);
-        self.notify_status(entry.registered().descriptor.localized_name());
+        self.notify_status(WindowLaunch::Builtin(entry).localized_title());
         let effects = entry.start_in(&mut self.pages.logs.logs_app);
         self.apply_log_effects(effects);
         self.refresh_hit_map();
@@ -297,7 +297,7 @@ impl ShellSession {
         }
         self.enter_new_page(ShellScreen::Logs);
         self.pages.logs.logs_app = app.into();
-        self.notify_status(WindowLaunch::App(WindowApplication::Logs).localized_title());
+        self.notify_status(WindowLaunch::Builtin(WindowApplication::Logs).localized_title());
         self.apply_log_effects(effects);
         self.refresh_hit_map();
     }

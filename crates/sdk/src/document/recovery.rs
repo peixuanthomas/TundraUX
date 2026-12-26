@@ -1,6 +1,5 @@
 //! Draft recovery state and decisions. File leases and records stay in the host service.
-use crate::Text;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
@@ -40,14 +39,4 @@ impl Schedule {
         self.last_write = Some(now);
         self.retry_after = None;
     }
-}
-
-pub struct Policy {
-    pub retry_interval: Duration,
-    pub update: fn(&mut Schedule, Change, bool, Instant) -> Action,
-    pub deadline: fn(&Schedule) -> Option<Instant>,
-    pub due: fn(&mut Schedule, Instant) -> bool,
-    pub write_failed: fn(&mut Schedule, Instant, String) -> Text,
-    pub read_failed: fn(String) -> Text,
-    pub clear_failed: fn(String) -> Text,
 }

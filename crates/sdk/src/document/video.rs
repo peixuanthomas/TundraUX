@@ -64,5 +64,3 @@ pub enum Effect {
     Volume(u8),
     None,
 }
-
-pub type Policy = fn(&mut Playback, Command) -> Effect;

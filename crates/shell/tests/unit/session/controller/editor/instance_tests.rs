@@ -137,41 +137,62 @@ fn managed_save_picker_keeps_its_draft_in_the_editor_and_cancels_a_pending_close
     let mut state = session();
     state.open_editor();
     let owner = state.active_page_id();
-    state.window_owner = window_launch::WindowOwner::App(window_launch::WindowApplication::Editor);
+    state.window_owner = window_launch::WindowOwner::View(window_launch::WindowApplication::Editor);
     insert(&mut state, "untitled draft");
     state.window_close = app_host::WindowClose::Checking;
     state
         .pages
         .editor
         .document_event(DocumentInput::Decide(Next::Close, Choice::Save));
-    let platform = &platform::mock::UnsupportedPlatform;
+    let root = tempfile::tempdir().unwrap();
+    let platform = &state.picker_fixture(root.path());
     state.request_document_save(false, platform);
 
-    let Some(WindowRequest::Open {
-        launch:
-            WindowLaunch::ExplorerPicker {
-                request,
-                mode: window_launch::PickMode::Editor(Some(_)),
-            },
-        ..
-    }) = state.window_launches.pop_front()
-    else {
-        panic!("the editor should request a separate save picker");
-    };
-    assert_eq!(state.active_page_id(), owner);
-    assert_eq!(state.editor_file_picker.as_ref().unwrap().owner, owner);
-    state.finish_editor_file_picker(request + 1, None, platform);
+    assert!(state.window_launches.is_empty());
+    assert_eq!(state.active_screen(), ShellScreen::Explorer);
+    assert_eq!(state.pages.explorer.editor_picker_owner.unwrap().0, owner);
     assert_eq!(state.window_close, app_host::WindowClose::Checking);
-    state.finish_editor_file_picker(request, None, platform);
+    state.apply_input_with_platform(InputEvent::key(InputKey::Escape), platform);
 
     assert_eq!(state.window_close, app_host::WindowClose::Cancelled);
-    assert!(state.editor_file_picker.is_none());
+    assert!(state.pages.explorer.selected_id().is_none());
     assert_eq!(state.active_page_id(), owner);
     assert_eq!(
         state.app.editor_state().unwrap().export_text(),
         "untitled draft"
     );
     assert!(state.app.editor_state().unwrap().is_dirty());
+}
+
+#[test]
+fn a_stale_save_picker_cannot_write_the_replacement_document() {
+    for new_document in [false, true] {
+        let mut state = session();
+        let root = tempfile::tempdir().unwrap();
+        let platform = &state.picker_fixture(root.path());
+        state.open_editor();
+        let owner = state.active_page_id();
+        insert(&mut state, "draft");
+        state.request_document_save(true, platform);
+        assert_eq!(state.active_screen(), ShellScreen::Explorer);
+        state.with_page_context(owner, |state| {
+            if new_document {
+                state.pages.editor.editor_document_generation += 1;
+            } else {
+                insert(state, "edited");
+            }
+        });
+        let ExplorerPurpose::EditorSaveAs { input, .. } =
+            &mut state.pages.explorer.explorer_purpose
+        else {
+            panic!("expected the save picker");
+        };
+        input.set_value("stale.txt");
+        assert!(state.submit_editor_save_as_from_explorer(platform));
+        assert_eq!(state.active_page_id(), owner);
+        assert!(state.pages.editor.editor_save_state.is_none());
+        assert!(!root.path().join("stale.txt").exists());
+    }
 }
 
 #[test]
@@ -188,7 +209,8 @@ fn cancelling_save_as_cancels_the_window_close_and_keeps_the_draft() {
     state.request_page_close_after_editor_check(editor, false);
     let snapshot = state.app.prepare_editor_save().unwrap();
     state.enter_new_page(ShellScreen::Explorer);
-    state.pages.explorer.editor_picker_owner = Some(editor);
+    state.pages.explorer.editor_picker_owner =
+        Some((editor, state.pages.editor.editor_document_generation));
     state.pages.explorer.explorer_purpose = ExplorerPurpose::EditorSaveAs {
         snapshot: Some(snapshot),
         input: ui::components::TextInput::new("save.filename"),
@@ -232,7 +254,8 @@ fn a_busy_save_picker_registers_the_save_to_its_original_editor() {
         .document_event(DocumentInput::Decide(Next::Open, Choice::Discard));
     state.enter_new_page(ShellScreen::Explorer);
     let picker = state.active_page_id();
-    state.pages.explorer.editor_picker_owner = Some(original);
+    state.pages.explorer.editor_picker_owner =
+        Some((original, state.pages.editor.editor_document_generation));
     state.pages.explorer.explorer_purpose = ExplorerPurpose::EditorSaveAs {
         snapshot: Some(snapshot.clone()),
         input: ui::components::TextInput::new("save.filename"),

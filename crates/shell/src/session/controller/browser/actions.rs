@@ -1,6 +1,7 @@
 use super::*;
-use crate::process_host::registry::BROWSER_RULES;
-use web::{Bookmark, DownloadOpen, web_url};
+use crate::components::browser;
+use crate::components::browser::downloads::Open as DownloadOpen;
+use web::{Bookmark, web_url};
 
 impl BrowserPageState {
     pub(super) fn activate(
@@ -213,7 +214,7 @@ impl BrowserPageState {
                 match v.panel {
                     Panel::Bookmarks => self.navigate(web::Event::OpenBookmark(i)),
                     Panel::History => self.navigate(web::Event::OpenHistory(i)),
-                    Panel::Downloads => match (BROWSER_RULES.open_download)(v.transfers.get(i)?)? {
+                    Panel::Downloads => match browser::downloads::open(v.transfers.get(i)?)? {
                         DownloadOpen::Show(path) => {
                             return Some(FileAction::Show(path, c == Open));
                         }

@@ -93,6 +93,19 @@ class CheckLocalizationTests(unittest.TestCase):
         expected = f"{self.source.relative_to(self.root)}:2: unknown message missing\n"
         self.assertEqual(self.run_checker(), (1, "", expected))
 
+    def test_component_catalog_keeps_its_public_message_prefix(self):
+        self.write_fixture()
+        component = self.root / "crates/shell/src/components/script_editor"
+        for code in ("en-US", "zh-CN"):
+            directory = component / "locales" / code
+            directory.mkdir(parents=True)
+            (directory / "editor.ftl").write_text("app-script-editor-open = Open\n", encoding="utf-8")
+        (component / "mod.rs").write_text('i18n::msg!("app-script-editor-open");\n', encoding="utf-8")
+        self.assertEqual(self.run_checker(), (
+            0, "Validated 2 literal call sites and 2 paired en-US/zh-CN messages.\n", ""))
+        (directory / "editor.ftl").write_text("", encoding="utf-8")
+        self.assertIn("missing bundled translation app-script-editor-open", self.run_checker()[2])
+
 
 if __name__ == "__main__":
     unittest.main()

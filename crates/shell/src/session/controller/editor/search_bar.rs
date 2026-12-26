@@ -1,4 +1,4 @@
-use crate::process_host::registry::DOCUMENT;
+use crate::components::editor;
 use crate::session::*;
 use document_engine::{EditorCommand, search::SearchEngine};
 use tundra_sdk::App;
@@ -15,7 +15,7 @@ impl ShellSession {
         {
             return;
         }
-        let selected = (DOCUMENT.search.initial_query)(
+        let selected = editor::search::initial_query(
             self.app.editor_state().and_then(EditorState::selected_text),
         );
         let labels = self.pages.editor.document_mut().page().labels.search;
@@ -174,7 +174,7 @@ impl ShellSession {
         let Some(source) = state.source_rope_snapshot() else {
             return;
         };
-        let target = (DOCUMENT.search.inline_target)(
+        let target = editor::search::inline_target(
             all,
             state.selected_range().map(std::ops::Range::from),
             state.cursor.byte_offset,
@@ -233,7 +233,7 @@ impl ShellSession {
                 );
                 self.run_edit_search(false, false);
             }
-            Err(_) => self.notify_status((DOCUMENT.search.status)(SearchStatus::PreviewLimit)),
+            Err(_) => self.notify_status(editor::search::status(SearchStatus::PreviewLimit)),
         }
         true
     }

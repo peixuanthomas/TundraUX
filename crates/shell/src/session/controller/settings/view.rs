@@ -2,7 +2,7 @@ use super::*;
 use crate::session::*;
 
 pub(super) fn launch_locked(field: ui::SettingsField) -> bool {
-    (SETTINGS_FORMS.storage_key)(field).is_some_and(storage::fields::locked)
+    settings::forms::storage_key(field).is_some_and(storage::fields::locked)
 }
 
 impl ShellSession {
@@ -172,7 +172,7 @@ impl ShellSession {
                 system_server_label: state.system_time.server_field.as_ref().and_then(|id| {
                     state
                         .system_time
-                        .action(SETTINGS_TIME.servers_action)
+                        .action(settings::system_time::SERVERS)
                         .and_then(|(_, action)| action.fields.iter().find(|field| &field.id == id))
                         .map(|field| field.label.clone())
                 }),
@@ -279,10 +279,10 @@ pub(super) fn settings_build<'a>(
             .check_result
             .as_ref()
             .and_then(|check| check.git_tree.as_ref()),
-        selected: (SETTINGS_UPDATE.selected_build)(update),
+        selected: settings::update::selected_build(update),
         confirmed: update.confirmed_sha.as_deref(),
         dirty: identity.dirty,
-        busy: (SETTINGS_UPDATE.busy)(update),
+        busy: settings::update::busy(update),
         supported,
         admin,
     }
@@ -408,11 +408,11 @@ pub(in crate::session) fn settings_cards(
             let sync = if let Some(time) =
                 native_time.filter(|_| !storage::selected_at_launch("time_sync"))
             {
-                (SETTINGS_TIME.summary)(
+                settings::system_time::summary(
                     time.busy(),
                     time.snapshot.is_none() && time.error.is_none(),
-                    &|id| time.action(id).map(|(_, action)| action.fields.as_slice()),
-                    &|id| time.unavailable_reason(id),
+                    |id| time.action(id).map(|(_, action)| action.fields.as_slice()),
+                    |id| time.unavailable_reason(id),
                 )
             } else {
                 TimeSync::Local {
@@ -428,7 +428,7 @@ pub(in crate::session) fn settings_cards(
                     None => Some(timezone_label(&config.timezone)),
                 },
                 zone_unavailable: system_zone
-                    .and_then(|time| time.unavailable_reason(SETTINGS_TIME.timezone_action)),
+                    .and_then(|time| time.unavailable_reason(settings::system_time::TIMEZONE)),
                 weather: config.weather_location.clone(),
                 sync,
             }
@@ -441,7 +441,7 @@ pub(in crate::session) fn settings_cards(
             low_percentage: config.system_status.low_percentage,
             critical_available_gib: config.system_status.critical_available_gib,
             critical_percentage: config.system_status.critical_percentage,
-            alignment: (SETTINGS_FORMS.status_alignment_label)(config.top_bar.status_alignment),
+            alignment: settings::forms::status_alignment_label(config.top_bar.status_alignment),
             show_help: config.top_bar.show_help,
             show_time: config.top_bar.show_time,
             show_esc: config.top_bar.show_esc,
@@ -483,8 +483,7 @@ pub(in crate::session) fn settings_picker_options(
     languages: &[tundra_sdk::wizard::SetupLanguageOption],
 ) -> Vec<ui::SettingsPickerOptionViewModel> {
     let options: Vec<ui::SettingsPickerOptionViewModel> = match picker.kind {
-        ui::SettingsPickerKind::AutoAdmin => SETTINGS_FORMS
-            .auto_admin_policies
+        ui::SettingsPickerKind::AutoAdmin => settings::forms::AUTO_ADMIN_POLICIES
             .iter()
             .copied()
             .map(|policy| {
@@ -494,20 +493,18 @@ pub(in crate::session) fn settings_picker_options(
                 )
             })
             .collect(),
-        ui::SettingsPickerKind::ScreenTimeout => SETTINGS_FORMS
-            .timeout_options
+        ui::SettingsPickerKind::ScreenTimeout => settings::forms::SCREEN_TIMEOUT_OPTIONS
             .iter()
             .map(|&seconds| {
-                ui::SettingsPickerOptionViewModel::new((SETTINGS_FORMS.timeout_label)(seconds), "")
+                ui::SettingsPickerOptionViewModel::new(settings::forms::timeout_label(seconds), "")
             })
             .collect(),
-        ui::SettingsPickerKind::TopBarStatusAlignment => SETTINGS_FORMS
-            .top_bar_alignments
+        ui::SettingsPickerKind::TopBarStatusAlignment => settings::forms::TOP_BAR_ALIGNMENTS
             .iter()
             .copied()
             .map(|alignment| {
                 ui::SettingsPickerOptionViewModel::new(
-                    (SETTINGS_FORMS.status_alignment_label)(alignment),
+                    settings::forms::status_alignment_label(alignment),
                     "",
                 )
             })
@@ -625,7 +622,7 @@ pub(in crate::session) fn picker_title(kind: ui::SettingsPickerKind) -> String {
             i18n::tr!("settings-top-bar-status-alignment")
         }
         ui::SettingsPickerKind::BrowserSearchEngine => {
-            (SETTINGS_FORMS.browser_search_label)().render_current()
+            settings::browser::search_engine_label().render_current()
         }
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),
@@ -648,7 +645,7 @@ pub(in crate::session) fn picker_label(kind: ui::SettingsPickerKind) -> String {
             i18n::tr!("settings-top-bar-status-alignment")
         }
         ui::SettingsPickerKind::BrowserSearchEngine => {
-            (SETTINGS_FORMS.browser_search_label)().render_current()
+            settings::browser::search_engine_label().render_current()
         }
         ui::SettingsPickerKind::CommandLineShell => i18n::tr!("settings-command-line-shell"),
         ui::SettingsPickerKind::LauncherShell => i18n::tr!("settings-launcher-shell"),

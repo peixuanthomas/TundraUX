@@ -63,12 +63,7 @@ impl ShellSession {
             (BackAction::Cancel, ShellCommand::ExplorerCancelSelection)
         } else if !state.query.is_empty() {
             (BackAction::Cancel, ShellCommand::ExplorerClearFilter)
-        } else if matches!(
-            self.pages.explorer.explorer_purpose,
-            ExplorerPurpose::EditorOpen
-                | ExplorerPurpose::Pick(_)
-                | ExplorerPurpose::EditorSaveAs { .. }
-        ) {
+        } else if self.pages.explorer.explorer_purpose.is_picker() {
             (BackAction::PreviousPage, ShellCommand::CloseExplorer)
         } else if !state.back_history.is_empty() {
             (BackAction::PreviousLocation, ShellCommand::ExplorerOpenBack)
@@ -327,7 +322,11 @@ impl ShellSession {
                     "invert-selection" => ShellCommand::ExplorerInvertSelection,
                     "select-all" => ShellCommand::ExplorerSelectAll,
                     "undo" => ShellCommand::ExplorerUndo,
-                    "add-to-launcher" if !is_trash && self.can_manage_launcher() => {
+                    "add-to-launcher"
+                        if !is_trash
+                            && !self.pages.explorer.explorer_purpose.is_picker()
+                            && self.can_manage_launcher() =>
+                    {
                         ShellCommand::ExplorerAddToLauncher
                     }
                     "search" => ShellCommand::BeginExplorerSearch,

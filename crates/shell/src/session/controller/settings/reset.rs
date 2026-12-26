@@ -7,7 +7,7 @@ impl ShellSession {
             self.set_settings_error(i18n::msg!("settings-admin-required"));
             return;
         }
-        let (title, body) = (SETTINGS_FORMS.reset_confirmation)(reset);
+        let (title, body) = settings::forms::reset_confirmation(reset);
         let target = match reset {
             SettingsReset::Settings => {
                 let Some(actor) = self.app.auth_session() else {

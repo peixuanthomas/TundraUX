@@ -182,7 +182,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.home.get_mut(id)?.app.as_mut()?.request_close()),
     }
     setup: SetupPageState => FirstRunSetup; bind_wizard {
-        application: |state| Some(state.window_owner.template_entry(Entry::Setup)),
+        application: |_| Some(Entry::Setup),
         focus: ShellComponent::Wizard("Wizard"),
         reflow: |state, _| state.ensure_touch_auth_focus_visible(),
         view: |state, _| Box::new(state.to_setup_view_model()),
@@ -191,7 +191,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.setup.get_mut(id)?.app.get_mut()?.request_close()),
     }
     launcher: LauncherPageState => Launcher, Launcher {
-        application: |state| Some(state.window_owner.template_entry(Entry::Launcher)),
+        application: |_| Some(Entry::Launcher),
         focus: ShellComponent::Launcher,
         reflow: |state, _| state.sync_launcher_viewport(),
         view: |state, _| Box::new(state.to_launcher_view_model()),
@@ -200,7 +200,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.launcher.get_mut(id)?.app.as_mut()?.request_close()),
     }
     browser: BrowserPageState => Browser {
-        application: |state| Some(state.window_owner.template_entry(Entry::Browser)),
+        application: |_| Some(Entry::Browser),
         focus: ShellComponent::Browser,
         reflow: |_, _| {},
         view: |state, _| Box::new(state.pages.browser.view.clone()),
@@ -209,7 +209,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.browser.get_mut(id)?.app.as_mut()?.request_close()),
     }
     clock: ClockPageState => Clock {
-        application: |state| Some(state.window_owner.template_entry(Entry::Clock)),
+        application: |_| Some(Entry::Clock),
         focus: ShellComponent::ClockNewButton,
         reflow: ShellSession::sync_clock_window_at,
         view: |state, display| Box::new(state
@@ -220,7 +220,7 @@ template_bindings! {
         close: |state, id| Some(state.pages.clock.get_mut(id)?.clock_app.as_mut()?.request_close()),
     }
     settings: SettingsPageState => Settings {
-        application: |state| Some(state.window_owner.template_entry(Entry::Settings)),
+        application: |_| Some(Entry::Settings),
         focus: ShellComponent::Settings,
         reflow: |state, _| state.clamp_settings_scroll(),
         view: |state, _| Box::new(state.to_settings_view_model().expect("Settings requires an authenticated session")),
@@ -248,7 +248,7 @@ template_bindings! {
         close: |_, _| None,
     }
     explorer: ExplorerPageState => Explorer, Explorer {
-        application: |state| Some(state.window_owner.template_entry(Entry::Explorer)),
+        application: |_| Some(Entry::Explorer),
         focus: ShellComponent::Explorer,
         reflow: |state, _| state.reflow_explorer_focus(),
         view: |state, _| Box::new(state.to_explorer_layout_view_model()),
@@ -256,8 +256,8 @@ template_bindings! {
         pointer: |state, mouse, hit, now| Some(state.route_explorer_mouse(mouse, hit, now)),
         close: ShellSession::probe_file_close,
     }
-    editor: EditorPageState => Editor, Editor; bind_document {
-        application: |state| Some(if state.pages.editor.script_enabled() { Entry::ScriptEditor } else { state.pages.editor.document_entry }),
+    editor: EditorPageState => Editor, Editor {
+        application: |state| Some(if state.pages.editor.script_enabled() { Entry::ScriptEditor } else { Entry::Editor }),
         focus: ShellComponent::Editor,
         reflow: |state, _| {
             if state.pages.editor.editor_soft_wrap {

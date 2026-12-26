@@ -10,7 +10,7 @@
 | [`protocol`](src/protocol.rs) | Defines cursor, buffer metadata, line changes, exported state, and save request/result records. |
 | [`bridge.vim`](src/bridge.vim) | Runs inside Vim, applies buffer commands, observes edits, exports state, and forwards writes for host approval. |
 
-The [Editor](../../apps/editor/README.md) and [Script Editor](../../apps/script-editor/README.md) choose document actions. The host switches Vim modes and uses the [shared editing service](../document-engine/README.md#editor-and-previews) for revisions, saves and draft recovery. Vim accepts cell coordinates from the terminal adapter. Only the integration tests import Ratatui directly.
+The [Editor](../shell/src/components/editor/README.md) and [Script Editor](../shell/src/components/script_editor/README.md) choose document actions. The host switches Vim modes and uses the [shared editing service](../document-engine/README.md#editor-and-previews) for revisions, saves and draft recovery. Vim accepts cell coordinates from the terminal adapter. Only the integration tests import Ratatui directly.
 
 ## Processes and communication
 
@@ -50,7 +50,7 @@ Vim sends its final buffer state and closes the bridge before exiting.
 
 ## Validation
 
-Run the editor and script workflows with `cargo test --locked -p app-editor -p app-script-editor`. On Linux, `cargo test --locked -p vim-runtime --features native-tests --test terminal_cache` uses a `/bin/sh` fixture to check frame reuse across output, resize and exit.
+Run the editor and script workflows with `cargo test --locked -p shell --lib -- components::editor components::script_editor`. On Linux, `cargo test --locked -p vim-runtime --features native-tests --test terminal_cache` uses a `/bin/sh` fixture to check frame reuse across output, resize and exit.
 
 For live Vim, set `TUNDRA_TEST_VIM` to the bundled executable next to its `runtime` directory. The tests require a PTY and a local loopback connection.
 

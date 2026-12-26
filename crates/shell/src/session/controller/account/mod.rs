@@ -56,11 +56,9 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn bind_wizard(&mut self) {
-        let entry = self.window_owner.template_entry(WindowApplication::Setup);
-        let effects = entry.start_in(&mut self.pages.setup.app);
+        self.pages.setup.app = crate::components::setup::create().into();
         self.configure_setup();
         self.begin_setup_step();
-        self.apply_wizard_effects(effects);
     }
 
     pub(in crate::session) fn load_wizard(&mut self) {
@@ -331,7 +329,7 @@ impl ShellSession {
                     };
                     state.replace_storage_config(config);
                     state.notify_status(message);
-                    if state.window_owner == WindowOwner::App(WindowApplication::Setup) {
+                    if state.window_owner == WindowOwner::View(WindowApplication::Setup) {
                         state
                             .window_launches
                             .push_back(WindowRequest::SetupComplete);

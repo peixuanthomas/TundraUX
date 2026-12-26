@@ -501,10 +501,7 @@ impl ShellEditorTaskRuntime {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .push((
                 lease,
-                Instant::now()
-                    + crate::process_host::registry::DOCUMENT
-                        .recovery
-                        .retry_interval,
+                Instant::now() + crate::components::editor::recovery::INTERVAL,
             ));
     }
 
@@ -536,10 +533,7 @@ impl ShellEditorTaskRuntime {
                 if document_engine::recovery::clear_editor_recovery(lease).is_ok() {
                     return false;
                 }
-                *retry_at = now
-                    + crate::process_host::registry::DOCUMENT
-                        .recovery
-                        .retry_interval;
+                *retry_at = now + crate::components::editor::recovery::INTERVAL;
                 true
             });
     }

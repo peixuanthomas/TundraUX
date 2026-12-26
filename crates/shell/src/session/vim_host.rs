@@ -296,7 +296,7 @@ impl EditorVimHost {
         }
         changed |= self.finish_saves(state)?;
         let poll = self.host.as_mut().unwrap().poll()?;
-        if state.window_owner.is_app() && poll.exit.is_none() {
+        if state.window_owner.is_view() && poll.exit.is_none() {
             self.poll_responsiveness(&poll.ping_ids)?;
         }
         self.synchronize_policies(state, &poll.state.buffers)?;
@@ -308,7 +308,7 @@ impl EditorVimHost {
         }
         if !poll.state.ready
             && poll.exit.is_none()
-            && !state.window_owner.is_app()
+            && !state.window_owner.is_view()
             && self.started_at.elapsed() > Duration::from_secs(10)
         {
             return Err(io::Error::other(i18n::tr!("shell-vim-startup-failed")));

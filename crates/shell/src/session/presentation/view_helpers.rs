@@ -1,5 +1,5 @@
 use super::super::*;
-use crate::process_host::registry::EXPLORER_PROPERTIES;
+use crate::components::explorer;
 use crate::process_host::registry::STATUS_REPORT;
 use tundra_sdk::dashboard::report::Category as ReportCategory;
 use tundra_sdk::files::properties;
@@ -260,7 +260,7 @@ pub(in crate::session) fn explorer_properties_view_model(
         original: entry.original_path.as_deref(),
         policy: entry.open_policy.reason(),
     });
-    let dialog = (EXPLORER_PROPERTIES.dialog)(
+    let dialog = explorer::properties::dialog(
         item,
         state.effective_selected_count(),
         state.current_location.is_trash(),
@@ -281,7 +281,7 @@ pub(in crate::session) fn explorer_properties_view_model(
 }
 
 pub(in crate::session) fn explorer_attribute_labels(attributes: &FileAttributes) -> Vec<String> {
-    (EXPLORER_PROPERTIES.labels)(&properties::Attributes {
+    explorer::properties::labels(&properties::Attributes {
         readonly: attributes.readonly,
         hidden: attributes.hidden,
         system: attributes.system,
@@ -378,12 +378,7 @@ pub(in crate::session) fn component_message(
         ShellComponent::FirstRunGuide => i18n::msg!("ui-shell-guide-title"),
         ShellComponent::Home => i18n::msg!("shell-component-home"),
         ShellComponent::ClockButton => i18n::msg!("shell-component-clock-button"),
-        ShellComponent::Browser => i18n::msg!(
-            state
-                .window_owner
-                .template_entry(window_launch::WindowApplication::Browser)
-                .name_key()
-        ),
+        ShellComponent::Browser => i18n::msg!(window_launch::WindowApplication::Browser.name_key()),
         ShellComponent::Clock => i18n::msg!("shell-component-clock"),
         ShellComponent::ClockNewButton => i18n::msg!("shell-component-clock-new-button"),
         ShellComponent::ClockEntryList => i18n::msg!("shell-component-clock-entry-list"),

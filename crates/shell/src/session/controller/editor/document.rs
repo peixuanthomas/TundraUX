@@ -1,5 +1,5 @@
-//! Route document decisions to the application bound to this page.
-use crate::process_host::registry;
+//! Keep the active document when switching between editor and script tools.
+use crate::components::{editor, script_editor};
 use crate::session::{page_state::EditorPageState, *};
 use tundra_sdk::document::{
     Choice, DocumentTemplate, Effect, Event, Next, Request, ScriptEvent, ScriptTools, Snapshot,
@@ -9,8 +9,7 @@ use tundra_sdk::{App, Close, Instance};
 
 impl EditorPageState {
     pub(in crate::session) fn document_mut(&mut self) -> &mut Instance<DocumentTemplate> {
-        self.document
-            .get_or_insert_with(|| self.document_entry.model())
+        self.document.get_or_insert_with(editor::create)
     }
 
     pub(in crate::session) fn document_event(&mut self, event: Event) -> Vec<Effect> {
@@ -55,12 +54,11 @@ impl EditorPageState {
         if self.script_enabled() == enabled {
             return;
         }
-        let entry = if enabled {
-            registry::Entry::ScriptEditor
+        let mut app = if enabled {
+            script_editor::create()
         } else {
-            self.document_entry
+            editor::create()
         };
-        let mut app = entry.model::<DocumentTemplate>();
         if let Some(old) = self.document.as_ref() {
             app.update(Event::Bind(old.page().session.clone()));
         }
@@ -69,11 +67,6 @@ impl EditorPageState {
 }
 
 impl ShellSession {
-    pub(in crate::session) fn bind_document(&mut self) {
-        self.pages.editor.document_entry =
-            self.window_owner.template_entry(registry::Entry::Editor);
-    }
-
     pub(super) fn document_snapshot(&self, editor: &EditorState) -> Snapshot {
         Snapshot {
             revision: editor.revision(),

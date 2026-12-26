@@ -29,7 +29,7 @@ impl BuiltInApplicationDescriptor {
     }
 
     pub fn localized_type_label(&self) -> LocalizedText {
-        msg!("app-catalog-builtin-type").into()
+        catalog_text(self.type_label)
     }
 
     pub fn available_on_platform(&self, platform: PlatformKind) -> bool {

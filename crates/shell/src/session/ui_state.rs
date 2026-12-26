@@ -242,7 +242,7 @@ pub(super) enum ExplorerPurpose {
     Browse,
     DiagnosticsLogs,
     EditorOpen,
-    Pick(window_launch::PickMode),
+    Pick(tundra_sdk::files::PickMode),
     EditorSaveAs {
         snapshot: Option<document_engine::SaveSnapshot>,
         input: ui::components::TextInput,
@@ -253,14 +253,6 @@ impl ExplorerPurpose {
     pub(super) fn is_picker(&self) -> bool {
         !matches!(self, Self::Browse | Self::DiagnosticsLogs)
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct EditorFilePicker {
-    pub(super) request: u64,
-    pub(super) owner: PageInstanceId,
-    pub(super) document_generation: u64,
-    pub(super) snapshot: Option<document_engine::SaveSnapshot>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -304,8 +296,6 @@ pub struct UiSessionState {
     pub(super) pages: TemplateBindings,
     pub(super) window_owner: super::window_launch::WindowOwner,
     pub(super) window_launches: VecDeque<WindowRequest>,
-    pub(super) editor_file_picker: Option<EditorFilePicker>,
-    pub(super) window_picked_files: Vec<PathBuf>,
     pub(super) window_delete_launcher: Option<workspace_protocol::SessionId>,
     pub(super) window_close: super::app_host::WindowClose,
     pub(super) window_close_explicit: bool,

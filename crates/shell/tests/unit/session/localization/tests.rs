@@ -124,7 +124,7 @@ fn clock_entry_capacity_measures_session_labels_and_restores_the_ambient_languag
 fn same_language_selection_reloads_disk_and_keeps_retained_messages() {
     let mut f = fixture();
     f.state.window_owner =
-        window_launch::WindowOwner::App(window_launch::WindowApplication::Settings);
+        window_launch::WindowOwner::View(window_launch::WindowApplication::Settings);
     f.state
         .save_region_picker_value(Some("zh-Hans".into()), None);
     assert_eq!(f.state.language_code(), "zh-CN");

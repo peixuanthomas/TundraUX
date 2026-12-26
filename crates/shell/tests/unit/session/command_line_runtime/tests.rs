@@ -984,7 +984,7 @@ fn command_line_app_host_launches_a_live_pty_at_the_minimum_window_size() {
 
     let fixture = PtyFixture::new("minimum-window");
     let mut state = crate::ShellSession::new(crate::ShellLaunchConfig::default(), (106, 18));
-    state.window_owner = WindowOwner::App(WindowApplication::CommandLine);
+    state.window_owner = WindowOwner::View(WindowApplication::CommandLine);
     state.app.dispatch_at(
         crate::host_state::SessionCommand::SetAuthSession(Some(identity::AuthSession {
             source: identity::IdentitySource::SystemCurrentProcess,

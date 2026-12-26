@@ -1,4 +1,4 @@
-use crate::process_host::registry::DOCUMENT;
+use crate::components::editor;
 use crate::session::*;
 use platform::management::ManagementField;
 use tundra_sdk::document::dialog::{Change, Context};
@@ -340,7 +340,7 @@ impl ShellSession {
         let Some(state) = self.app.editor_state() else {
             return;
         };
-        let Some(dialog) = (DOCUMENT.dialog.open)(action, state.is_markdown_reading()) else {
+        let Some(dialog) = editor::dialog::Dialog::open(action, state.is_markdown_reading()) else {
             return;
         };
         let metadata = state.document.metadata;
@@ -368,7 +368,7 @@ impl ShellSession {
             .find(|f| f.id == "value")
             .map_or("", |f| f.value.as_str());
         use document_engine::{EditorCommand, EditorPosition};
-        let Some(dialog) = (DOCUMENT.dialog.from_id)(action) else {
+        let Some(dialog) = editor::dialog::Dialog::from_id(action) else {
             return;
         };
         let command = match dialog.submit(&mut self.pages.editor.editor_options, value) {

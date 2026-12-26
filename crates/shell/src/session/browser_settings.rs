@@ -1,15 +1,18 @@
 use super::*;
-use tundra_sdk::App;
 use tundra_sdk::settings::{Effect, Event};
 use tundra_sdk::web::{self, Request};
 pub(super) use web::Status as BrowserSettings;
 
 fn load(state: &ShellSession) -> BrowserSettings {
-    let mut result = BrowserSettings::default();
     let (Some(storage), Some(actor)) = (&state.storage_manager, state.auth_session()) else {
-        return result;
+        return BrowserSettings::default();
     };
-    match storage.load_browser_data(&actor.user_id) {
+    load_from(storage, &actor.user_id)
+}
+
+pub(super) fn load_from(storage: &StorageManager, user: &str) -> BrowserSettings {
+    let mut result = BrowserSettings::default();
+    match storage.load_browser_data(user) {
         Ok(data) => {
             result.provider = data.search_engine;
             result.restore_tabs = data.restore_tabs;
@@ -27,36 +30,28 @@ fn load(state: &ShellSession) -> BrowserSettings {
     result
 }
 
-pub(super) fn change_offline(state: &ShellSession, request: Request) -> Option<BrowserSettings> {
-    let (Some(storage), Some(actor)) = (&state.storage_manager, state.auth_session()) else {
-        return Some(BrowserSettings {
-            error: Some(i18n::tr!("web-failed-data")),
-            ..Default::default()
-        });
-    };
-    let user = &actor.user_id;
+pub(super) fn save_preferences(
+    storage: &StorageManager,
+    user: &str,
+    request: Request,
+) -> io::Result<()> {
+    let mut data = storage.load_browser_data(user).map_err(io::Error::other)?;
+    crate::components::browser::update_preferences(&mut data, request);
+    storage
+        .save_browser_data(user, &data)
+        .map_err(io::Error::other)
+}
+
+fn change_offline(state: &ShellSession, request: Request) -> Option<BrowserSettings> {
+    let storage = state.storage_manager.as_ref()?;
+    let user = &state.auth_session()?.user_id;
     let success = match request {
         Request::DeleteData => storage.delete_browser_data(user).is_ok(),
         Request::ClearSites => {
             browser_runtime::clear_site_data(&storage.browser_profile(user)).is_ok()
         }
         Request::SetSearchEngine(_) | Request::SetRestoreTabs(_) | Request::ResetPreferences => {
-            let mut app = crate::process_host::registry::Entry::Browser.model::<web::WebTemplate>();
-            storage
-                .load_browser_data(user)
-                .and_then(|data| {
-                    app.update(web::Event::Library(Arc::new(data)));
-                    let event = web::Event::Change {
-                        request,
-                        engine: web::Engine::default(),
-                    };
-                    if app.update(event) == [web::Effect::Save] {
-                        storage.save_browser_data(user, app.page().library)
-                    } else {
-                        Ok(())
-                    }
-                })
-                .is_ok()
+            save_preferences(storage, user, request).is_ok()
         }
         _ => return None,
     };
@@ -105,8 +100,7 @@ impl ShellSession {
         };
         let Some(settings) = page.browser else { return };
         let error = settings.error.clone().filter(|_| !settings.error_reported);
-        let selection =
-            (crate::process_host::registry::SETTINGS_FORMS.browser_selection)(field, &page.groups);
+        let selection = crate::components::settings::forms::browser_selection(field, &page.groups);
         if let Some(state) = &mut self.pages.settings.settings_state {
             state.selected_field = selection;
         }
@@ -157,7 +151,7 @@ impl ShellSession {
                     );
                 }
                 Effect::Apply(request) => {
-                    if self.window_owner.is_app() {
+                    if self.window_owner.is_view() {
                         self.window_launches
                             .push_back(WindowRequest::BrowserAction(request));
                     } else if let Some(status) = change_offline(self, request) {

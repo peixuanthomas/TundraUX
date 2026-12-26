@@ -118,7 +118,7 @@ fn with_browser_host(run: impl FnOnce(&mut AppHost<Pages>)) {
 #[test]
 fn script_service_follows_the_document_when_editor_switches_workspaces() {
     with_browser_host(|host| {
-        host.view.state.window_owner = WindowOwner::App(WindowApplication::Editor);
+        host.view.state.window_owner = WindowOwner::View(WindowApplication::Editor);
         host.view.state.enter_screen(ShellScreen::Editor);
         host.view.scripts = None;
         host.window.services.acknowledge_updates();
@@ -174,7 +174,7 @@ fn opening_permissions_from_explorer_loads_the_file_and_offers_an_authorized_edi
             file_permissions::encode_paths(&[path.clone()]),
         );
         host.view.state.platform_kind = PlatformKind::Linux;
-        host.view.state.window_owner = WindowOwner::App(WindowApplication::Explorer);
+        host.view.state.window_owner = WindowOwner::View(WindowApplication::Explorer);
         host.view.state.open_management_query(query);
         let Some(WindowRequest::Open { launch, .. }) = host.view.state.window_launches.pop_front()
         else {
@@ -187,7 +187,7 @@ fn opening_permissions_from_explorer_loads_the_file_and_offers_an_authorized_edi
         );
         let startup =
             ShellStartupState::clean(host.view.platform.kind(), host.view.platform.capabilities());
-        host.view.state.window_owner = WindowOwner::App(application);
+        host.view.state.window_owner = WindowOwner::View(application);
         host.view.state.settings_task_runtime = AppHost::<Pages>::background_tasks(
             application,
             host.view.watchdog.clone(),
@@ -220,7 +220,7 @@ fn opening_permissions_from_explorer_loads_the_file_and_offers_an_authorized_edi
 #[test]
 fn app_host_draws_grid_images_only_when_supported_and_selected() {
     with_browser_host(|host| {
-        host.view.state.window_owner = WindowOwner::App(WindowApplication::Home);
+        host.view.state.window_owner = WindowOwner::View(WindowApplication::Home);
         host.view.state.reset_navigation(ShellScreen::Home);
         host.view.state.ascii_assets = ui::RuntimeAsciiAssets::load_default().unwrap();
         host.view.state.terminal_capabilities.color = ui::ColorCapability::TrueColor;
@@ -259,7 +259,7 @@ fn app_host_draws_grid_images_only_when_supported_and_selected() {
 fn setup_can_veto_window_close_and_then_finish_after_its_save() {
     use tundra_sdk::wizard::{Effect, Environment, Event};
     with_browser_host(|host| {
-        host.view.state.window_owner = WindowOwner::App(WindowApplication::Setup);
+        host.view.state.window_owner = WindowOwner::View(WindowApplication::Setup);
         host.view.state.reset_navigation(ShellScreen::FirstRunSetup);
         while host
             .view
@@ -328,8 +328,7 @@ fn close_waits_for_background_dashboard_and_clock_writes_without_starting_other_
             panic!("expected dashboard save");
         };
         host.view.state.enter_new_page(ShellScreen::Clock);
-        let mut clock =
-            crate::process_host::registry::Entry::Clock.model::<tundra_sdk::clock::ClockTemplate>();
+        let mut clock = crate::components::clock::create();
         clock.update(Event::Snapshot {
             entries: Vec::new(),
             writable: true,
@@ -363,7 +362,7 @@ fn close_waits_for_background_dashboard_and_clock_writes_without_starting_other_
 fn browser_keeps_native_frames_above_the_open_keyboard() {
     with_browser_host(|host| {
         host.view.state.window_owner =
-            WindowOwner::App(crate::session::window_launch::WindowApplication::Browser);
+            WindowOwner::View(crate::session::window_launch::WindowApplication::Browser);
         host.view.compositor.capture_workspace_images = true;
         let view = &mut host.view.state.pages.browser.view;
         view.panel_to(ui::browser::Panel::Web, ui::browser::Control::Address);
@@ -430,7 +429,7 @@ fn cancel_pointer_clears_a_host_hover_without_losing_focus() {
 fn app_host_forwards_transient_feedback_without_painting_it_in_the_window() {
     with_browser_host(|host| {
         host.view.state.window_owner =
-            WindowOwner::App(WindowLaunch::BrowserSettings.application());
+            WindowOwner::View(WindowLaunch::BrowserSettings.application());
         WindowLaunch::BrowserSettings.activate(&mut host.view.state, host.view.platform.as_ref());
         host.view.state.notify_toast("Changed search engine");
         let frame = host.frame(Instant::now()).unwrap().unwrap();
@@ -449,7 +448,7 @@ fn app_host_forwards_transient_feedback_without_painting_it_in_the_window() {
 fn settings_shows_browser_errors_but_only_reports_its_own_offline_failures() {
     with_browser_host(|host| {
         host.view.state.window_owner =
-            WindowOwner::App(WindowLaunch::BrowserSettings.application());
+            WindowOwner::View(WindowLaunch::BrowserSettings.application());
         WindowLaunch::BrowserSettings.activate(&mut host.view.state, host.view.platform.as_ref());
         for reported in [true, false] {
             let status = BrowserSettings {
@@ -479,7 +478,7 @@ fn settings_shows_browser_errors_but_only_reports_its_own_offline_failures() {
 fn browser_restore_toggle_sends_one_action_on_release() {
     with_browser_host(|host| {
         host.view.state.window_owner =
-            WindowOwner::App(WindowLaunch::BrowserSettings.application());
+            WindowOwner::View(WindowLaunch::BrowserSettings.application());
         WindowLaunch::BrowserSettings.activate(&mut host.view.state, host.view.platform.as_ref());
         host.frame(Instant::now()).unwrap().unwrap();
         let area = host
@@ -514,7 +513,7 @@ fn browser_settings_launch_selects_the_provider_and_tracks_engine_progress() {
     with_browser_host(|host| {
         let _language = i18n::enter_snapshot(host.view.state.language_snapshot());
         host.view.state.window_owner =
-            WindowOwner::App(WindowLaunch::BrowserSettings.application());
+            WindowOwner::View(WindowLaunch::BrowserSettings.application());
         WindowLaunch::BrowserSettings.activate(&mut host.view.state, host.view.platform.as_ref());
         let model = host.view.state.to_settings_view_model().unwrap();
         assert_eq!(model.selected_category, ui::SettingsCategory::Applications);
@@ -691,7 +690,7 @@ fn scrolling_explorer_clears_wide_characters_from_shorter_type_labels() {
             .snapshot,
     );
     let _language = i18n::enter_snapshot(host.view.state.language.clone());
-    host.view.state.window_owner = WindowOwner::App(window_launch::WindowApplication::Explorer);
+    host.view.state.window_owner = WindowOwner::View(window_launch::WindowApplication::Explorer);
     host.view.state.reset_navigation(ShellScreen::Home);
     let storage = host.view.state.storage_manager.clone().unwrap();
     host.view.state.open_explorer_at(
@@ -767,7 +766,7 @@ fn app_host_keeps_the_editor_visible_after_an_image_open_fails() {
 
     let mut host = host(watchdog.clone(), &paths);
     host.view.state.window_owner =
-        WindowOwner::App(crate::session::window_launch::WindowApplication::Editor);
+        WindowOwner::View(crate::session::window_launch::WindowApplication::Editor);
     host.view.state.reset_navigation(ShellScreen::Home);
     host.view.state.editor_task_runtime = ShellEditorTaskRuntime::new_managed(watchdog);
     host.view.compositor.capture_enabled = true;
@@ -906,7 +905,7 @@ fn app_host_polls_pdf_on_open_and_resize_and_uses_warm_pages_on_the_first_input_
     .unwrap();
     let mut host = host(watchdog.clone(), &paths);
     host.view.state.window_owner =
-        WindowOwner::App(crate::session::window_launch::WindowApplication::Editor);
+        WindowOwner::View(crate::session::window_launch::WindowApplication::Editor);
     host.view.state.editor_task_runtime = ShellEditorTaskRuntime::new_managed(watchdog);
     host.view.compositor.capture_enabled = true;
     host.view.compositor.capture_workspace_images = true;

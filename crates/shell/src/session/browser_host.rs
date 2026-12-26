@@ -1,7 +1,7 @@
 //! One host per browser window. Only browser-runtime owns Chromium and its pipes.
 use super::page_state::BrowserPageState;
 use super::*;
-use crate::process_host::registry::BROWSER_RULES;
+use crate::components::browser;
 use browser_runtime::{Browser, Command, DownloadState, Event, Region, ViewMode};
 use tundra_sdk::web::Library as BrowserData;
 use tundra_sdk::{App, Instance, web};
@@ -11,6 +11,8 @@ use web::{Job, WebTemplate};
 
 mod downloads;
 mod management;
+mod offline;
+pub(super) use offline::Maintenance;
 #[cfg(test)]
 mod tests;
 
@@ -26,7 +28,7 @@ pub(super) struct BrowserHost {
     save: Option<Worker<()>>,
     pending_save: Option<Arc<BrowserData>>,
     deliveries: HashMap<String, Worker<PathBuf>>,
-    downloads: Option<Box<dyn web::DownloadTracker>>,
+    downloads: browser::downloads::Downloads,
     prompts: VecDeque<Prompt>,
     viewport: Option<Command>,
     jpeg_height: Option<u16>,
@@ -87,13 +89,13 @@ impl<T: Send + 'static> Worker<T> {
 
 fn failed(feedback: &mut page_state::BrowserFeedback, error: impl ToString) {
     feedback.notice(
-        (BROWSER_RULES.engine.error_message)(error.to_string()).render_current(),
+        browser::engine::error_message(error.to_string()).render_current(),
         true,
     );
 }
 
 pub(super) fn application(slot: &mut Option<Instance<WebTemplate>>) -> &mut Instance<WebTemplate> {
-    slot.get_or_insert_with(|| crate::process_host::registry::Entry::Browser.model())
+    slot.get_or_insert_with(crate::components::browser::create)
 }
 
 pub(super) fn update_library(
@@ -112,8 +114,20 @@ pub(super) fn update_library(
     effect
 }
 
-fn engine_status(view: &ui::browser::EngineView) -> web::Engine {
+fn progress_status(progress: engine::Progress) -> web::Progress {
     use engine::Phase;
+    match progress.phase {
+        Phase::Checking => web::Progress::Checking,
+        Phase::Downloading => web::Progress::Downloading {
+            downloaded: progress.downloaded,
+            total: progress.total,
+        },
+        Phase::Extracting => web::Progress::Extracting,
+        Phase::Verifying => web::Progress::Verifying,
+    }
+}
+
+fn engine_status(view: &ui::browser::EngineView) -> web::Engine {
     web::Engine {
         installed: view.installed.clone(),
         available: view
@@ -123,29 +137,20 @@ fn engine_status(view: &ui::browser::EngineView) -> web::Engine {
         damaged: view.damaged,
         can_reinstall: view.recovery.can_reinstall,
         can_rollback: view.recovery.can_rollback,
-        progress: view.progress.map(|progress| match progress.phase {
-            Phase::Checking => web::Progress::Checking,
-            Phase::Downloading => web::Progress::Downloading {
-                downloaded: progress.downloaded,
-                total: progress.total,
-            },
-            Phase::Extracting => web::Progress::Extracting,
-            Phase::Verifying => web::Progress::Verifying,
-        }),
+        progress: view.progress.map(progress_status),
         busy: view.busy,
         running: view.running,
     }
 }
 
 impl BrowserPageState {
-    pub(super) fn start(&mut self, entry: window_launch::WindowApplication) -> tundra_sdk::Text {
-        let (app, effects) = entry.launch::<WebTemplate>();
+    pub(super) fn start(&mut self) -> tundra_sdk::Text {
+        let app = crate::components::browser::create();
         let model = app.page();
         self.view.labels = model.labels.clone();
         self.view.data = model.library.clone();
         let title = model.title;
         self.app = Some(app);
-        self.queue_navigation(effects);
         title
     }
 
@@ -291,7 +296,7 @@ impl BrowserHost {
             && self
                 .management
                 .as_ref()
-                .is_none_or(|op| !(BROWSER_RULES.engine.startup)(op.plan))
+                .is_none_or(|op| !browser::engine::startup(op.plan))
             && let Some(action) = page.settings_actions.pop_front()
         {
             self.settings_error = None;
@@ -357,6 +362,12 @@ impl BrowserHost {
             state
                 .window_launches
                 .push_back(WindowRequest::BrowserStatus(status));
+        }
+        if let Some(picker) = state.pages.browser.stale_picker()
+            && !state.pending_page_closes.contains(&picker)
+        {
+            state.request_page_close(picker);
+            changed = true;
         }
         state.publish_browser_notices();
         changed
@@ -471,10 +482,9 @@ impl BrowserHost {
                 v.editing = None;
                 page.feedback.notice(i18n::tr!("web-stale-input"), true);
             }
-            Event::Error(error) => page.feedback.notice(
-                (BROWSER_RULES.engine.error_message)(error).render_current(),
-                true,
-            ),
+            Event::Error(error) => page
+                .feedback
+                .notice(browser::engine::error_message(error).render_current(), true),
             Event::Closed => {
                 self.browser.take();
                 self.reset_page(page);
@@ -585,7 +595,6 @@ impl BrowserHost {
         self.viewport = None;
         page.commands.clear();
         application(&mut page.app).update(web::Event::Reset);
-        page.picker = None;
         let v = &mut page.view;
         self.cancel_downloads(v);
         v.page = Arc::default();
@@ -640,8 +649,8 @@ impl Drop for BrowserHost {
     }
 }
 
-fn document(page: &browser_runtime::Page) -> web::ViewDocument<'_> {
-    web::ViewDocument {
+fn document(page: &browser_runtime::Page) -> browser::view::Document<'_> {
+    browser::view::Document {
         tab: page.tab,
         document: page.document,
         url: &page.url,
@@ -651,7 +660,7 @@ fn document(page: &browser_runtime::Page) -> web::ViewDocument<'_> {
 }
 
 fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: u16) {
-    let visit = (BROWSER_RULES.visit)(document(&page.view.page), document(&next));
+    let visit = browser::view::visit(document(&page.view.page), document(&next));
     page.view.update_page(next, width);
     if let Some(event) = visit
         && update_library(&mut page.app, &mut page.view.data, event) == Some(web::Effect::Save)

@@ -2,9 +2,9 @@
 
 `ascii-assets` loads, validates, and repairs themes, ASCII artwork, icons, fonts, and language resource files, and calculates the dimensions needed for rendering. [i18n](../i18n/README.md) handles language loading and translation.
 
-Shared catalogs contain host and component messages, common key names and interaction hints. Each [application](../../apps) supplies its own commands, F1 text, validation, and status messages. The host combines these resources when loading a language. For example, [Clock](../../apps/clock/locales/) describes reminders and save failures. Shared services only supply the storage error detail. The UI catalog localizes the fields in a log detail panel and the line numbers and text pairs in a replacement preview. [Editor](../../apps/editor/locales/) supplies separate messages for reading, saving and clearing a recovery file.
+Shared catalogs contain host and component messages, common key names and interaction hints. Each [Shell component](../shell/src/components/) and [independent application](../../apps) supplies its own commands, F1 text, validation, and status messages. The host combines these resources when loading a language. For example, [Clock](../shell/src/components/clock/locales/) describes reminders and save failures. Shared services only supply the storage error detail. The UI catalog localizes the fields in a log detail panel and the line numbers and text pairs in a replacement preview. [Editor](../shell/src/components/editor/locales/) supplies separate messages for reading, saving and clearing a recovery file.
 
-The Settings catalog in [app-settings](../../apps/settings/locales/) supplies the update history error. The shared UI catalog supplies the graph's title.
+The Settings catalog in [Settings](../shell/src/components/settings/locales/) supplies the update history error. The shared UI catalog supplies the graph's title.
 
 Home and Launcher share ASCII artwork and 256 × 256 PNG icons. The picker catalog contains file and folder selection controls. Explorer supplies document hints, filename errors and file properties. Shortcuts for shared management hints and document search come from the active commands.
 
@@ -54,7 +54,7 @@ Search form labels and preview instructions ship with Editor. The document engin
 
 Editor and Script Editor share configuration command labels in `management-common.ftl`. Editor supplies the messages for validation, permission previews and recovery.
 
-The [Editor app](../../apps/editor/locales) supplies document access, reload and save-conflict messages. File errors shared with other windows stay in the common packs.
+The [Editor component](../shell/src/components/editor/locales) supplies document access, reload and save-conflict messages. File errors shared with other windows stay in the common packs.
 
 The [Command Line app](../../apps/command-line/locales) supplies shutdown and reboot help, delay notifications and argument errors in both languages. The shared packs supply host connection and handoff errors.
 
@@ -69,7 +69,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `ui-launcher.ftl` | Launcher search hints, empty results, instructions for drawing text icons, ICO file prompts and errors, and actions for adding or rearranging shortcuts. Search uses the active language pack’s app names and descriptions. |
 | `regression-startup.ftl` | Desktop startup, launch flags, command groups, inline text effects, data reset help and confirmation |
 | `cli.ftl` | Interactive command list, help for individual actions and setting values, Rolltext color examples, and input errors. Help examples use the active command prefix. |
-| [Home messages](../../apps/home/locales/) | Home shortcut actions and icon editing |
+| [Home messages](../shell/src/components/home/locales/) | Home shortcut actions and icon editing |
 | `common/notifications.ftl` | Notification history, clear and open-log actions, and previous desktop exit messages |
 | `help.ftl` | Ctrl/Cmd selection, Shift ranges, Shift+Enter, Tab focus navigation, and shortcuts for PDF, image and video previews |
 | `management-common.ftl` | Persistent expert areas on management pages |

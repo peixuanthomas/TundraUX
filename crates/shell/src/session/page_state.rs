@@ -60,6 +60,12 @@ impl BrowserFeedback {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum BrowserFileRequest {
+    Upload(u64),
+    Download(String),
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct BrowserPageState {
     pub(super) app: Option<tundra_sdk::Instance<tundra_sdk::web::WebTemplate>>,
@@ -69,7 +75,7 @@ pub(super) struct BrowserPageState {
     pub(super) job: Option<tundra_sdk::web::Job>,
     pub(super) settings_actions: VecDeque<tundra_sdk::web::Request>,
     pub(super) dirty: bool,
-    pub(super) picker: Option<(u64, ui::browser::Panel)>,
+    pub(super) picker: Option<(PageInstanceId, BrowserFileRequest)>,
     pub(super) links: VecDeque<String>,
 }
 
@@ -90,7 +96,7 @@ impl SetupPageState {
     pub(super) fn model(&self) -> tundra_sdk::wizard::Page {
         use tundra_sdk::App;
         self.app
-            .get_or_init(|| crate::process_host::registry::Entry::Setup.model())
+            .get_or_init(crate::components::setup::create)
             .page()
     }
 
@@ -138,8 +144,7 @@ impl SettingsPageState {
         use tundra_sdk::App;
         self.app
             .get_or_init(|| {
-                let mut app = crate::process_host::registry::Entry::Settings
-                    .model::<tundra_sdk::settings::SettingsTemplate>();
+                let mut app = crate::components::settings::create();
                 app.update(tundra_sdk::settings::Event::Register(
                     crate::process_host::registry::preferences().collect(),
                 ));
@@ -301,13 +306,14 @@ pub(super) struct ExplorerPageState {
     pub(super) explorer_overlay_selection: usize,
     pub(super) explorer_conflict_apply_to_remaining: bool,
     pub(super) explorer_purpose: ExplorerPurpose,
-    pub(super) editor_picker_owner: Option<PageInstanceId>,
+    pub(super) picked_files: Vec<PathBuf>,
+    pub(super) editor_picker_owner: Option<(PageInstanceId, u64)>,
     pub(super) editor_picker_save_submitted: bool,
 }
 impl ExplorerPageState {
     pub(super) fn application(&self) -> &tundra_sdk::Instance<tundra_sdk::files::FileTemplate> {
         self.application
-            .get_or_init(|| crate::process_host::registry::Entry::Explorer.model())
+            .get_or_init(crate::components::explorer::create)
     }
 
     pub(super) fn application_mut(
@@ -334,6 +340,7 @@ impl Default for ExplorerPageState {
             explorer_overlay_selection: 0,
             explorer_conflict_apply_to_remaining: false,
             explorer_purpose: ExplorerPurpose::Browse,
+            picked_files: Vec::new(),
             editor_picker_owner: None,
             editor_picker_save_submitted: false,
         }
@@ -374,7 +381,6 @@ pub(super) struct EditorPageState {
     pub(super) editor_table_column_widths: std::collections::BTreeMap<ui::NodeId, Vec<usize>>,
     pub(super) editor_table_resize: Option<EditorTableResizeState>,
     pub(super) editor_fingerprint: Option<DocumentFingerprint>,
-    pub(super) document_entry: window_launch::WindowApplication,
     pub(super) document: Option<tundra_sdk::Instance<tundra_sdk::document::DocumentTemplate>>,
     pub(super) recovery: tundra_sdk::document::recovery::Schedule,
     pub(super) editor_read_session: Option<EditorReadSession>,
@@ -424,7 +430,6 @@ impl Default for EditorPageState {
             editor_table_column_widths: std::collections::BTreeMap::new(),
             editor_table_resize: None,
             editor_fingerprint: None,
-            document_entry: window_launch::WindowApplication::Editor,
             document: None,
             recovery: Default::default(),
             editor_read_session: None,

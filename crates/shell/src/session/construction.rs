@@ -155,8 +155,6 @@ impl ShellSession {
             pages: TemplateBindings::default(),
             window_owner: runtime_services.window_owner,
             window_launches: VecDeque::new(),
-            editor_file_picker: None,
-            window_picked_files: Vec::new(),
             window_delete_launcher: None,
             window_close: Default::default(),
             window_close_explicit: false,
@@ -213,7 +211,7 @@ impl ShellSession {
             approved_editor_closes: BTreeMap::new(),
             settings_update_request: None,
             settings_task_runtime: runtime_services.settings,
-            settings_update_state: (crate::process_host::registry::SETTINGS_UPDATE.new_state)(
+            settings_update_state: crate::components::settings::update::new_state(
                 Default::default(),
             ),
             update_apply_manifest: None,
@@ -311,7 +309,7 @@ impl ShellSession {
                 ui::NotificationTone::Error,
             );
         }
-        if state.window_owner.is_app() {
+        if state.window_owner.is_view() {
             if let Some(session) = auth {
                 if let Some((_, profile)) = profile {
                     state.apply_workspace_profile(profile);

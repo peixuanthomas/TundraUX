@@ -1,7 +1,10 @@
-use crate::session::{page_state::BrowserPageState, window_launch::PickMode, *};
+use crate::session::{
+    page_state::{BrowserFileRequest, BrowserPageState},
+    *,
+};
 use browser_host::{application, update_library};
 use browser_runtime::{Command, Kind};
-use tundra_sdk::{App, web};
+use tundra_sdk::{App, files::PickMode, web};
 use ui::browser::{BrowserView, Control, Panel, input, layout};
 use ui::components::TextInput;
 
@@ -23,9 +26,7 @@ impl ShellSession {
                 self.notify_page_error(text);
             } else if text.is_empty() {
                 self.notify_status(i18n::msg!(
-                    self.window_owner
-                        .template_entry(window_launch::WindowApplication::Browser)
-                        .name_key()
+                    window_launch::WindowApplication::Browser.name_key()
                 ));
             } else {
                 self.notify_status(text);
@@ -34,10 +35,15 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn handle_browser_input(&mut self, event: InputEvent) {
-        self.handle_browser_input_at(event, Instant::now());
+        self.handle_browser_input_at(event, Instant::now(), platform::native_platform().as_ref());
     }
 
-    pub(in crate::session) fn handle_browser_input_at(&mut self, event: InputEvent, at: Instant) {
+    pub(in crate::session) fn handle_browser_input_at(
+        &mut self,
+        event: InputEvent,
+        at: Instant,
+        platform: &dyn Platform,
+    ) {
         if matches!(event, InputEvent::FocusLost | InputEvent::Resize { .. }) {
             self.pages.browser.cancel_press();
             return;
@@ -86,7 +92,7 @@ impl ShellSession {
                         Some(&url),
                     )
                     .allowed;
-                if !allowed || platform::native_platform().open_uri(&url).is_err() {
+                if !allowed || platform.open_uri(&url).is_err() {
                     let page = &mut *self.pages.browser;
                     page.feedback
                         .notice(page.view.label(web::Label::ExternalFailed), true);
@@ -98,10 +104,11 @@ impl ShellSession {
                 }
             }
             Some(FileAction::Pick(mode)) if page.picker.is_none() => {
-                let panel = page.view.panel;
-                let request = PageInstanceId::new().get();
-                if self.route_window_launch(WindowLaunch::ExplorerPicker { request, mode }) {
-                    self.pages.browser.picker = Some((request, panel));
+                if let Some(request) = page.file_request()
+                    && let Some(picker) = self.open_file_picker(platform, mode, None)
+                {
+                    self.pages.browser.picker = Some((picker, request));
+                    return;
                 } else {
                     self.pages
                         .browser
@@ -133,9 +140,17 @@ impl ShellSession {
 
     pub(in crate::session) fn finish_browser_picker(
         &mut self,
-        panel: Panel,
+        picker: PageInstanceId,
         mut paths: Vec<PathBuf>,
     ) {
+        let page = &mut *self.pages.browser;
+        let Some((_, request)) = page.picker.take_if(|(id, _)| *id == picker) else {
+            return;
+        };
+        if page.file_request() != Some(request) {
+            return;
+        }
+        let panel = page.view.panel;
         let permission = match panel {
             Panel::Save(_) => PermissionAction::WriteFile,
             Panel::Upload => PermissionAction::ReadFile,
@@ -165,6 +180,21 @@ impl ShellSession {
 }
 
 impl BrowserPageState {
+    pub(in crate::session) fn stale_picker(&self) -> Option<PageInstanceId> {
+        let (id, request) = self.picker.as_ref()?;
+        (self.file_request().as_ref() != Some(request)).then_some(*id)
+    }
+
+    fn file_request(&self) -> Option<BrowserFileRequest> {
+        match self.view.panel {
+            Panel::Upload => Some(BrowserFileRequest::Upload(self.view.upload.as_ref()?.id)),
+            Panel::Save(index) => Some(BrowserFileRequest::Download(
+                self.view.transfers.get(index)?.info.id.clone(),
+            )),
+            _ => None,
+        }
+    }
+
     pub(in crate::session) fn cancel_press(&mut self) {
         self.view.hover = None;
         if self.view.pressed.take() == Some(Control::Canvas) {

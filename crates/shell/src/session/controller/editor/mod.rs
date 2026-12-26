@@ -1,3 +1,4 @@
+use crate::components::editor;
 use crate::session::window_launch::WindowApplication;
 mod document;
 use tundra_sdk::{
@@ -20,7 +21,6 @@ pub(in crate::session) mod tasks;
 pub(in crate::session) mod video;
 mod view;
 mod vim;
-use crate::process_host::registry::DOCUMENT;
 use crate::session::*;
 pub(in crate::session) use markdown_reading::EditorMarkdownReadingJob;
 pub(in crate::session) use office_graphics::EditorOfficeGraphics;
@@ -110,8 +110,8 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn open_editor(&mut self) {
-        let entry = self.window_owner.template_entry(WindowApplication::Editor);
-        if self.route_window_launch(WindowLaunch::App(entry)) {
+        let entry = WindowApplication::Editor;
+        if self.route_window_launch(WindowLaunch::Builtin(entry)) {
             return;
         }
         self.initialize_editor_vim_mode();
@@ -137,7 +137,8 @@ impl ShellSession {
             return;
         }
         self.pages.editor.editor_read_session = None;
-        let (document, effects) = entry.launch();
+        let (document, effects) =
+            tundra_sdk::Instance::launch(crate::components::editor::create, Default::default());
         self.pages.editor.document = Some(document);
         self.advance_editor_document_generation();
         self.app.dispatch_at(
@@ -212,7 +213,7 @@ pub(in crate::session) fn editor_load_status(load: &EditorLoadState) -> String {
 pub(in crate::session) fn editor_line_ending_label(
     metadata: document_engine::TextMetadata,
 ) -> String {
-    (DOCUMENT.dialog.line_ending_label)(metadata.preferred_line_ending, metadata.mixed_line_endings)
+    editor::dialog::line_ending_label(metadata.preferred_line_ending, metadata.mixed_line_endings)
 }
 
 pub(in crate::session) fn editor_recovery_metadata(

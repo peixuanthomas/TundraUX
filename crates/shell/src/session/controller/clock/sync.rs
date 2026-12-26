@@ -84,7 +84,7 @@ impl ShellSession {
         );
         self.publish_workspace_clock(Some(utc));
 
-        if !self.window_owner.is_app()
+        if !self.window_owner.is_view()
             && self.clock_scheduler.is_some()
             && self.app.auth_session().is_some()
         {

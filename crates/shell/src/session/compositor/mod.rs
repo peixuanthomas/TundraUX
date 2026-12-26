@@ -183,7 +183,7 @@ impl ScreenCompositor {
         let context = page.render_context(&context);
         self.synchronize_appearance(state, &context);
         let chrome = state.to_shell_chrome_view_model();
-        if !state.window_owner.is_app() {
+        if !state.window_owner.is_view() {
             self.synchronize_toast(&chrome, state.interaction_motion_frame(context.motion));
         }
         let progress_running = self.progress.update(page.as_mut(), context.motion);
@@ -912,7 +912,7 @@ impl ScreenCompositor {
         let animation_running = self.next_redraw_in.is_some() || prepared.rainbow_running();
         self.snapshot = capture.map(|capture| {
             let has_masks = capture.has_sensitive_regions();
-            let app_window = state.window_owner.is_app();
+            let app_window = state.window_owner.is_view();
             let mut snapshot = if app_window {
                 self.workspace_masks = capture.take_masks();
                 capture.finish_controls()

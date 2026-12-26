@@ -139,7 +139,7 @@ fn app_host_keyboard_keeps_bottom_keys_inside_the_window_content() {
         (106, 16, true),
     ] {
         let mut state = session();
-        state.window_owner = WindowOwner::App(WindowApplication::CommandLine);
+        state.window_owner = WindowOwner::View(WindowApplication::CommandLine);
         state.terminal_size = (width, height + 2);
         let content = Rect::new(0, 1, width, height);
         let (tx, _rx) = std::sync::mpsc::channel();

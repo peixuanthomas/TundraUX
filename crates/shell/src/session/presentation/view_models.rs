@@ -1,8 +1,7 @@
 use super::super::window_launch::WindowApplication;
 use super::super::*;
-use crate::process_host::registry::{
-    EXPLORER_PROPERTIES, STATUS_DIAGNOSTICS, STATUS_LAYOUT, STATUS_METRICS,
-};
+use crate::components::explorer;
+use crate::process_host::registry::{STATUS_DIAGNOSTICS, STATUS_LAYOUT, STATUS_METRICS};
 use tundra_sdk::dashboard::metrics::Process;
 use tundra_sdk::{App as _, files::format_bytes};
 
@@ -1483,7 +1482,7 @@ impl ShellSession {
                 kind: entry.kind.render_current(),
                 size: entry
                     .size
-                    .map(|size| (EXPLORER_PROPERTIES.size_label)(size, state.size_format)),
+                    .map(|size| explorer::properties::size_label(size, state.size_format)),
                 modified: entry.modified.map(|modified| {
                     explorer_system_time_label(modified, state.date_zone, timezone)
                 }),
@@ -1516,7 +1515,7 @@ impl ShellSession {
         let purpose = &self.pages.explorer.explorer_purpose;
         let browse_title_id = match purpose {
             ExplorerPurpose::EditorOpen => Some(i18n::ids::UI_EXPLORER_OPEN_TITLE),
-            ExplorerPurpose::Pick(window_launch::PickMode::Folder) => {
+            ExplorerPurpose::Pick(tundra_sdk::files::PickMode::Folder) => {
                 Some(i18n::ids::PICKER_FOLDER_TITLE)
             }
             ExplorerPurpose::Pick(_) => Some(i18n::ids::PICKER_FILES_TITLE),

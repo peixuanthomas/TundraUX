@@ -40,19 +40,19 @@ pub(super) enum WindowOwner {
     #[default]
     Local,
     Shell,
-    App(WindowApplication),
+    View(WindowApplication),
 }
 
 impl WindowOwner {
     // Nested pages keep their own registration when they use a different template.
     pub(super) fn template_entry(self, default: Entry) -> Entry {
-        if let Self::App(entry) = self
+        if let Self::View(entry) = self
             && entry != default
             && entry.is_plain_launch()
             && !matches!(default, Entry::Management(kind) if !entry.needs(HostService::Management(kind)))
+            && let Some(source) = entry.registration()
             && let Some(target) = default.registration()
-            && std::mem::discriminant(&entry.registered().factory)
-                == std::mem::discriminant(&target.factory)
+            && std::mem::discriminant(&source.factory) == std::mem::discriminant(&target.factory)
         {
             return entry;
         }
@@ -60,21 +60,19 @@ impl WindowOwner {
     }
 
     pub(super) fn owns_template(self, default: Entry) -> bool {
-        self == Self::App(self.template_entry(default))
+        self == Self::View(self.template_entry(default))
     }
 
     pub(super) fn needs(self, service: HostService) -> bool {
-        matches!(self, Self::App(entry) if entry.needs(service))
+        matches!(self, Self::View(entry) if entry.needs(service))
     }
 
-    pub(super) fn is_app(self) -> bool {
-        matches!(self, Self::App(_))
+    pub(super) fn is_view(self) -> bool {
+        matches!(self, Self::View(_))
     }
 }
 
 pub(super) use crate::process_host::registry::Entry as WindowApplication;
-
-pub(crate) use tundra_sdk::files::PickMode;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct PackageConfiguration {
@@ -101,8 +99,7 @@ pub(crate) enum WindowLaunch {
         select: Option<OsString>,
         command: Option<(String, String)>,
     },
-    #[serde(rename = "Sdk")]
-    App(Entry),
+    Builtin(Entry),
     Browser {
         url: Option<String>,
     },
@@ -117,10 +114,6 @@ pub(crate) enum WindowLaunch {
         path: OsString,
         log: bool,
         source: Option<LogsDocumentSource>,
-    },
-    ExplorerPicker {
-        request: u64,
-        mode: PickMode,
     },
     ExplorerPath {
         path: OsString,
@@ -159,7 +152,7 @@ impl WindowLaunch {
             Entry::ScriptEditor => Self::Script,
             Entry::Management(kind) => Self::Management(ManagementQuery::new(kind)),
             Entry::Setup | Entry::Home | Entry::Launcher => return None,
-            entry => Self::App(entry),
+            entry => Self::Builtin(entry),
         })
     }
 
@@ -183,7 +176,6 @@ impl WindowLaunch {
             } => directory.is_none() && external.is_none(),
             Self::EditorPath(_)
             | Self::EditorReport { .. }
-            | Self::ExplorerPicker { .. }
             | Self::ExplorerPath { .. }
             | Self::ServiceLogs(_)
             | Self::PackageConfig(_) => false,
@@ -191,16 +183,16 @@ impl WindowLaunch {
             _ => true,
         };
         // Requests for a specific file, directory, or view must deliver their arguments.
-        regular_open && self.id() == running.id() && !matches!(running, Self::ExplorerPicker { .. })
+        regular_open && self.id() == running.id()
     }
 
     pub(super) fn for_new_session(&self) -> Self {
         match self {
             Self::Browser { .. } => Self::Browser { url: None },
             Self::CommandLine { external: None, .. } => Self::command_line(),
-            Self::EditorPath(_) | Self::EditorReport { .. } => Self::App(Entry::Editor),
-            Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => Self::App(Entry::Explorer),
-            Self::ServiceLogs(_) => Self::App(Entry::Logs),
+            Self::EditorPath(_) | Self::EditorReport { .. } => Self::Builtin(Entry::Editor),
+            Self::ExplorerPath { .. } => Self::Builtin(Entry::Explorer),
+            Self::ServiceLogs(_) => Self::Builtin(Entry::Logs),
             Self::PackageConfig(_) => {
                 Self::for_builtin("packages").expect("registered Packages app")
             }
@@ -216,12 +208,12 @@ impl WindowLaunch {
             Self::Setup => WindowApplication::Setup,
             Self::Home => WindowApplication::Home,
             Self::Launcher { .. } => WindowApplication::Launcher,
-            Self::App(entry) => *entry,
+            Self::Builtin(entry) => *entry,
             Self::Browser { .. } => WindowApplication::Browser,
             Self::CommandLine { .. } => WindowApplication::CommandLine,
             Self::EditorPath(_) | Self::EditorReport { .. } => WindowApplication::Editor,
             Self::Script => WindowApplication::ScriptEditor,
-            Self::ExplorerPath { .. } | Self::ExplorerPicker { .. } => WindowApplication::Explorer,
+            Self::ExplorerPath { .. } => WindowApplication::Explorer,
             Self::ServiceLogs(_) => WindowApplication::Logs,
             Self::PackageConfig(_) => WindowApplication::Management(ManagementKind::Packages),
             Self::Management(query) => WindowApplication::Management(query.kind),
@@ -251,12 +243,12 @@ impl WindowLaunch {
                 ..
             } => external.title().into(),
             _ => {
-                if let Some(app) = self.application().registration() {
+                if let Some(app) = self.application().metadata() {
                     return app.descriptor.localized_name();
                 }
                 match self.application() {
                     WindowApplication::Management(kind) => management_title_text(kind),
-                    _ => unreachable!("all applications must be registered"),
+                    _ => unreachable!("missing built-in metadata"),
                 }
             }
         }
@@ -283,27 +275,21 @@ impl WindowLaunch {
                     state.open_launcher(platform);
                 }
             }
-            Self::App(entry) => match entry.registered().factory {
+            Self::Builtin(Entry::Clock) => state.open_clock(),
+            Self::Builtin(Entry::Editor) => state.open_editor(),
+            Self::Builtin(Entry::Explorer) => state.open_explorer(platform),
+            Self::Builtin(Entry::Settings) => state.open_settings(),
+            Self::Builtin(entry) => match entry.registered().factory {
                 Factory::List(_) | Factory::Player(_) => {
                     if !state.is_strict_guest() && state.auth_session().is_some() {
-                        state.route_window_launch(Self::App(entry));
+                        state.route_window_launch(Self::Builtin(entry));
                     }
                 }
-                Factory::Wizard(_) => {
-                    state.enter_new_page(ShellScreen::FirstRunSetup);
-                    state.load_wizard();
-                }
-                Factory::Clock(_) => state.open_clock(),
-                Factory::Document(_) => state.open_editor(),
-                Factory::Files(_) => state.open_explorer(platform),
                 Factory::Logs(_) => state.open_logs(),
-                Factory::Settings(_) => state.open_settings(),
                 Factory::Dashboard(_) => state.open_system_status(),
-                Factory::Grid(_) => state.open_launcher(platform),
-                Factory::Web(_) => state.open_browser(None),
                 Factory::Terminal(_) => state.open_terminal_page(None, None, None, false),
                 Factory::Table(_) => {
-                    if let Some(kind) = entry.registered().management_scope() {
+                    if let Some(kind) = entry.registered().metadata.management_scope() {
                         state.open_management(kind);
                     }
                 }
@@ -335,7 +321,6 @@ impl WindowLaunch {
                     Err(error) => state.report_editor_error(error),
                 }
             }
-            Self::ExplorerPicker { mode, .. } => state.open_file_picker(platform, mode),
             Self::ExplorerPath {
                 path,
                 diagnostics,
@@ -372,7 +357,7 @@ impl WindowLaunch {
 
 impl ShellSession {
     pub(in crate::session) fn initialize_editor_vim_mode(&mut self) {
-        if self.window_owner.is_app() && self.editor_vim_enabled.is_none() {
+        if self.window_owner.is_view() && self.editor_vim_enabled.is_none() {
             self.editor_vim_enabled = Some(self.app.storage_config().editor.vim_mode_enabled);
         }
     }
@@ -389,13 +374,14 @@ impl ShellSession {
 
     pub(in crate::session) fn open_browser(&mut self, url: Option<String>) {
         let url = url.and_then(|s| tundra_sdk::web::web_url(&s));
-        if self.active_screen() != ShellScreen::Browser {
+        if self.active_screen() != ShellScreen::Browser
+            && !(self.pages.browser.selected_id().is_some() && self.pages.browser.picker.is_some())
+        {
             if self.route_window_launch(WindowLaunch::Browser { url: url.clone() }) {
                 return;
             }
             self.enter_new_page(ShellScreen::Browser);
-            let entry = self.window_owner.template_entry(Entry::Browser);
-            let title = self.pages.browser.start(entry);
+            let title = self.pages.browser.start();
             self.notify_status(title);
             self.refresh_hit_map();
         }
@@ -417,9 +403,9 @@ impl ShellSession {
         let route = match self.window_owner {
             WindowOwner::Local => false,
             WindowOwner::Shell => true,
-            WindowOwner::App(_) if new_session => true,
-            WindowOwner::App(owner) if owner == launch.application() => false,
-            WindowOwner::App(_)
+            WindowOwner::View(_) if new_session => true,
+            WindowOwner::View(owner) if owner == launch.application() => false,
+            WindowOwner::View(_)
                 if matches!(
                     launch,
                     WindowLaunch::CommandLine { .. }
@@ -429,25 +415,25 @@ impl ShellSession {
             {
                 false
             }
-            WindowOwner::App(owner)
+            WindowOwner::View(owner)
                 if matches!(launch, WindowLaunch::ExplorerPath { .. })
                     && owner.needs(HostService::Directory) =>
             {
                 false
             }
-            WindowOwner::App(owner)
+            WindowOwner::View(owner)
                 if matches!(launch, WindowLaunch::EditorPath(_))
                     && owner.needs(HostService::Document) =>
             {
                 false
             }
-            WindowOwner::App(owner)
+            WindowOwner::View(owner)
                 if owner.needs(HostService::SystemSettings)
                     && launch.application() == Management(ManagementKind::SystemSettings) =>
             {
                 false
             }
-            WindowOwner::App(_) => true,
+            WindowOwner::View(_) => true,
         };
         if route {
             if !new_session

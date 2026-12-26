@@ -10,8 +10,8 @@ This document describes startup, input, page lifecycles, and full-frame composit
 4. `prepare_shell_startup` checks platform permissions, resolves the system username, and opens storage.
 5. Show the startup screen and prefetch weather as needed.
 6. Open Home if the system username has saved preferences. Otherwise, open setup for language and appearance, plus timezone on Windows and macOS.
-7. Start the session for the system user. Shell launches the full-screen Setup host for an unconfigured user, or resumes Home. Launcher temporarily covers the current selection. These three roles use the same [window connection](../src/session/workspace/layers.rs) as the ordinary Apps.
-8. AppHosts render window-local frames. The Shell routes input to the selected window and paints those frames with global controls.
+7. Start the session for the system user. Setup, Home and Launcher run as [Shell layers](../src/workspace/layers.rs). Launcher temporarily covers the current selection.
+8. The [local view runner](../src/app_host/local.rs) and the isolated workers render pane-local frames. Shell routes input and composes these frames with global controls.
 
 ```mermaid
 flowchart TD
@@ -60,9 +60,9 @@ Unix input messages are assembled by the local Crossterm patch. A standalone Esc
 
 ## Page instances and background tasks
 
-Each window has its own AppHost. The [registry](../src/process_host/registry.rs) supplies the factory. The [AppHost lifecycle](../src/session/app_host/lifecycle.rs) rejects stale layout generations, duplicate input serials and input to hidden or unfocused windows. It delivers service replies even when a window is hidden. It schedules drawing, sends complete frames and waits for the active template to finish its close checks.
+Each window has its own view and input queue. The [registry](../src/process_host/registry.rs) supplies factories for independent apps. Shell components use their own constructors. The [AppHost lifecycle](../src/app_host/lifecycle.rs) rejects stale layout generations, duplicate input serials and input to hidden or unfocused windows. It delivers service replies even when a window is hidden. It schedules drawing, sends complete frames and waits for the active template to finish its close checks.
 
-List and Player read the SDK page directly. Other templates use window-local `ShellSession` navigation and native services. [Page bindings](../src/session/page_state/bindings.rs) associate controls, shared document or directory models, focus, input, drawing and close checks with the selected page. [Page instances](../../session-core/README.md) allocate state on demand. Selecting a background owner for a result preserves the visible page and its focus. The managed Shell uses a workspace surface and composites frames from these processes. Shared configuration, profile, desktop order, clock and file operations go through SessionServices.
+List and Player read the SDK page directly. Other templates use window-local `ShellSession` navigation and native services. [Page bindings](../src/session/page_state/bindings.rs) associate controls, shared document or directory models, focus, input, drawing and close checks with the selected page. [Page instances](../../session-core/README.md) allocate state on demand. Selecting a background owner for a result preserves the visible page and its focus. The managed Shell uses a workspace surface and composites frames from local threads and isolated processes. Shared configuration, profile, desktop order, clock and file operations go through SessionServices.
 
 The [registry](../src/process_host/registry.rs) also records which services a window needs. It keeps shortcut IDs and key assignments separate from translated descriptions. When a shortcut arrives, the active controller checks the current selection, form and permissions. For example, Rename requires exactly one file even if the action was available when the menu opened.
 
@@ -118,13 +118,13 @@ Clicking the status text opens the notification panel below the header. Each fra
 | Request | Behavior |
 | --- | --- |
 | Exit | Save recovery data, finish task cleanup, and restore the terminal |
-| Restart the program | Close AppHosts, restore the terminal, and let the watchdog start the replacement |
+| Restart the program | Close windows, restore the terminal, and let the watchdog start the replacement |
 | Reset | Recreate initial storage after cleanup, then restart |
 | Reboot/shut down the computer | Save recovery data and restore the terminal before calling platform interfaces |
 
 Before suspend, save editor recovery data and leave full-screen mode. On resume, reestablish the terminal, platform session, and size.
 
-If the Shell fails its [progress probe](../../watchdog/README.md#workspace-guardian), the guardian terminates the run and restores the terminal. Use Ctrl+W, Shift+X, the advanced window list, or the watchdog CLI to force kill an unresponsive AppHost. An AppHost remains registered until the watchdog reaps its process and cleans up its resources. If the Shell catches a panic and reaches the standalone panic page, R restarts and Q, Esc or Ctrl+C exits.
+If the Shell fails its [progress probe](../../watchdog/README.md#workspace-guardian), the guardian terminates the run and restores the terminal. Use Ctrl+W, Shift+X, the advanced window list, or the watchdog CLI to force kill an unresponsive isolated worker. A local view can be closed through the workspace, which disconnects its queues and keeps Shell running. An AppHost remains registered until the watchdog reaps its process and cleans up its resources. If the Shell catches a panic and reaches the standalone panic page, R restarts and Q, Esc or Ctrl+C exits.
 
 ## Common shortcuts
 

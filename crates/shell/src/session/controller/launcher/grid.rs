@@ -1,4 +1,4 @@
-use crate::process_host::registry::HOME_SHORTCUTS;
+use crate::components::home::SHORTCUTS as HOME_SHORTCUTS;
 use crate::session::*;
 use tundra_sdk::{
     App as _, Instance,
@@ -7,10 +7,7 @@ use tundra_sdk::{
 
 impl ShellSession {
     pub(super) fn new_launcher_grid(&self) -> Instance<GridTemplate> {
-        let entry = self
-            .window_owner
-            .template_entry(window_launch::WindowApplication::Launcher);
-        let mut app = entry.model::<GridTemplate>();
+        let mut app = crate::components::launcher::create();
         app.update(Event::Preferences {
             order: Vec::new(),
             shortcuts: Some(HOME_SHORTCUTS.resolve(None)),

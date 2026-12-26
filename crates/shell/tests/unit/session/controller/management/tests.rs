@@ -6,12 +6,12 @@ fn history_uses_the_submitting_window_or_operation_even_with_another_page_visibl
         (WindowOwner::Local, "settings", Some("settings")),
         (WindowOwner::Shell, "network", Some("network")),
         (
-            WindowOwner::App(WindowApplication::Management(ManagementKind::Ssh)),
+            WindowOwner::View(WindowApplication::Management(ManagementKind::Ssh)),
             "system-config",
             Some("ssh"),
         ),
         (
-            WindowOwner::App(WindowApplication::Management(ManagementKind::Tasks)),
+            WindowOwner::View(WindowApplication::Management(ManagementKind::Tasks)),
             "system-config",
             None,
         ),
@@ -4333,7 +4333,7 @@ fn process_service_links_forward_only_the_native_target_and_optional_scope() {
     let mut session = shortcut_action_state(ManagementKind::Processes, "open_service");
     session.platform_kind = PlatformKind::Linux;
     session.window_owner =
-        WindowOwner::App(WindowApplication::Management(ManagementKind::Processes));
+        WindowOwner::View(WindowApplication::Management(ManagementKind::Processes));
     for scope in [Some("user"), Some("system"), None] {
         let row = session.pages.management.management_state.snapshot.rows[0].clone();
         let mut action = row.actions[0].clone();

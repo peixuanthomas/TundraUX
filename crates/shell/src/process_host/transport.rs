@@ -48,6 +48,8 @@ impl RecentPreviewImages {
 }
 
 pub trait Message: Serialize + DeserializeOwned + Clone + Send + 'static {
+    const DISCARD_ON_LOCAL_DISCONNECT: bool = false;
+
     fn frame(&self) -> Option<&WindowFrame> {
         None
     }
@@ -98,6 +100,9 @@ fn browser_status_bytes(status: &tundra_sdk::web::Status) -> usize {
 }
 
 impl Message for ShellToApp {
+    // Forced close invalidates queued input. The other direction still carries final replies.
+    const DISCARD_ON_LOCAL_DISCONNECT: bool = true;
+
     fn reserved(&self) -> bool {
         matches!(
             self,
@@ -119,7 +124,7 @@ impl Message for ShellToApp {
                 Self::TaskAction { id, .. } => id.capacity(),
                 Self::OpenUrl(url) => url.capacity(),
                 Self::BrowserStatus(Some(status)) => browser_status_bytes(status),
-                Self::OpenMusic(paths) | Self::FilePickerResult { paths, .. } => paths
+                Self::OpenMusic(paths) => paths
                     .iter()
                     .map(|p| size_of_val(p) + p.0.as_os_str().len())
                     .sum(),
@@ -184,10 +189,6 @@ impl Message for AppToShell {
                 Self::NotificationReport(report) => payload_bytes(report),
                 Self::MusicPlayback(Some(music)) => music.title.capacity(),
                 Self::BrowserStatus(status) => browser_status_bytes(status),
-                Self::FilesPicked(paths) => paths
-                    .iter()
-                    .map(|p| size_of_val(p) + p.0.as_os_str().len())
-                    .sum(),
                 Self::Status(status) => status
                     .task_ids
                     .iter()
@@ -346,10 +347,27 @@ impl<M: Message> Queue<M> {
 pub struct Connection<Send: Message, Receive: Message> {
     outgoing: Arc<Queue<Send>>,
     incoming: Arc<Queue<Receive>>,
-    tasks: Vec<watchdog::OwnedTask<()>>,
+    socket_tasks: Option<[watchdog::OwnedTask<()>; 2]>,
 }
 
 impl<Send: Message, Receive: Message> Connection<Send, Receive> {
+    /// Local views pass owned messages through the same bounded queues, without codecs or sockets.
+    pub(crate) fn local_pair() -> (Self, Connection<Receive, Send>) {
+        let incoming = Queue::new(MAX_CONTROL_BYTES);
+        let outgoing = Queue::new(MAX_CONTROL_BYTES);
+        let local = Self {
+            incoming: incoming.clone(),
+            outgoing: outgoing.clone(),
+            socket_tasks: None,
+        };
+        let peer = Connection {
+            incoming: outgoing,
+            outgoing: incoming,
+            socket_tasks: None,
+        };
+        (local, peer)
+    }
+
     pub fn new(stream: AsyncLocalConnection, limit: usize) -> Self {
         let outgoing = Queue::<Send>::new(limit);
         let incoming = Queue::<Receive>::new(limit);
@@ -485,7 +503,7 @@ impl<Send: Message, Receive: Message> Connection<Send, Receive> {
         Self {
             outgoing,
             incoming,
-            tasks: vec![write_task, read_task],
+            socket_tasks: Some([write_task, read_task]),
         }
     }
 
@@ -498,7 +516,11 @@ impl<Send: Message, Receive: Message> Connection<Send, Receive> {
     }
 
     pub fn try_queue_owned(&mut self, message: Send) -> Result<(), (io::Error, Send)> {
-        self.outgoing.push(message)
+        self.outgoing.push(message)?;
+        if self.socket_tasks.is_none() {
+            event_loop::wake();
+        }
+        Ok(())
     }
 
     pub fn pending_write(&self) -> bool {
@@ -519,29 +541,51 @@ impl<Send: Message, Receive: Message> Connection<Send, Receive> {
         state.bytes >= self.outgoing.budget / 2 || state.messages.len() >= MAX_MESSAGES / 2
     }
 
+    pub(crate) fn local_input_closed(&self) -> bool {
+        Receive::DISCARD_ON_LOCAL_DISCONNECT
+            && self.socket_tasks.is_none()
+            && self
+                .incoming
+                .state
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .error
+                .is_some()
+    }
+
     pub fn poll(&mut self) -> io::Result<Vec<Receive>> {
         let mut state = self
             .incoming
             .state
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        if state.messages.is_empty()
-            && let Some((kind, error)) = &state.error
+        if let Some((kind, error)) = &state.error
+            && (state.messages.is_empty()
+                || (self.socket_tasks.is_none() && Receive::DISCARD_ON_LOCAL_DISCONNECT))
         {
             return Err(io::Error::new(*kind, error.clone()));
         }
-        let messages = state.messages.drain(..).collect();
+        let messages: Vec<_> = state.messages.drain(..).collect();
         state.bytes = 0;
         drop(state);
         self.incoming.space.notify_one();
+        if self.socket_tasks.is_none() && !messages.is_empty() {
+            event_loop::wake();
+        }
         Ok(messages)
     }
 }
 
 impl<Send: Message, Receive: Message> Drop for Connection<Send, Receive> {
     fn drop(&mut self) {
-        for task in &self.tasks {
-            task.abort();
+        if let Some(tasks) = &self.socket_tasks {
+            for task in tasks {
+                task.abort();
+            }
+        } else {
+            let error = io::ErrorKind::BrokenPipe.into();
+            self.outgoing.fail(&error);
+            self.incoming.fail(&error);
         }
     }
 }

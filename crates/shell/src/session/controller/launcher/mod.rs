@@ -58,15 +58,10 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn launcher_controller(&self) -> LauncherController {
-        LauncherController::new(PermissionService::new(self.debug_policy), |target| {
-            use tundra_sdk::grid::LaunchPlan;
-            let mut app = crate::process_host::registry::Entry::Launcher
-                .model::<tundra_sdk::grid::GridTemplate>();
-            match app.update(Event::ResolveLaunch(target)).into_iter().next() {
-                Some(Effect::LaunchPlan(plan)) => plan,
-                _ => LaunchPlan::Unavailable,
-            }
-        })
+        LauncherController::new(
+            PermissionService::new(self.debug_policy),
+            crate::components::launcher::plan_launch,
+        )
     }
 
     pub(in crate::session) fn can_manage_launcher(&self) -> bool {
@@ -773,7 +768,7 @@ impl ShellSession {
         new_session: bool,
     ) {
         if !new_session
-            && (self.window_owner == WindowOwner::App(WindowApplication::Home)
+            && (self.window_owner == WindowOwner::View(WindowApplication::Home)
                 || self.window_owner.owns_template(WindowApplication::Launcher)
                 || self.window_owner == WindowOwner::Shell
                     && self.can_execute_command_line()

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 impl ShellSession {
     pub(in crate::session) fn task_origin(&self, operation: &'static str) -> &'static str {
         match self.window_owner {
-            WindowOwner::App(app) => app.id(),
+            WindowOwner::View(app) => app.id(),
             WindowOwner::Local | WindowOwner::Shell => operation,
         }
     }

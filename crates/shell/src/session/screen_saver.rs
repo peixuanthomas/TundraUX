@@ -46,7 +46,7 @@ impl ShellSession {
     }
 
     pub(super) fn advance_screen_saver_at(&mut self, now: Instant) -> bool {
-        if matches!(self.window_owner, WindowOwner::App(_)) {
+        if matches!(self.window_owner, WindowOwner::View(_)) {
             return false;
         }
         if self.window_owner == WindowOwner::Local {

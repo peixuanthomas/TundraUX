@@ -1329,7 +1329,7 @@ fn unrelated_app_hosts_do_not_construct_clock_logs_or_dashboard() {
         ShellHomeMode::User,
     );
     set_test_auth_role(&mut state, UserRole::Admin);
-    state.window_owner = WindowOwner::App(WindowApplication::Editor);
+    state.window_owner = WindowOwner::View(WindowApplication::Editor);
     state.apply_system_status_snapshot(system_status_metric_snapshot(10));
     assert!(state.pages.clock.clock_app.is_none());
     assert!(state.clock_reminders.is_none());

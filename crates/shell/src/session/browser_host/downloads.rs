@@ -1,17 +1,11 @@
 use super::*;
+use crate::components::browser::downloads::Prompt as DownloadPrompt;
 use browser_runtime::Download;
-use web::DownloadPrompt;
 
 impl BrowserHost {
-    fn download_tracker(&mut self) -> &mut dyn web::DownloadTracker {
-        self.downloads
-            .get_or_insert_with(BROWSER_RULES.new_download_tracker)
-            .as_mut()
-    }
-
     pub(super) fn download(&mut self, v: &mut BrowserView, info: Download) {
         match self
-            .download_tracker()
+            .downloads
             .update(&mut v.transfers, info, Instant::now())
         {
             Some(DownloadPrompt::Save(i)) => self.prompts.push_back(Prompt::Save(i)),
@@ -67,13 +61,12 @@ impl BrowserHost {
                 let source = source.clone();
                 let target = target.clone();
                 changed = true;
-                let alternate_name = application(&mut page.app).page().alternate_name;
                 match Worker::start(watchdog, "deliver", move |cancel| {
                     file_service::browser_download::deliver(
                         &source,
                         &target,
                         || cancel.is_cancelled(),
-                        alternate_name,
+                        browser::downloads::alternate_name,
                     )
                 }) {
                     Ok(worker) => {
@@ -88,7 +81,7 @@ impl BrowserHost {
             };
             transfer.info.state = DownloadState::Failed;
             transfer.failure =
-                Some((BROWSER_RULES.engine.error_message)(error.to_string()).render_current());
+                Some(browser::engine::error_message(error.to_string()).render_current());
             failed_delivery = Some(error);
             // Chromium owns the staging file. Queue cleanup even if its pipe is busy.
             page.commands.push_back(Command::CancelDownload(id.clone()));
@@ -104,7 +97,7 @@ impl BrowserHost {
             worker.cancel.cancel();
             return true;
         }
-        self.download_tracker().cancel(&mut v.transfers, id);
+        self.downloads.cancel(&mut v.transfers, id);
         false
     }
 
@@ -121,6 +114,6 @@ impl BrowserHost {
                 t.saving = false;
             }
         }
-        self.download_tracker().cancel_all(&mut v.transfers);
+        self.downloads.cancel_all(&mut v.transfers);
     }
 }

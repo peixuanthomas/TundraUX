@@ -10,7 +10,7 @@ File rows, grid status, icon limits and installation progress use [SDK](../sdk/R
 
 Create a new layout after a resize or a change of view model. An input arriving between frames can request just the controls needed for the current overlay. The terminal surface uses the window's main rectangle directly. List and player templates keep their own layout with their active SDK page.
 
-The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. App-specific sections come from SDK help declarations. The editor toolbar and menus use the same document commands as keyboard help. Directory and Launcher templates display the actions supplied by the application. Removing an action leaves its button out of the layout. The editor search field gets its next and previous keys from the document commands. Replacement previews show escaped snippets of up to 100 graphemes per value. The underlying edits keep the full text.
+The [help renderer](src/screens/help.rs) expands shared sections, resolves key names for the platform and wraps localized rows for the available width. Application and Shell component help use the same SDK declarations. The Home, Launcher and Setup rendering tests load the matching Shell component translations. The editor toolbar and menus use the same document commands as keyboard help. Directory and Launcher templates display the actions supplied by the application. Removing an action leaves its button out of the layout. The editor search field gets its next and previous keys from the document commands. Replacement previews show escaped snippets of up to 100 graphemes per value. The underlying edits keep the full text.
 
 ## Native content and media
 

@@ -206,7 +206,7 @@ fn home_and_launcher_hosts_send_requests_without_entering_target_pages() {
     use crate::session::window_launch::{WindowApplication, WindowOwner};
     let mut fixture = Fixture::new();
     let state = &mut fixture.state;
-    state.window_owner = WindowOwner::App(WindowApplication::Home);
+    state.window_owner = WindowOwner::View(WindowApplication::Home);
     state.reset_navigation(ShellScreen::Home);
     let index = state
         .user_home_entries()
@@ -225,7 +225,7 @@ fn home_and_launcher_hosts_send_requests_without_entering_target_pages() {
         Some(WindowRequest::ShowPowerMenu)
     ));
 
-    state.window_owner = WindowOwner::App(WindowApplication::Launcher);
+    state.window_owner = WindowOwner::View(WindowApplication::Launcher);
     let path = fixture.root.join("program.exe");
     WindowLaunch::Launcher {
         select: Some(path.into_os_string()),
@@ -267,11 +267,11 @@ fn home_and_launcher_hosts_send_requests_without_entering_target_pages() {
 fn home_first_frame_after_focus_shows_the_shortcut_added_by_a_separate_launcher() {
     use crate::session::window_launch::{WindowApplication, WindowOwner};
     let mut launcher = Fixture::new();
-    launcher.state.window_owner = WindowOwner::App(WindowApplication::Launcher);
+    launcher.state.window_owner = WindowOwner::View(WindowApplication::Launcher);
     launcher.state.pages.home.app = None;
     let mut home = Fixture::new();
     home.state.storage_manager = launcher.state.storage_manager.clone();
-    home.state.window_owner = WindowOwner::App(WindowApplication::Home);
+    home.state.window_owner = WindowOwner::View(WindowApplication::Home);
     home.state.reset_navigation(ShellScreen::Home);
     home.state.reload_home_on_focus();
     let contains_editor = |state: &ShellSession| {

@@ -400,7 +400,7 @@ impl ShellSession {
             }
             ShellCommand::RequestExit
                 if self.window_owner
-                    == window_launch::WindowOwner::App(window_launch::WindowApplication::Home) =>
+                    == window_launch::WindowOwner::View(window_launch::WindowApplication::Home) =>
             {
                 self.window_launches.push_back(WindowRequest::ShowPowerMenu);
                 ShellAction::Redraw
@@ -1292,7 +1292,7 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::BrowserInput(event) => {
-                self.handle_browser_input_at(event, received_at);
+                self.handle_browser_input_at(event, received_at, platform);
                 ShellAction::Redraw
             }
             ShellCommand::OpenClock => {

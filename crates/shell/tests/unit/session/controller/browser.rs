@@ -696,7 +696,7 @@ fn a_cancelled_graphics_press_cannot_click_when_the_button_comes_up() {
 #[test]
 fn transfers_require_the_original_picker_and_never_launch_on_completion() {
     let mut s = browser();
-    s.window_owner = WindowOwner::App(WindowApplication::Browser);
+    s.window_owner = WindowOwner::View(WindowApplication::Browser);
     let v = &mut s.pages.browser.view;
     v.upload = Some(Upload {
         origin: "https://uploads.example.org".into(),
@@ -705,26 +705,28 @@ fn transfers_require_the_original_picker_and_never_launch_on_completion() {
         accept: "image/*".into(),
     });
     v.panel_to(Panel::Upload, Control::Apply);
-    click(&mut s, Control::Apply);
-    let (request, _) = s.pages.browser.picker.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let platform = &s.picker_fixture(root.path());
+    s.handle_browser_input_at(InputEvent::key(InputKey::Enter), Instant::now(), platform);
+    let request = s.pages.browser.picker.as_ref().unwrap().0;
+    s.open_browser(Some("https://example.org/next".into()));
+    assert_eq!(
+        s.pages.browser.links.pop_front().as_deref(),
+        Some("https://example.org/next")
+    );
+    assert_eq!(s.active_page_id(), request);
+    assert!(s.window_launches.is_empty());
     assert!(s.pages.browser.commands.is_empty());
     assert!(matches!(
-        s.window_launches.back(),
-        Some(window_launch::WindowRequest::Open {
-            launch: WindowLaunch::ExplorerPicker {
-                mode: PickMode::Files { multiple: true, accept }, ..
-            }, ..
-        }) if accept == "image/*"
+        &s.pages.explorer.explorer_purpose,
+        ExplorerPurpose::Pick(PickMode::Files { multiple: true, accept }) if accept == "image/*"
     ));
-    let path = std::env::temp_dir();
-    let dirs = platform::UserDirs::new(&path, &path, &path, &path, &path, &path, &path).unwrap();
-    let platform = platform::mock::MockPlatform::new(
-        dirs,
-        platform::AppPaths::from_binary_dir(&path).unwrap(),
-    );
-    s.finish_file_picker(request + 1, vec![], &platform);
+    s.finish_browser_picker(PageInstanceId::new(), vec![]);
     assert!(s.pages.browser.picker.is_some());
-    s.finish_file_picker(request, vec![], &platform);
+    s.apply_input_with_platform(InputEvent::key(InputKey::Escape), platform);
+    assert_eq!(s.active_screen(), ShellScreen::Browser);
+    assert!(s.pages.browser.picker.is_none());
+    s.finish_browser_picker(request, vec![]);
     assert_eq!(
         s.pages.browser.commands.pop_front(),
         Some(Command::Upload {
@@ -750,12 +752,13 @@ fn transfers_require_the_original_picker_and_never_launch_on_completion() {
         saving: false,
     });
     v.panel_to(Panel::Save(0), Control::Apply);
-    click(&mut s, Control::Apply);
+    s.handle_browser_input_at(InputEvent::key(InputKey::Enter), Instant::now(), platform);
     assert!(s.pages.browser.commands.is_empty());
-    let path = std::env::temp_dir().join("音频.mp3");
-    s.pages
-        .browser
-        .answer_picker(Panel::Save(0), vec![path.clone()]);
+    let path = root.path().canonicalize().unwrap().join("音频.mp3");
+    assert_eq!(s.active_screen(), ShellScreen::Explorer);
+    assert!(s.submit_editor_save_as_from_explorer(platform));
+    assert_eq!(s.active_screen(), ShellScreen::Browser);
+    assert!(s.window_launches.is_empty());
     assert_eq!(
         s.pages.browser.view.transfers[0].target.as_ref(),
         Some(&path)
@@ -768,11 +771,54 @@ fn transfers_require_the_original_picker_and_never_launch_on_completion() {
 }
 
 #[test]
+fn stale_upload_picker_does_not_answer_a_new_upload_or_bypass_authentication() {
+    let mut s = browser();
+    let root = tempfile::tempdir().unwrap();
+    let v = &mut s.pages.browser.view;
+    v.upload = Some(Upload {
+        id: 41,
+        origin: "https://example.org".into(),
+        multiple: false,
+        accept: ".txt".into(),
+    });
+    v.panel_to(Panel::Upload, Control::Apply);
+    let enter = || InputEvent::key(InputKey::Enter);
+    s.handle_browser_input_at(
+        enter(),
+        Instant::now(),
+        &platform::mock::UnsupportedPlatform,
+    );
+    assert_eq!(s.active_screen(), ShellScreen::Browser);
+    assert!(s.pages.browser.picker.is_none());
+    let platform = &s.picker_fixture(root.path());
+    let path = root.path().canonicalize().unwrap().join("upload.txt");
+    std::fs::write(&path, "data").unwrap();
+    s.handle_browser_input_at(enter(), Instant::now(), platform);
+    assert_eq!(s.active_screen(), ShellScreen::Explorer);
+    s.pages.browser.view.upload.as_mut().unwrap().id = 42;
+    assert!(s.select_explorer_path(&path));
+    s.confirm_picker();
+    assert_eq!(s.active_screen(), ShellScreen::Browser);
+    assert!(s.pages.browser.commands.is_empty());
+    assert_eq!(s.pages.browser.view.upload.as_ref().unwrap().id, 42);
+    s.handle_browser_input_at(enter(), Instant::now(), platform);
+    assert!(s.select_explorer_path(&path));
+    s.confirm_picker();
+    assert_eq!(
+        s.pages.browser.commands,
+        [Command::Upload {
+            id: 42,
+            paths: vec![path]
+        }]
+    );
+}
+
+#[test]
 fn browser_installs_from_startup_with_enter_or_a_completed_click() {
     for keyboard in [true, false] {
         let mut s = ShellSession::new(ShellLaunchConfig::default(), (108, 20));
         s.open_browser(None);
-        s.window_owner = WindowOwner::App(WindowApplication::Browser);
+        s.window_owner = WindowOwner::View(WindowApplication::Browser);
         let bounds = area(&s);
         let app = application(&mut s.pages.browser.app);
         app.update(web::Event::FirstRun {
@@ -810,7 +856,7 @@ fn browser_installs_from_startup_with_enter_or_a_completed_click() {
 fn browser_settings_open_the_system_page_from_more_and_from_startup() {
     for installed in [true, false] {
         let mut s = browser();
-        s.window_owner = WindowOwner::App(WindowApplication::Browser);
+        s.window_owner = WindowOwner::View(WindowApplication::Browser);
         if installed {
             click(&mut s, Control::More);
         } else {

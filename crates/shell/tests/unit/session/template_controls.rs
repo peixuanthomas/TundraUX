@@ -8,7 +8,7 @@ use workspace_protocol::{
 
 #[test]
 fn registered_window_requests_round_trip_without_changing_their_owner() {
-    for registration in crate::process_host::registry::APPLICATIONS {
+    for registration in crate::process_host::registry::catalog() {
         let launch = WindowLaunch::for_builtin(registration.descriptor.id);
         if registration.entry.is_layer() {
             assert!(launch.is_none());
@@ -106,10 +106,7 @@ fn versioned(value: impl serde::Serialize) -> ServiceDomain {
     })
 }
 
-fn launch_input(
-    registration: &Application,
-    role: UserRole,
-) -> (WindowInit, Arc<SessionServicesClient>) {
+fn launch_input(entry: Entry, role: UserRole) -> (WindowInit, Arc<SessionServicesClient>) {
     let auth = AuthSession {
         source: identity::IdentitySource::SystemCurrentProcess,
         session_id: "sdk-host-test".into(),
@@ -142,7 +139,7 @@ fn launch_input(
         "catalog": i18n::LanguageCatalog::built_in(),
     });
     let init = WindowInit {
-        launch: WindowLaunch::for_builtin(registration.key()).unwrap(),
+        launch: WindowLaunch::for_builtin(entry.id()).unwrap(),
         profile: Some(serde_json::to_value(auth).unwrap()),
         language: Some(Arc::new(language)),
         size: MIN_CONTENT_SIZE,
@@ -158,26 +155,26 @@ fn launch_input(
 
 #[test]
 fn terminal_start_rechecks_the_same_permission_as_the_launcher() {
-    let app = WindowApplication::CommandLine.registration().unwrap();
+    let app = WindowApplication::CommandLine;
     for role in [UserRole::Guest, UserRole::User, UserRole::Admin] {
         let (init, services) = launch_input(app, role);
         let allowed = role != UserRole::Guest;
         assert_eq!(
-            HostLaunch::authorize(init, &services, Some(app)).is_ok(),
+            HostLaunch::authorize(init, &services).is_ok(),
             allowed,
             "{role}"
         );
     }
     let (stale, _) = launch_input(app, UserRole::Admin);
     let (_, current) = launch_input(app, UserRole::User);
-    assert!(HostLaunch::authorize(stale, &current, Some(app)).is_err());
+    assert!(HostLaunch::authorize(stale, &current).is_err());
 }
 
 #[test]
 fn window_launch_passes_checked_revisions_and_keeps_guest_profiles_private() {
-    let page = WindowApplication::Settings.registration().unwrap();
+    let page = WindowApplication::Settings;
     let (init, session) = launch_input(page, UserRole::User);
-    let context = HostLaunch::authorize(init, &session, Some(page)).unwrap();
+    let context = HostLaunch::authorize(init, &session).unwrap();
     let (revision, config) = &context.session.config;
     assert_eq!(*revision, 1);
     assert_eq!(config.session_revision, Some(*revision));
@@ -185,13 +182,13 @@ fn window_launch_passes_checked_revisions_and_keeps_guest_profiles_private() {
     assert_eq!(context.session.profile.as_ref().unwrap().0, 1);
 
     let (init, guest) = launch_input(page, UserRole::Guest);
-    assert!(HostLaunch::authorize(init.clone(), &session, Some(page)).is_err());
-    let context = HostLaunch::authorize(init, &guest, Some(page)).unwrap();
+    assert!(HostLaunch::authorize(init.clone(), &session).is_err());
+    let context = HostLaunch::authorize(init, &guest).unwrap();
     assert!(context.session.profile.is_none());
 
-    let list = Entry::Packages.registered();
+    let list = Entry::Packages;
     let (init, guest) = launch_input(list, UserRole::Guest);
-    assert!(HostLaunch::authorize(init, &guest, Some(list)).is_err());
+    assert!(HostLaunch::authorize(init, &guest).is_err());
 }
 
 fn with_host(registration: &Application, run: impl FnOnce(&mut AppHost<Controls>)) {
@@ -213,8 +210,17 @@ fn with_host(registration: &Application, run: impl FnOnce(&mut AppHost<Controls>
             AppCriticality::Optional,
         ))
         .unwrap();
-    let (init, session) = launch_input(registration, UserRole::User);
-    let context = HostLaunch::authorize(init, &session, Some(registration)).unwrap();
+    let (init, session) = launch_input(registration.metadata.entry, UserRole::User);
+    let directory = root.canonicalize().unwrap();
+    let platform = platform::mock::MockPlatform::new(
+        platform::UserDirs::new(
+            &directory, &directory, &directory, &directory, &directory, &directory, &directory,
+        )
+        .unwrap(),
+        platform::AppPaths::from_binary_dir(&directory).unwrap(),
+    )
+    .with_kind(platform::native_platform().kind());
+    let context = HostLaunch::authorize_on(init, &session, Arc::new(platform)).unwrap();
     let window = HostWindow::new(session, Instant::now());
     let mut host = AppHost::controls(
         context,
@@ -298,7 +304,7 @@ fn list_with_its_own_service_runs_without_package_access() {
     }
 
     let mut registration = Entry::Packages.registered().clone();
-    registration.services = &[];
+    registration.metadata.services = &[];
     registration.factory = Factory::List(ListFactory::Bound(|| {
         crate::process_host::list::bind(tundra_sdk::Instance::new(Counter(0)), Doubler::default())
     }));
@@ -433,7 +439,7 @@ fn stale_inputs_hidden_frames_and_close_negotiation_stay_window_local() {
 
 #[test]
 fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host() {
-    use crate::session::window_launch::PickMode;
+    use tundra_sdk::files::PickMode;
     use workspace_protocol::NativePath;
 
     with_host(Entry::Music.registered(), |host| {
@@ -459,23 +465,40 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
         host.receive(key(1, 2, InputKey::Escape)).unwrap();
         assert!(!host.frame(now).unwrap().unwrap().modal);
         host.receive(key(1, 3, InputKey::Char('o'))).unwrap();
-        let Some(AppToShell::OpenApp(request)) = host.window.output.pop_back() else {
-            panic!("missing picker request")
-        };
-        let WindowRequest::Open {
-            launch: WindowLaunch::ExplorerPicker { request, mode },
-            new_session: false,
-        } = request
-        else {
-            panic!("expected file picker")
-        };
+        assert!(
+            !host
+                .window
+                .output
+                .iter()
+                .any(|message| matches!(message, AppToShell::OpenApp(_)))
+        );
+        let picker = &host.view.picker.as_ref().unwrap().page.view.state;
         assert_eq!(
-            mode,
-            PickMode::Files {
+            picker.pages.explorer.explorer_purpose,
+            ExplorerPurpose::Pick(PickMode::Files {
                 multiple: true,
                 accept: ".mp3,.wav,.flac,.ogg,.m4a,.aac".into()
-            }
+            })
         );
+        let frame = host.frame(Instant::now()).unwrap().unwrap();
+        assert_eq!(frame.size, MIN_CONTENT_SIZE);
+        assert_eq!(frame.back_action, Some(BackAction::PreviousPage));
+        assert!(!frame.controls.iter().any(|c| c.id.ends_with("music.open")));
+        host.view
+            .picker
+            .as_mut()
+            .unwrap()
+            .page
+            .view
+            .state
+            .notify_page_error("picker error");
+        host.poll(Instant::now()).unwrap();
+        let picker_report = host
+            .frame(Instant::now())
+            .unwrap()
+            .unwrap()
+            .status_report
+            .unwrap();
         let viewport = |generation, visible| ShellToApp::Viewport {
             layout: LayoutGeneration(generation),
             size: Some(MIN_CONTENT_SIZE),
@@ -483,11 +506,8 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
             focused: visible,
         };
         host.receive(viewport(2, false)).unwrap();
-        host.receive(ShellToApp::FilePickerResult {
-            request,
-            paths: vec![],
-        })
-        .unwrap();
+        host.receive(key(2, 4, InputKey::Escape)).unwrap();
+        assert!(host.view.picker.is_some());
         let dir = tempfile::tempdir().unwrap();
         let missing = dir.path().join("冬日.wav");
         host.receive(ShellToApp::OpenMusic(vec![NativePath(missing.clone())]))
@@ -497,12 +517,7 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
             let now = Instant::now();
             host.poll(now).unwrap();
             assert!(host.frame(now).unwrap().is_none());
-            if host
-                .window
-                .output
-                .iter()
-                .any(|m| matches!(m, AppToShell::NotificationReport(_)))
-            {
+            if host.view.notifications.active_report_id().is_some() {
                 break;
             }
             assert!(now < deadline, "no background audio error report");
@@ -512,7 +527,7 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
             panic!()
         };
         let page = player.app.page();
-        assert!(page.player.picker.is_none());
+        assert!(page.player.picker.is_some());
         assert_eq!(page.player.snapshot.queue.as_slice(), &[missing]);
         assert_eq!(
             page.player.snapshot.error,
@@ -524,8 +539,27 @@ fn sdk_music_receives_picker_results_and_background_file_opens_in_its_own_host()
                 .contains(&AppToShell::MusicPlayback(None))
         );
         host.receive(viewport(3, true)).unwrap();
+        host.receive(ShellToApp::DismissNotificationReports {
+            ids: vec![picker_report],
+        })
+        .unwrap();
+        assert!(host.view.notifications.active_report_id().is_some());
+        host.receive(key(1, 5, InputKey::Escape)).unwrap();
+        assert!(host.view.picker.is_some());
         let frame = host.frame(Instant::now()).unwrap().unwrap();
-        assert!(frame.status_report.is_some());
+        assert_eq!(frame.back_action, Some(BackAction::PreviousPage));
+        host.receive(key(3, 6, InputKey::Escape)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while host.view.picker.is_some() {
+            let now = Instant::now();
+            assert!(now < deadline, "picker still open after Escape");
+            host.poll(now).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        host.poll(Instant::now()).unwrap();
+        let frame = host.frame(Instant::now()).unwrap().unwrap();
+        assert_eq!(frame.page, "music");
+        assert_ne!(frame.status_report.unwrap(), picker_report);
         assert!(
             frame
                 .controls

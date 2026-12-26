@@ -1,3 +1,4 @@
+use crate::components::explorer;
 use crate::session::window_launch::WindowApplication;
 mod archive;
 pub(in crate::session) use archive::ExplorerArchiveDialog;
@@ -7,7 +8,6 @@ mod picker;
 mod save_picker;
 mod search;
 pub(in crate::session) mod tasks;
-use crate::process_host::registry::EXPLORER_LOCATIONS;
 use crate::session::overlays::ResolvedExplorerOverlay;
 use crate::session::*;
 use file_service::{ExplorerClipboardMode, FileSelection};
@@ -32,8 +32,8 @@ impl ShellSession {
             ExplorerPurpose::DiagnosticsLogs => Purpose::Diagnostics,
             ExplorerPurpose::EditorOpen => Purpose::Edit,
             ExplorerPurpose::EditorSaveAs { .. } => Purpose::Save,
-            ExplorerPurpose::Pick(window_launch::PickMode::Folder) => Purpose::Folder,
-            ExplorerPurpose::Pick(window_launch::PickMode::Files { multiple, .. }) => {
+            ExplorerPurpose::Pick(tundra_sdk::files::PickMode::Folder) => Purpose::Folder,
+            ExplorerPurpose::Pick(tundra_sdk::files::PickMode::Files { multiple, .. }) => {
                 Purpose::Files {
                     multiple: *multiple,
                 }
@@ -305,18 +305,17 @@ impl ShellSession {
             return;
         };
 
-        let entry = self
-            .window_owner
-            .template_entry(WindowApplication::Explorer);
-        if purpose == ExplorerPurpose::Browse && self.route_window_launch(WindowLaunch::App(entry))
+        let entry = WindowApplication::Explorer;
+        if purpose == ExplorerPurpose::Browse
+            && self.route_window_launch(WindowLaunch::Builtin(entry))
         {
             return;
         }
-        if let Some(path) = (EXPLORER_LOCATIONS.reopen)(
+        if let Some(path) = explorer::locations::reopen(
             purpose == ExplorerPurpose::Browse,
             &self.app.storage_config().explorer,
-            &mut || storage.load_explorer_directory(&self.app.auth_session()?.user_id),
-            &|path| std::fs::read_dir(path).is_ok(),
+            || storage.load_explorer_directory(&self.app.auth_session()?.user_id),
+            |path| std::fs::read_dir(path).is_ok(),
         ) {
             self.open_explorer_at(platform, &storage, path, purpose);
             return;
@@ -335,11 +334,10 @@ impl ShellSession {
             }
         };
         let working_directory = std::env::current_dir().ok();
-        let (start_path, used_fallback) = (EXPLORER_LOCATIONS.start)(
-            folders(&user_dirs),
-            working_directory.as_deref(),
-            &|path| std::fs::read_dir(path).is_ok(),
-        );
+        let (start_path, used_fallback) =
+            explorer::locations::start(folders(&user_dirs), working_directory.as_deref(), |path| {
+                std::fs::read_dir(path).is_ok()
+            });
 
         self.open_explorer_at(platform, &storage, start_path, purpose);
         if used_fallback
@@ -360,24 +358,24 @@ impl ShellSession {
         start_path: std::path::PathBuf,
         purpose: ExplorerPurpose,
     ) {
-        if self.route_window_launch(WindowLaunch::ExplorerPath {
-            path: start_path.as_os_str().to_owned(),
-            diagnostics: matches!(purpose, ExplorerPurpose::DiagnosticsLogs),
-            open: false,
-            select: None,
-        }) {
+        if !purpose.is_picker()
+            && self.route_window_launch(WindowLaunch::ExplorerPath {
+                path: start_path.as_os_str().to_owned(),
+                diagnostics: matches!(purpose, ExplorerPurpose::DiagnosticsLogs),
+                open: false,
+                select: None,
+            })
+        {
             return;
         }
         self.enter_new_page(ShellScreen::Explorer);
-        let entry = self
-            .window_owner
-            .template_entry(WindowApplication::Explorer);
-        let effects = entry.start_in(&mut self.pages.explorer.application);
+        let entry = WindowApplication::Explorer;
+        self.pages.explorer.application = crate::components::explorer::create().into();
         let explorer_config = self.app.storage_config().explorer.clone();
         self.replace_explorer_state(Some(ExplorerState::with_config(
             start_path,
             &explorer_config,
-            crate::process_host::registry::explorer_rules(),
+            crate::components::explorer::explorer_rules(),
         )));
         self.pages.explorer.explorer_purpose = purpose;
         self.refresh_explorer_quick_locations(platform);
@@ -386,12 +384,8 @@ impl ShellSession {
         self.pages.explorer.explorer_input_replace_all = false;
         self.pages.explorer.explorer_overlay_mode = None;
         self.pages.common.focused_component = ShellComponent::Explorer;
-        self.notify_status(entry.registered().descriptor.localized_name());
+        self.notify_status(WindowLaunch::Builtin(entry).localized_title());
         self.apply_explorer_command(ExplorerCommand::Refresh, platform);
-        for effect in effects {
-            let main = self.touch_main();
-            self.run_file_action(effect, (main.x, main.y), platform);
-        }
         self.refresh_hit_map();
     }
 
@@ -400,16 +394,27 @@ impl ShellSession {
     }
 
     pub(in crate::session) fn finish_explorer_page_close(&mut self, id: PageInstanceId) {
-        let Some(picker) = self.pages.explorer.get(id) else {
+        let browser = self.pages.browser.iter().find_map(|(owner, page)| {
+            page.picker
+                .as_ref()
+                .is_some_and(|(picker, _)| *picker == id)
+                .then_some(owner)
+        });
+        let Some(picker) = self.pages.explorer.get_mut(id) else {
             return;
         };
+        if let Some(owner) = browser {
+            let paths = std::mem::take(&mut picker.picked_files);
+            self.with_page_context(owner, |state| state.finish_browser_picker(id, paths));
+            return;
+        }
         if !matches!(
             picker.explorer_purpose,
             ExplorerPurpose::EditorOpen | ExplorerPurpose::EditorSaveAs { .. }
         ) {
             return;
         }
-        let Some(owner) = picker.editor_picker_owner else {
+        let Some((owner, generation)) = picker.editor_picker_owner else {
             return;
         };
         let cancelled_save = !picker.editor_picker_save_submitted
@@ -417,7 +422,12 @@ impl ShellSession {
                 picker.explorer_purpose,
                 ExplorerPurpose::EditorSaveAs { .. }
             );
-        let Some(editor) = self.pages.editor.get_mut(owner) else {
+        let Some(editor) = self
+            .pages
+            .editor
+            .get_mut(owner)
+            .filter(|editor| editor.editor_document_generation == generation)
+        else {
             return;
         };
         editor.close_document_picker();
@@ -474,11 +484,11 @@ impl ShellSession {
                 .collect()
         });
         let _ = self.update_explorer_state(|state| {
-            state.quick_locations = (EXPLORER_LOCATIONS.shortcuts)(
+            state.quick_locations = explorer::locations::shortcuts(
                 dirs.as_ref().map(folders),
-                volumes,
+                volumes.map(Vec::into_iter),
                 &state.quick_locations,
-                &|path| path.is_dir(),
+                |path| path.is_dir(),
             );
         });
     }
@@ -643,11 +653,13 @@ impl ShellSession {
         if action.is_some_and(|action| self.explorer_action_disabled(action)) {
             return;
         }
-        if matches!(command, ExplorerCommand::NavigateTrash)
-            && matches!(
-                self.pages.explorer.explorer_purpose,
-                ExplorerPurpose::Pick(_) | ExplorerPurpose::EditorSaveAs { .. }
-            )
+        if self.pages.explorer.explorer_purpose.is_picker()
+            && (matches!(
+                command,
+                ExplorerCommand::NavigateTrash
+                    | ExplorerCommand::Paste
+                    | ExplorerCommand::TransferSelection { .. }
+            ) || explorer_command_requires_global_settings_permission(&command))
         {
             return;
         }
@@ -1022,10 +1034,11 @@ impl ShellSession {
                     });
                 }
                 ExplorerOpenTarget::Editor => {
-                    if self.window_owner.is_app()
-                        && self.pages.explorer.explorer_purpose == ExplorerPurpose::EditorOpen
+                    if let Some((owner, generation)) = self.pages.explorer.editor_picker_owner
+                        && (self.pages.editor.selected_id() != Some(owner)
+                            || self.pages.editor.editor_document_generation != generation)
                     {
-                        self.window_picked_files = vec![request.path];
+                        self.close_explorer();
                     } else {
                         self.open_editor_path(request.path);
                     }
@@ -1036,6 +1049,11 @@ impl ShellSession {
     }
     pub(in crate::session) fn begin_explorer_input(&mut self, mode: ExplorerInputMode) {
         use tundra_sdk::files::Action;
+        if mode == ExplorerInputMode::NewTextFile
+            && self.pages.explorer.explorer_purpose.is_picker()
+        {
+            return;
+        }
         let action = match mode {
             ExplorerInputMode::NewFolder | ExplorerInputMode::NewTextFile => Some(Action::New),
             ExplorerInputMode::Rename => Some(Action::Rename),
@@ -1397,10 +1415,11 @@ impl ShellSession {
             self.apply_explorer_command(ExplorerCommand::OpenSelected, platform);
             return;
         }
-        if let Some(state) = self
-            .app
-            .explorer_state()
-            .filter(|state| !state.current_location.is_trash())
+        if !self.pages.explorer.explorer_purpose.is_picker()
+            && let Some(state) = self
+                .app
+                .explorer_state()
+                .filter(|state| !state.current_location.is_trash())
         {
             self.ui.pages.explorer.interaction.begin_drag(
                 coordinates,

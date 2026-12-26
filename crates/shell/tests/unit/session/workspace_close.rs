@@ -3,7 +3,7 @@ use crate::session::window_launch::WindowApplication;
 
 pub(super) fn window(minimum: Size) -> Window {
     Window {
-        launch: WindowLaunch::App(WindowApplication::Clock),
+        launch: WindowLaunch::Builtin(WindowApplication::Clock),
         worker: None,
         stream: None,
         init: None,
@@ -20,7 +20,6 @@ pub(super) fn window(minimum: Size) -> Window {
         queued: VecDeque::new(),
         viewport: None,
         close: CloseProgress::Idle,
-        picked_files: Vec::new(),
         force_when_started: false,
         view_requested: None,
         launch_error: false,
@@ -86,7 +85,7 @@ fn welcome_sends_latest_initialization_without_another_workspace_poll() {
     let (mut app, peer, _listener) = connected_window(Size::new(106, 16));
     app.worker = Some(worker);
     app.init = Some(WindowInit {
-        launch: WindowLaunch::App(WindowApplication::Clock),
+        launch: WindowLaunch::Builtin(WindowApplication::Clock),
         profile: None,
         language: None,
         size: Size::new(106, 16),
@@ -150,63 +149,73 @@ fn show(workspace: &mut Workspace, id: SessionId) {
     workspace.selection.open(id);
 }
 
-#[test]
-fn only_a_completed_picker_returns_a_selected_path_to_its_opener() {
-    for (forced, cancelled) in [(false, false), (true, false), (false, true)] {
-        let mut state = shell_state();
-        let mut workspace = Workspace::new(None, false);
-        let (opener, picker) = (SessionId(1), SessionId(2));
-        let path = NativePath(PathBuf::from("日志.txt"));
-        workspace.windows.insert(opener, window(Size::new(106, 16)));
-        let mut picker_window = window(Size::new(106, 16));
-        picker_window.launch = WindowLaunch::ExplorerPicker {
-            request: 7,
-            mode: window_launch::PickMode::Files {
-                multiple: true,
-                accept: String::new(),
-            },
-        };
-        workspace.windows.insert(picker, picker_window);
-        workspace.selection.open(opener);
-        workspace
-            .selection
-            .open_from(opener, picker, &workspace.layout);
-
-        workspace
-            .receive(
-                picker,
-                AppToShell::FilesPicked(vec![path.clone(), NativePath("二.mp3".into())]),
-                &mut state,
-            )
-            .unwrap();
-        assert_eq!(
-            workspace.windows[&picker].queued.back(),
-            Some(&ShellToApp::RequestClose)
-        );
-        assert!(workspace.windows[&opener].queued.is_empty());
-        if cancelled {
-            workspace
-                .receive(picker, AppToShell::CloseCancelled, &mut state)
-                .unwrap();
-        }
-        workspace.finish_window_exit(picker, Some(0), forced, &mut state);
-        assert_eq!(
-            workspace.windows[&opener].queued.back(),
-            Some(&ShellToApp::FilePickerResult {
-                request: 7,
-                paths: if !forced && !cancelled {
-                    vec![path, NativePath("二.mp3".into())]
-                } else {
-                    vec![]
-                }
-            })
-        );
-        assert_eq!(workspace.selection.focused(), Some(opener));
-    }
-}
-
 pub(super) fn shell_state() -> ShellSession {
     ShellSession::new_for_home_mode(ShellLaunchConfig::default(), (108, 20), ShellHomeMode::User)
+}
+
+#[test]
+fn only_lightweight_shell_components_share_the_desktop_process() {
+    for launch in [
+        WindowLaunch::Setup,
+        WindowLaunch::Home,
+        WindowLaunch::Launcher {
+            select: None,
+            command: None,
+        },
+        WindowLaunch::Builtin(WindowApplication::Clock),
+        WindowLaunch::Builtin(WindowApplication::Settings),
+        WindowLaunch::BrowserSettings,
+    ] {
+        assert!(launch.runs_in_shell(), "{launch:?}");
+        assert!(launch.application().registration().is_none());
+    }
+    for launch in [
+        WindowLaunch::Builtin(WindowApplication::Explorer),
+        WindowLaunch::Builtin(WindowApplication::Editor),
+        WindowLaunch::EditorPath("large.log".into()),
+        WindowLaunch::Script,
+        WindowLaunch::Browser { url: None },
+    ] {
+        assert!(!launch.runs_in_shell(), "{launch:?}");
+        assert!(launch.application().registration().is_none());
+    }
+    let music = WindowLaunch::Builtin(WindowApplication::Music);
+    assert!(music.application().registration().is_some());
+    assert!(!music.runs_in_shell());
+}
+
+#[test]
+fn forcing_a_local_view_disconnects_only_that_view_without_a_worker_id() {
+    let mut workspace = Workspace::new(None, false);
+    let first = workspace
+        .open(WindowLaunch::Builtin(WindowApplication::Settings), None)
+        .unwrap();
+    let second = workspace
+        .open(WindowLaunch::Builtin(WindowApplication::Settings), None)
+        .unwrap();
+    let (connection, mut view) = WindowConnection::local_pair();
+    let window = workspace.windows.get_mut(&first).unwrap();
+    window.init = None;
+    window.stream = Some(connection);
+    let input = ShellToApp::Input {
+        serial: 1,
+        layout: LayoutGeneration(1),
+        event: serde_json::to_value(InputEvent::key(InputKey::Enter)).unwrap(),
+    };
+    window.stream.as_mut().unwrap().queue(&input).unwrap();
+    assert!(!view.local_input_closed());
+    workspace.input_fences.insert(first, 1);
+    workspace.force(first).unwrap();
+    assert!(view.local_input_closed());
+    assert_eq!(view.poll().unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+    assert!(!workspace.input_fences.contains_key(&first));
+    assert!(matches!(
+        workspace.windows[&first].state,
+        ProcessState::Exited { forced: true, .. }
+    ));
+    assert!(!workspace.windows[&first].force_when_started);
+    assert!(workspace.windows[&second].init.is_some());
+    assert_eq!(workspace.selection.focused(), Some(second));
 }
 
 #[test]
@@ -259,9 +268,9 @@ fn settings_reset_waits_for_windows_and_honors_a_cancelled_close() {
         show(&mut workspace, id);
     }
     workspace.windows.get_mut(&settings).unwrap().launch =
-        WindowLaunch::App(WindowApplication::Settings);
+        WindowLaunch::Builtin(WindowApplication::Settings);
     workspace.windows.get_mut(&editor).unwrap().launch =
-        WindowLaunch::App(WindowApplication::Editor);
+        WindowLaunch::Builtin(WindowApplication::Editor);
     let reset = |target| AppToShell::ShellAction(HostAction::Reset(target));
     workspace
         .receive(settings, reset(ResetTarget::UserData), &mut state)
@@ -362,6 +371,54 @@ fn direct_ctrl_q_requests_a_normal_close_for_only_the_focused_window() {
     workspace.windows.get_mut(&first).unwrap().frame = Some(Arc::new(vim_frame));
     workspace.input(&InputEvent::Key(key), &mut state).unwrap();
     assert_eq!(workspace.windows[&first].close, CloseProgress::Idle);
+}
+
+#[test]
+fn a_local_view_panic_is_reported_without_ending_the_desktop() {
+    use watchdog::{BoundaryKind, BoundarySpec, ComponentId, WatchdogConfig, WatchdogRuntime};
+    let root = tempfile::tempdir().unwrap();
+    let (runtime, process) = WatchdogRuntime::start_isolated(WatchdogConfig::new(
+        root.path().join("reports"),
+        root.path().join("fallback"),
+        root.path().join("data"),
+        "view-panic",
+        "test",
+    ))
+    .unwrap();
+    let shell = process
+        .register_app(super::super::runtime::shell_watchdog_descriptor())
+        .unwrap();
+    let view = shell
+        .child_component(ComponentId::from_static("views"))
+        .child_component(ComponentId::from_static("settings-1"));
+    let mut state = shell_state();
+    for component in [
+        view.clone(),
+        view.child_component(ComponentId::from_static("nested")),
+    ] {
+        let panic = component
+            .run_boundary(BoundarySpec::new("render", BoundaryKind::Worker), || {
+                panic!("failed settings view")
+            })
+            .unwrap_err();
+        let receipt = panic
+            .finalize(watchdog::RecoveryOutcome::ManualActionRequired(
+                "view stopped".into(),
+            ))
+            .unwrap();
+        let (crash, changed) =
+            super::super::runtime::drain_watchdog_incidents(&mut state, &process);
+        assert!(changed);
+        assert!(crash.is_none());
+        assert!(
+            state
+                .latest_watchdog_summary
+                .as_ref()
+                .unwrap()
+                .contains(&receipt.incident_id)
+        );
+    }
+    runtime.shutdown().unwrap();
 }
 
 #[test]
@@ -733,7 +790,7 @@ fn ordinary_open_reuses_the_exact_application_and_preserves_split_add() {
         .split(script, WorkspaceSplitMode::LeftRight);
     workspace
         .open_requested(
-            WindowLaunch::App(WindowApplication::Editor),
+            WindowLaunch::Builtin(WindowApplication::Editor),
             false,
             None,
             None,
@@ -745,10 +802,10 @@ fn ordinary_open_reuses_the_exact_application_and_preserves_split_add() {
 
     let original = &workspace.windows[&editor].launch;
     assert!(!WindowLaunch::EditorPath("/other.txt".into()).can_reuse(original));
-    assert!(!WindowLaunch::App(WindowApplication::Editor).can_reuse(&WindowLaunch::Script));
+    assert!(!WindowLaunch::Builtin(WindowApplication::Editor).can_reuse(&WindowLaunch::Script));
     assert_eq!(
         original.for_new_session(),
-        WindowLaunch::App(WindowApplication::Editor)
+        WindowLaunch::Builtin(WindowApplication::Editor)
     );
 }
 
@@ -1259,15 +1316,15 @@ fn notification_panel_collects_hidden_windows_and_keeps_reports_after_close() {
     let (clock, editor) = (SessionId(3), SessionId(4));
     workspace.windows.insert(clock, window(Size::new(106, 16)));
     let mut editor_window = window(Size::new(106, 16));
-    editor_window.launch = WindowLaunch::App(WindowApplication::Editor);
+    editor_window.launch = WindowLaunch::Builtin(WindowApplication::Editor);
     workspace.windows.insert(editor, editor_window);
     workspace.selection.open(editor);
 
     let mut clock_host = shell_state();
     let mut editor_host = shell_state();
     use crate::session::window_launch::{WindowApplication, WindowOwner};
-    clock_host.window_owner = WindowOwner::App(WindowApplication::Clock);
-    editor_host.window_owner = WindowOwner::App(WindowApplication::Editor);
+    clock_host.window_owner = WindowOwner::View(WindowApplication::Clock);
+    editor_host.window_owner = WindowOwner::View(WindowApplication::Editor);
     let deliver =
         |ws: &mut Workspace, desktop: &mut ShellSession, window, host: &mut ShellSession| {
             let reports = host.app.take_notification_reports();
@@ -1332,11 +1389,11 @@ fn notification_panel_collects_hidden_windows_and_keeps_reports_after_close() {
     assert_eq!(cards[1].message, "Background clock");
     assert_eq!(
         cards[0].source,
-        WindowLaunch::App(WindowApplication::Editor).title()
+        WindowLaunch::Builtin(WindowApplication::Editor).title()
     );
     assert_eq!(
         cards[1].source,
-        WindowLaunch::App(WindowApplication::Clock).title()
+        WindowLaunch::Builtin(WindowApplication::Clock).title()
     );
     state.activate_panel_action(Action::Dismiss(cards[0].id));
     assert_eq!(
@@ -1649,6 +1706,152 @@ fn mini_player_controls_the_minimized_window_and_restores_only_on_open() {
 }
 
 #[test]
+fn checking_an_engine_from_settings_does_not_open_a_hidden_browser() {
+    let mut state = shell_state();
+    let dir = tempfile::tempdir().unwrap();
+    let paths = platform::AppPaths::from_binary_dir(&dir.path().canonicalize().unwrap()).unwrap();
+    let storage = StorageManager::open(paths).unwrap().manager;
+    let auth = seed_system_profile(&storage, "reader", Default::default());
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(Some(auth)),
+        Instant::now(),
+    );
+    let mut workspace = Workspace::new(None, false);
+    let panel = workspace
+        .open(WindowLaunch::BrowserSettings, state.auth_session())
+        .unwrap();
+    let order = workspace.taskbar_order.clone();
+    workspace
+        .receive(
+            panel,
+            AppToShell::BrowserAction(tundra_sdk::web::Request::Check),
+            &mut state,
+        )
+        .unwrap();
+    assert!(workspace.browser_maintenance.busy());
+    assert_eq!(workspace.windows.len(), 1);
+    assert_eq!(workspace.taskbar_order, order);
+    assert_eq!(workspace.selection.focused(), Some(panel));
+    workspace
+        .receive(
+            panel,
+            AppToShell::BrowserAction(tundra_sdk::web::Request::CancelJob),
+            &mut state,
+        )
+        .unwrap();
+    assert!(!workspace.browser_maintenance.busy());
+}
+
+#[test]
+fn a_deferred_browser_can_close_and_does_not_swallow_install_cancellation() {
+    use tundra_sdk::web::{Provider, Request};
+    let mut state = shell_state();
+    let dir = tempfile::tempdir().unwrap();
+    let paths = platform::AppPaths::from_binary_dir(&dir.path().canonicalize().unwrap()).unwrap();
+    let storage = StorageManager::open(paths).unwrap().manager;
+    let auth = seed_system_profile(&storage, "reader", Default::default());
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(Some(auth)),
+        Instant::now(),
+    );
+    let mut workspace = Workspace::new(None, false);
+    let panel = workspace
+        .open(WindowLaunch::BrowserSettings, state.auth_session())
+        .unwrap();
+    let status = BrowserSettings {
+        provider: Provider::Bing,
+        ..Default::default()
+    };
+    workspace.browser_status = Some(status.clone());
+    for force in [false, true] {
+        workspace
+            .receive(
+                panel,
+                AppToShell::BrowserAction(Request::Install),
+                &mut state,
+            )
+            .unwrap();
+        assert!(workspace.browser_maintenance.busy());
+        let browser = workspace
+            .open(WindowLaunch::Browser { url: None }, state.auth_session())
+            .unwrap();
+        assert_eq!(workspace.pending_browser, Some(browser));
+        workspace.selection.switch(panel);
+        workspace
+            .receive(
+                panel,
+                AppToShell::BrowserAction(Request::CancelJob),
+                &mut state,
+            )
+            .unwrap();
+        assert!(!workspace.browser_maintenance.busy());
+        if force {
+            workspace.force(browser).unwrap();
+        } else {
+            workspace.request_close(browser);
+        }
+        assert_eq!(workspace.pending_browser, None);
+        assert_eq!(workspace.browser_status.as_ref(), Some(&status));
+        assert_eq!(workspace.taskbar_order, [panel]);
+    }
+}
+
+#[test]
+fn settings_wait_for_a_closing_browser_and_follow_its_close_decision() {
+    use tundra_sdk::web::Request;
+    let mut state = shell_state();
+    let dir = tempfile::tempdir().unwrap();
+    let paths = platform::AppPaths::from_binary_dir(&dir.path().canonicalize().unwrap()).unwrap();
+    let storage = StorageManager::open(paths).unwrap().manager;
+    let auth = seed_system_profile(&storage, "reader", Default::default());
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(Some(auth)),
+        Instant::now(),
+    );
+    let mut workspace = Workspace::new(None, false);
+    let panel = workspace
+        .open(WindowLaunch::BrowserSettings, state.auth_session())
+        .unwrap();
+    let id = SessionId(902);
+    let mut browser = window(Size::new(106, 16));
+    browser.launch = WindowLaunch::Browser { url: None };
+    browser.close = CloseProgress::Requested(Instant::now());
+    workspace.windows.insert(id, browser);
+    let action = Request::SetRestoreTabs(true);
+    workspace
+        .receive(panel, AppToShell::BrowserAction(action), &mut state)
+        .unwrap();
+    assert!(workspace.browser_maintenance.busy());
+    assert!(workspace.windows[&id].queued.is_empty());
+    workspace
+        .receive(id, AppToShell::CloseCancelled, &mut state)
+        .unwrap();
+    assert!(!workspace.browser_maintenance.busy());
+    assert_eq!(
+        workspace.windows[&id].queued.back(),
+        Some(&ShellToApp::BrowserAction(action))
+    );
+
+    workspace
+        .receive(id, AppToShell::CloseStarted, &mut state)
+        .unwrap();
+    workspace
+        .receive(
+            panel,
+            AppToShell::BrowserAction(Request::ResetPreferences),
+            &mut state,
+        )
+        .unwrap();
+    let next = workspace
+        .open(WindowLaunch::Browser { url: None }, state.auth_session())
+        .unwrap();
+    assert_eq!(workspace.pending_browser, Some(next));
+    workspace.finish_window_exit(id, Some(0), false, &mut state);
+    assert!(workspace.browser_maintenance.busy());
+    assert_eq!(workspace.pending_browser, Some(next));
+}
+
+#[test]
 fn browser_settings_exchange_only_the_latest_status_and_reopen_the_requested_page() {
     use tundra_sdk::web::Request;
     let mut state = shell_state();
@@ -1803,16 +2006,16 @@ fn only_the_desktop_host_allocates_the_home_grid() {
     use window_launch::{WindowApplication, WindowOwner};
     for owner in [
         WindowOwner::Shell,
-        WindowOwner::App(WindowApplication::Clock),
-        WindowOwner::App(WindowApplication::Setup),
-        WindowOwner::App(WindowApplication::Home),
+        WindowOwner::View(WindowApplication::Clock),
+        WindowOwner::View(WindowApplication::Setup),
+        WindowOwner::View(WindowApplication::Home),
     ] {
         let mut state = shell_state();
         state.window_owner = owner;
         state.reset_navigation(ShellScreen::Home);
         assert_eq!(
             state.pages.home.selected_id().is_some(),
-            owner == WindowOwner::App(WindowApplication::Home),
+            owner == WindowOwner::View(WindowApplication::Home),
         );
         if !state.owns_home() {
             let home = state.to_home_view_model();
@@ -1880,7 +2083,7 @@ fn system_layers_preserve_four_panes_and_restore_only_live_windows() {
         insert(
             &mut workspace,
             id,
-            WindowLaunch::App(WindowApplication::Clock),
+            WindowLaunch::Builtin(WindowApplication::Clock),
         );
         if let Some((source, axis)) = split {
             assert!(workspace.selection.split(SessionId(source), axis));

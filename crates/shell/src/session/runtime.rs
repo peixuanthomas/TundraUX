@@ -1953,11 +1953,13 @@ pub(super) fn stop_fullscreen_session_tasks<'a>(
         if !state.tasks.has_running() {
             break;
         }
-        shell_watchdog.heartbeat(RuntimeSnapshot {
-            screen: Some("Waiting for session tasks to stop".into()),
-            terminal_size: Some(state.terminal_size()),
-            ..RuntimeSnapshot::default()
-        });
+        if !app_host::is_view_path(shell_watchdog.component_path()) {
+            shell_watchdog.heartbeat(RuntimeSnapshot {
+                screen: Some("Waiting for session tasks to stop".into()),
+                terminal_size: Some(state.terminal_size()),
+                ..RuntimeSnapshot::default()
+            });
+        }
         std::thread::sleep(Duration::from_millis(20));
     }
     // Revoke authorization only after its operations have really stopped.
@@ -2569,7 +2571,12 @@ pub(super) fn drain_watchdog_incidents(
     let incidents = watchdog.drain_incidents();
     let changed = !incidents.is_empty();
     for incident in incidents {
-        if incident.kind == IncidentKind::Panic {
+        if incident.kind == IncidentKind::Panic
+            && !incident
+                .component
+                .as_deref()
+                .is_some_and(app_host::is_view_path)
+        {
             watchdog.mark_session_crash(&incident.incident_id);
             panic_messages.push(panic_incident_message(&incident));
         } else {

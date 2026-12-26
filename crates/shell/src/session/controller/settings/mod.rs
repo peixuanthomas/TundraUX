@@ -1,4 +1,4 @@
-use crate::process_host::registry::{SETTINGS_FORMS, SETTINGS_TIME, SETTINGS_UPDATE};
+use crate::components::settings;
 use crate::session::window_launch::WindowApplication;
 use tundra_sdk::settings::Value as PreferenceValue;
 use tundra_sdk::settings::forms::Reset as SettingsReset;
@@ -52,10 +52,8 @@ impl ShellSession {
                 Some(i18n::msg!("settings-storage-unavailable").into());
             return;
         };
-        let entry = self
-            .window_owner
-            .template_entry(WindowApplication::Settings);
-        if self.route_window_launch(WindowLaunch::App(entry)) {
+        let entry = WindowApplication::Settings;
+        if self.route_window_launch(WindowLaunch::Builtin(entry)) {
             return;
         }
         let config = match storage.load_config() {
@@ -83,7 +81,7 @@ impl ShellSession {
         };
 
         if self.settings_update_state.mode != config.linux_update_mode {
-            self.settings_update_state = (SETTINGS_UPDATE.new_state)(config.linux_update_mode);
+            self.settings_update_state = settings::update::new_state(config.linux_update_mode);
         }
         self.replace_storage_config(config);
         self.app.dispatch_at(
@@ -109,14 +107,13 @@ impl ShellSession {
             time_sync_server_editor: None,
             time_sync_validation_request_id: None,
         });
-        let mut effects = entry.start_in(&mut self.pages.settings.app);
-        effects.extend(
-            self.pages
-                .settings
-                .update(tundra_sdk::settings::Event::Register(
-                    crate::process_host::registry::preferences().collect(),
-                )),
-        );
+        self.pages.settings.app = crate::components::settings::create().into();
+        let effects = self
+            .pages
+            .settings
+            .update(tundra_sdk::settings::Event::Register(
+                crate::process_host::registry::preferences().collect(),
+            ));
         self.pages.common.error_message = None;
         self.notify_settings_selection();
         self.apply_settings_effects(effects);

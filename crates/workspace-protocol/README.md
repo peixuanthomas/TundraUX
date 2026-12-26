@@ -8,7 +8,7 @@ Command Line can request a session shutdown or reboot through the SDK’s [Sessi
 
 ReadHome and WriteHome refer to the authenticated profile. A write includes the expected revision. SessionServices checks authorization and conflicts, saves the settings and only then publishes an updated revision.
 
-File pickers return a vector of native paths to the initiating window with the original request ID. An empty vector cancels the request.
+File selection stays inside the requesting window. The Shell component or SDK host returns native paths locally and cancels the request when the picker closes without a selection.
 
 Shell opts into inline JPEG at window startup. A window can then include one self-contained JPEG with its cell rectangle in each frame. The receiver checks the rectangle, length and JPEG markers. Shell sends `MediaHeight` to adjust the capture limit when writing frames takes too long or recovers. Missing opt-in and media fields preserve the regular image path.
 
@@ -33,7 +33,7 @@ Music sends `MusicPlayback` with the current track index, title, pause state, po
 | Connection | Messages |
 | --- | --- |
 | Guardian and workers | Identity handshake, event-loop progress, probes, process state, shutdown, and Windows desktop opens |
-| Shell and app host | Window initialization, viewport, input, requests to open apps or show Launcher, file picker results, close, and rendered frames |
+| Shell and app host | Window initialization, viewport, input, requests to open apps or show Launcher, close, and rendered frames |
 | Worker and shared services | Request IDs, configuration, profile, authorization policy, file operations, text clipboard, and system status |
 | Embedded Linux CLI and guardian | Ancestry-checked resource registration and retirement |
 
@@ -66,8 +66,6 @@ AppHost sends a reliable persisted external-control configuration receipt before
 Window initialization can carry Shell's validated language snapshot and catalog. AppHost can use them when the snapshot matches its configuration. The language JSON is reference-counted within each process so queueing and cloning initialization do not copy its strings; its wire representation remains a JSON object.
 
 Shell initializes each window with the latest viewport size, layout generation, focus, and terminal color mode. AppHost folds pending viewport updates into initialization before constructing its session, then applies retained input and control messages in order. Each app frame tells Shell which Back action is available. Shell displays the focused window’s reported action beside Esc and checks it again before forwarding a click. An empty action leaves Esc disabled. Idle Home handles the power-menu action locally.
-
-File Explorer reports a selected path to Shell. After the picker exits, Shell returns the result to the opening Editor with its request ID. The result carries a native path or indicates cancellation. Document data stays in the Editor process.
 
 ## Shared state
 

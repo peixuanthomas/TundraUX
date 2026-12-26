@@ -1,9 +1,6 @@
 use crate::{Text, msg};
 use std::path::{Path, PathBuf};
 
-use super::PickMode;
-use crate::settings::ExplorerConfig;
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ExplorerQuickLocationKind {
     #[default]
@@ -92,26 +89,4 @@ pub struct Folders<'a> {
     pub pictures: &'a Path,
     pub music: &'a Path,
     pub videos: &'a Path,
-}
-
-pub type Volumes = Vec<(PathBuf, Option<String>)>;
-
-pub struct LocationRules {
-    pub document_hint: fn(save: bool) -> Text,
-    pub save_unavailable: fn() -> Text,
-    pub save_filename: fn(&str) -> Result<&str, Text>,
-    pub reopen: fn(
-        bool,
-        &ExplorerConfig,
-        &mut dyn FnMut() -> Option<PathBuf>,
-        &dyn Fn(&Path) -> bool,
-    ) -> Option<PathBuf>,
-    pub start: fn(Folders<'_>, Option<&Path>, &dyn Fn(&Path) -> bool) -> (PathBuf, bool),
-    pub picker: for<'a> fn(Folders<'a>, &PickMode) -> Option<&'a Path>,
-    pub shortcuts: fn(
-        Option<Folders<'_>>,
-        Option<Volumes>,
-        &[ExplorerQuickLocation],
-        &dyn Fn(&Path) -> bool,
-    ) -> Vec<ExplorerQuickLocation>,
 }

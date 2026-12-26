@@ -1,4 +1,4 @@
-use crate::process_host::registry::EXPLORER_LOCATIONS;
+use crate::components::explorer;
 use crate::session::*;
 use ui::{ExplorerFocus, ExplorerSaveFocus};
 
@@ -8,11 +8,9 @@ impl ShellSession {
         suggested_name: Option<String>,
         snapshot: Option<document_engine::SaveSnapshot>,
     ) {
-        self.pages.explorer.editor_picker_owner = self.pages.editor.selected_id();
-        self.pages.explorer.editor_picker_save_submitted = false;
         let Some(suggested_name) = suggested_name else {
             self.pages.explorer.explorer_purpose = ExplorerPurpose::EditorOpen;
-            self.notify_status((EXPLORER_LOCATIONS.document_hint)(false));
+            self.notify_status(explorer::locations::document_hint(false));
             return;
         };
         let mut input = ui::components::TextInput::new("explorer.save.filename")
@@ -26,7 +24,7 @@ impl ShellSession {
         self.set_explorer_focus(ui::ExplorerFocus::SavePicker(
             ui::ExplorerSaveFocus::Filename,
         ));
-        self.notify_status((EXPLORER_LOCATIONS.document_hint)(true));
+        self.notify_status(explorer::locations::document_hint(true));
     }
 
     pub(in crate::session) fn submit_editor_save_as_from_explorer(
@@ -39,7 +37,7 @@ impl ShellSession {
         else {
             return false;
         };
-        let name = match (EXPLORER_LOCATIONS.save_filename)(input.value()) {
+        let name = match explorer::locations::save_filename(input.value()) {
             Ok(name) => name,
             Err(message) => {
                 let _ = self.update_explorer_state(|state| {
@@ -54,14 +52,14 @@ impl ShellSession {
             .explorer_state()
             .map(|state| state.current_path.clone())
         else {
-            self.report_editor_error((EXPLORER_LOCATIONS.save_unavailable)());
+            self.report_editor_error(explorer::locations::save_unavailable());
             return true;
         };
         let path = directory.join(name);
         if let Some(snapshot) = snapshot {
             self.save_editor_document(path, snapshot, platform);
         } else {
-            self.window_picked_files = vec![path];
+            self.return_picker_paths(vec![path]);
         }
         true
     }

@@ -9,7 +9,7 @@
 
 Data consumers do not need to pull in `reqwest`, `platform`, `watchdog`, or `time`. Shell enables the full runtime; Cargo can unify this feature with bare model dependencies in a workspace build. Storage, network, and metric snapshots support serialization so isolated app hosts consume the same sampled state. Requests for active sampling and immediate refresh are forwarded to Shell through SessionServices.
 
-The [clock scheduler](src/clock.rs) checks due reminders even with the Clock window closed. The [Clock App](../../apps/clock/README.md) validates user input and decides when a reminder can be snoozed.
+The [clock scheduler](src/clock.rs) checks due reminders even with the Clock window closed. The [Clock component](../shell/src/components/clock/README.md) validates user input and decides when a reminder can be snoozed.
 
 ## Modules
 

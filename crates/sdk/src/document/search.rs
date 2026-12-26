@@ -44,25 +44,11 @@ pub struct PreviewTarget {
     pub backwards: bool,
 }
 
-use crate::management::ManagementField;
-
 pub enum Status {
     Searching,
     Matches { current: usize, count: usize },
     NoMatch,
     PreviewLimit,
-}
-
-pub struct Rules {
-    pub status: fn(Status) -> crate::Text,
-    pub initial_query: fn(Option<String>) -> Option<String>,
-    pub fields: fn(bool, &str, &[ManagementField]) -> Vec<ManagementField>,
-    pub help: fn() -> String,
-    pub read: fn(&[ManagementField]) -> Query,
-    pub option: fn(&str, &str) -> Option<&'static str>,
-    pub inline_target: fn(bool, Option<Range<usize>>, usize) -> Option<PreviewTarget>,
-    pub background_preview: fn(usize) -> bool,
-    pub preview: fn(&[Replacement]) -> Result<ReplacementPreview<'_>, crate::Text>,
 }
 
 pub struct Query {

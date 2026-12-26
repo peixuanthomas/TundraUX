@@ -14,7 +14,7 @@ impl ShellSession {
             .home
             .app
             .clone()
-            .unwrap_or_else(|| crate::process_host::registry::Entry::Home.model());
+            .unwrap_or_else(crate::components::home::create);
         let mut catalog = Catalog {
             account_name: Some(
                 self.current_home_username()
@@ -76,7 +76,7 @@ impl ShellSession {
         matches!(
             self.window_owner,
             window_launch::WindowOwner::Local
-                | window_launch::WindowOwner::App(window_launch::WindowApplication::Home)
+                | window_launch::WindowOwner::View(window_launch::WindowApplication::Home)
         )
     }
 

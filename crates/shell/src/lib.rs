@@ -1,5 +1,6 @@
 pub mod cli;
-pub use process_host::registry::explorer_rules;
+mod components;
+pub use components::explorer::explorer_rules;
 pub mod host_state;
 mod input;
 mod previews;

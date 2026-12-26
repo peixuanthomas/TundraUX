@@ -1,3 +1,4 @@
+use crate::components::editor;
 mod actions;
 mod forms;
 mod input;
@@ -8,14 +9,13 @@ mod task_center;
 mod workspace;
 use scheduled::ScheduledWizard;
 mod query;
-use crate::process_host::registry::DOCUMENT;
+use crate::components::editor::dialog::Dialog as EditorDialog;
 use crate::session::window_launch::{WindowApplication, WindowOwner};
 use crate::session::*;
 use platform::management::*;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tundra_sdk::App as ManagementApp;
-use tundra_sdk::document::dialog::Dialog as EditorDialog;
 use tundra_sdk::management::{
     Application, Effect as AppEffect, Event as AppEvent, ListCommand, RecordKey,
 };
@@ -519,12 +519,12 @@ fn form_value_text(
     }
     if let FormPurpose::Configuration(action) = purpose
         && matches!(action.as_str(), "find" | "replace")
-        && let Some(key) = (DOCUMENT.search.option)(&field.id, value)
+        && let Some(key) = editor::search::option(&field.id, value)
     {
         return i18n::tr!(key);
     }
     if let FormPurpose::Configuration(action) = purpose
-        && let Some(dialog) = (DOCUMENT.dialog.from_id)(action)
+        && let Some(dialog) = editor::dialog::Dialog::from_id(action)
     {
         return dialog.value_label(value);
     }
@@ -1022,7 +1022,7 @@ impl ShellSession {
         if visible {
             if let Some(draft) = self.pages.management.management_state.pending_draft.take() {
                 changed = true;
-                self.begin_config_editor((DOCUMENT.config.from_draft)(draft));
+                self.begin_config_editor(editor::config::from_draft(draft));
             }
         }
         if !visible {
@@ -1705,7 +1705,7 @@ impl ShellSession {
             heading.push(i18n::tr!("selection-count", count = selection.len()));
         }
         let file_list = matches!(s.form.as_ref().map(|form| &form.purpose),
-            Some(FormPurpose::Configuration(action)) if (DOCUMENT.dialog.from_id)(action).is_some_and(EditorDialog::is_file_list));
+            Some(FormPurpose::Configuration(action)) if editor::dialog::Dialog::from_id(action).is_some_and(EditorDialog::is_file_list));
         let file_labels = file_list.then(|| {
             self.editor_documents()
                 .map(|(id, doc)| {
@@ -1880,15 +1880,15 @@ impl ShellSession {
                     }
                     ui::ManagementForm {
                     cancel_label:match &f.purpose{FormPurpose::Scheduled(wizard)=>wizard.back_label(),_=>None},
-                    dismiss_only: matches!(&f.purpose, FormPurpose::Configuration(action) if (DOCUMENT.dialog.from_id)(action).is_some_and(EditorDialog::dismiss_only)),
+                    dismiss_only: matches!(&f.purpose, FormPurpose::Configuration(action) if editor::dialog::Dialog::from_id(action).is_some_and(EditorDialog::dismiss_only)),
                     submit_label: Some(match &f.purpose {
                         FormPurpose::Scheduled(wizard)=>wizard.submit_label(),
                         FormPurpose::Action(action,_)=>s.action_label(action),
-                        FormPurpose::Configuration(action) if action.starts_with("edit-") => match (DOCUMENT.dialog.from_id)(action) {
+                        FormPurpose::Configuration(action) if action.starts_with("edit-") => match editor::dialog::Dialog::from_id(action) {
                             Some(dialog) => dialog.submit_label(),
                             _ => i18n::tr!("management-form-apply"),
                         },
-                        FormPurpose::Configuration(action)=>(DOCUMENT.config.submit_label)(action),
+                        FormPurpose::Configuration(action)=>editor::config::submit_label(action),
                         _=>i18n::tr!("management-form-submit"),
                     }),
                     submit_disabled,

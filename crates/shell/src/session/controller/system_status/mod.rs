@@ -85,7 +85,7 @@ impl ShellSession {
         let entry = self
             .window_owner
             .template_entry(WindowApplication::SystemStatus);
-        if self.route_window_launch(WindowLaunch::App(entry)) {
+        if self.route_window_launch(WindowLaunch::Builtin(entry)) {
             return;
         }
         if self
@@ -186,7 +186,7 @@ impl ShellSession {
     }
 
     fn system_status_monitor_enabled(&self) -> bool {
-        (!self.window_owner.is_app()
+        (!self.window_owner.is_view()
             || self
                 .window_owner
                 .owns_template(WindowApplication::SystemStatus))
