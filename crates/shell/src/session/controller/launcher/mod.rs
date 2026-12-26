@@ -396,7 +396,7 @@ impl ShellSession {
                         id,
                         confirmed,
                         new_session,
-                        &config,
+                        config,
                         platform::native_platform().as_ref(),
                     );
                 }) {
@@ -405,7 +405,7 @@ impl ShellSession {
             } else {
                 match storage.load_config() {
                     Ok(config) => {
-                        self.resolve_saved_launch(id, confirmed, new_session, &config, platform)
+                        self.resolve_saved_launch(id, confirmed, new_session, config, platform)
                     }
                     Err(error) => self.notify_page_error(
                         launch_service::LauncherError::from(error)
@@ -537,22 +537,14 @@ impl ShellSession {
         self.finish_launcher_effect(effect, launcher_id, new_session, platform);
     }
 
-    pub(in crate::session) fn resolve_saved_launch(
+    fn finish_saved_launch(
         &mut self,
         id: String,
-        confirmed: bool,
         new_session: bool,
-        config: &storage::StorageConfig,
+        result: Result<LauncherEffect, launch_service::LauncherError>,
         platform: &dyn Platform,
     ) {
-        match self.launcher_controller().resolve_launch(
-            None,
-            &id,
-            self.auth_session(),
-            platform,
-            config,
-            confirmed,
-        ) {
+        match result {
             Ok(LauncherEffect::None) => {
                 if let Some(Effect::Invalid(message)) =
                     self.launcher_grid().update(Event::LaunchDenied).pop()

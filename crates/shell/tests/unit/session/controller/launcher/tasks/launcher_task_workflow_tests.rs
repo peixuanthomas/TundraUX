@@ -36,7 +36,7 @@ fn a_refresh_for_the_old_target_cannot_replace_an_edited_command_status() {
         Ok(LauncherItemStatus::Missing),
         Err("old file error".into()),
     ] {
-        state.apply_launcher_refresh_event(LauncherRefreshEvent::ItemChecked {
+        state.apply_launcher_event(LauncherEvent::ItemChecked {
             request_id: 1,
             entry: original.clone(),
             result,
@@ -47,7 +47,7 @@ fn a_refresh_for_the_old_target_cannot_replace_an_edited_command_status() {
         );
         assert!(state.app.launcher_state().unwrap().error.is_none());
     }
-    state.apply_launcher_refresh_event(LauncherRefreshEvent::ItemChecked {
+    state.apply_launcher_event(LauncherEvent::ItemChecked {
         request_id: 1,
         entry: edited,
         result: Ok(LauncherItemStatus::Ready),
@@ -140,7 +140,7 @@ fn managed_refresh_publishes_presence_results() {
     while std::time::Instant::now() < deadline && !finished {
         for event in runtime.drain_events() {
             match event {
-                LauncherRefreshEvent::ItemChecked {
+                LauncherEvent::ItemChecked {
                     request_id: event_request_id,
                     entry,
                     result,
@@ -149,7 +149,7 @@ fn managed_refresh_publishes_presence_results() {
                     assert_eq!(entry.id, "program");
                     status = Some(result.expect("presence result"));
                 }
-                LauncherRefreshEvent::Finished {
+                LauncherEvent::Finished {
                     request_id: event_request_id,
                     error,
                 } => {
@@ -157,6 +157,7 @@ fn managed_refresh_publishes_presence_results() {
                     assert_eq!(error, None);
                     finished = true;
                 }
+                LauncherEvent::Resolved { .. } => panic!("unexpected launch"),
             }
         }
         if !finished {
@@ -196,7 +197,7 @@ fn covered_launcher_receives_its_result_but_closed_and_old_session_results_are_d
         crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState::default())),
         Instant::now(),
     );
-    state.deliver_launcher_refresh_event(LauncherRefreshEvent::Finished {
+    state.deliver_launcher_event(LauncherEvent::Finished {
         request_id: 900,
         error: Some("first only".into()),
     });
@@ -221,7 +222,7 @@ fn covered_launcher_receives_its_result_but_closed_and_old_session_results_are_d
         crate::host_state::SessionCommand::SetLauncherState(Some(LauncherState::default())),
         Instant::now(),
     );
-    state.deliver_launcher_refresh_event(LauncherRefreshEvent::Finished {
+    state.deliver_launcher_event(LauncherEvent::Finished {
         request_id: 901,
         error: Some("late closed page".into()),
     });
@@ -235,7 +236,7 @@ fn covered_launcher_receives_its_result_but_closed_and_old_session_results_are_d
         TaskControl::new(|| {}, || true),
     );
     state.tasks.reset();
-    state.deliver_launcher_refresh_event(LauncherRefreshEvent::Finished {
+    state.deliver_launcher_event(LauncherEvent::Finished {
         request_id: 902,
         error: Some("old login".into()),
     });

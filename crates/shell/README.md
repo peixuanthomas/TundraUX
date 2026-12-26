@@ -183,7 +183,7 @@ Home and Launcher use UI grid measurements for scrollbar and drag input. The hos
 
 For a saved executable the host checks the current record with the launch service, asks the registered Launcher App for its decision, and presents the localized prompt returned by the App.
 
-Opening a saved Launcher entry reads the current configuration asynchronously from SessionServices. The request stays with the original login and page. An immediate launch after saving a new command does not depend on the periodic update.
+Opening a saved Launcher entry reads the current configuration asynchronously from SessionServices. A managed worker checks the executable and working directory. Shell discards stale results when the user signs out, closes the page, or changes the saved target. A newly saved command can launch immediately before the next periodic update.
 
 AppHost prepares the visible icon pixels for Home and Launcher. Setup previews use the same path. Shell encodes the returned pixels for the terminal. Without image support, or with text icons selected, the controls keep their text drawings.
 

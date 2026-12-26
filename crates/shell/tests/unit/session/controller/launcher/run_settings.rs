@@ -101,6 +101,15 @@ impl Fixture {
         );
     }
 
+    fn start_shell_launcher(&mut self) {
+        self.state.window_owner = crate::session::window_launch::WindowOwner::Shell;
+        self.state.reset_navigation(ShellScreen::Home);
+        self.state.launcher_task_runtime = Some(ShellLauncherTaskRuntime::new_managed(
+            Arc::from(platform::native_platform()),
+            default_editor_watchdog().unwrap(),
+        ));
+    }
+
     fn input(&mut self, input: InputEvent) {
         self.state.apply_input_with_platform(input, &self.platform);
     }
@@ -340,18 +349,32 @@ fn custom_launcher_entry_can_be_added_to_home_without_changing_its_definition() 
     );
 }
 
+fn receive_launch(state: &mut ShellSession) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !state.poll_launcher_background_tasks() {
+        assert!(Instant::now() < deadline, "Launcher check did not finish");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn shell_resolves_the_saved_command_from_the_reply_even_if_its_snapshot_is_stale() {
     let mut fixture = Fixture::new();
     fixture.make_custom();
-    fixture.state.window_owner = crate::session::window_launch::WindowOwner::Shell;
-    fixture.state.reset_navigation(ShellScreen::Home);
+    fixture.start_shell_launcher();
     let storage = fixture.state.storage_manager.clone().unwrap();
     let mut latest = storage.load_config().unwrap();
+    latest.session_revision = Some(10);
     latest.launcher.entries[0].custom.as_mut().unwrap().command = "printf just-saved".into();
-    fixture
-        .state
-        .resolve_saved_launch("tui".into(), false, false, &latest, &fixture.platform);
+    fixture.state.resolve_saved_launch(
+        "tui".into(),
+        false,
+        false,
+        latest.clone(),
+        &fixture.platform,
+    );
+    assert!(fixture.state.window_launches.is_empty());
+    receive_launch(&mut fixture.state);
     assert!(matches!(
         fixture.state.window_launches.pop_front(),
         Some(WindowRequest::Open {
@@ -362,8 +385,59 @@ fn shell_resolves_the_saved_command_from_the_reply_even_if_its_snapshot_is_stale
     latest.launcher.entries.clear();
     fixture
         .state
-        .resolve_saved_launch("tui".into(), false, false, &latest, &fixture.platform);
+        .resolve_saved_launch("tui".into(), false, false, latest, &fixture.platform);
+    receive_launch(&mut fixture.state);
     assert!(fixture.state.window_launches.is_empty());
+}
+
+#[test]
+fn saved_file_launch_waits_for_the_worker_and_rejects_removed_targets_and_old_logins() {
+    let mut fixture = Fixture::new();
+    fixture.start_shell_launcher();
+    let state = &mut fixture.state;
+    let mut config = state
+        .storage_manager
+        .as_ref()
+        .unwrap()
+        .load_config()
+        .unwrap();
+    config.session_revision = Some(10);
+    let entry = &mut config.launcher.entries[0];
+    std::fs::write(&entry.path, b"test program").unwrap();
+    entry.terminal = Some(storage::LauncherTerminalSettings {
+        working_directory: Some(fixture.root.to_string_lossy().into_owned()),
+        ..Default::default()
+    });
+    let check = |state: &mut ShellSession| {
+        state.resolve_saved_launch("tui".into(), false, true, config.clone(), &fixture.platform);
+        assert!(state.window_launches.is_empty());
+    };
+    check(state);
+    receive_launch(state);
+    assert!(matches!(
+        state.window_launches.pop_front(),
+        Some(WindowRequest::Open {
+            launch: WindowLaunch::CommandLine { launcher_id: Some(id), .. },
+            new_session: true,
+        }) if id == "tui"
+    ));
+
+    check(state);
+    let mut removed = config.clone();
+    removed.session_revision = Some(11);
+    removed.launcher.entries.clear();
+    state.replace_storage_config(removed);
+    receive_launch(state);
+    assert!(state.window_launches.is_empty());
+
+    state.replace_storage_config(config.clone());
+    check(state);
+    state.app.dispatch_at(
+        crate::host_state::SessionCommand::SetAuthSession(None),
+        Instant::now(),
+    );
+    receive_launch(state);
+    assert!(state.window_launches.is_empty());
 }
 
 #[test]

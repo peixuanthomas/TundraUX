@@ -1,6 +1,55 @@
 use crate::session::*;
+
 #[derive(Debug)]
-pub(in crate::session) enum LauncherRefreshEvent {
+struct SavedLaunch {
+    id: String,
+    confirmed: bool,
+    new_session: bool,
+    auth: Option<AuthSession>,
+    language: Arc<i18n::LanguageSnapshot>,
+    config: storage::StorageConfig,
+    controller: LauncherController,
+}
+
+impl SavedLaunch {
+    fn resolve(
+        &self,
+        platform: &dyn Platform,
+    ) -> Result<LauncherEffect, launch_service::LauncherError> {
+        let _language = i18n::enter_snapshot(self.language.clone());
+        self.controller.resolve_launch(
+            None,
+            &self.id,
+            self.auth.as_ref(),
+            platform,
+            &self.config,
+            self.confirmed,
+        )
+    }
+
+    fn current(&self, state: &ShellSession) -> bool {
+        if state.auth_session() != self.auth.as_ref() {
+            return false;
+        }
+        // A newly saved command can arrive before the periodic configuration snapshot.
+        let current = state.app.storage_config();
+        if current.session_revision <= self.config.session_revision {
+            return true;
+        }
+        let entries = &self.config.launcher.entries;
+        let saved = entries.iter().find(|entry| entry.id == self.id);
+        current.command_line == self.config.command_line
+            && state.current_launcher_entry(&self.id) == saved
+    }
+}
+
+enum LauncherCheck {
+    Refresh(Vec<storage::LauncherEntryRecord>),
+    Launch(Box<SavedLaunch>),
+}
+
+#[derive(Debug)]
+enum LauncherEvent {
     ItemChecked {
         request_id: u64,
         entry: storage::LauncherEntryRecord,
@@ -10,14 +59,18 @@ pub(in crate::session) enum LauncherRefreshEvent {
         request_id: u64,
         error: Option<i18n::LocalizedText>,
     },
+    Resolved {
+        request_id: u64,
+        launch: Box<SavedLaunch>,
+        result: Result<LauncherEffect, launch_service::LauncherError>,
+    },
 }
 
 pub(in crate::session) struct ShellLauncherTaskShared {
     pub(in crate::session) platform: std::sync::Arc<dyn Platform>,
     pub(in crate::session) task_group: watchdog::ManagedTaskGroup,
-    pub(in crate::session) event_tx: platform::task_events::Sender<LauncherRefreshEvent>,
-    pub(in crate::session) event_rx:
-        std::sync::Mutex<std::sync::mpsc::Receiver<LauncherRefreshEvent>>,
+    event_tx: platform::task_events::Sender<LauncherEvent>,
+    event_rx: std::sync::Mutex<std::sync::mpsc::Receiver<LauncherEvent>>,
     pub(in crate::session) workers:
         std::sync::Mutex<std::collections::BTreeMap<u64, watchdog::ManagedThreadHandle<()>>>,
     pub(in crate::session) next_request_id: std::sync::atomic::AtomicU64,
@@ -58,7 +111,7 @@ impl Eq for ShellLauncherTaskRuntime {}
 
 pub(in crate::session) static NEXT_LAUNCHER_RUNTIME_ID: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(1);
-pub(in crate::session) const MAX_CONCURRENT_LAUNCHER_REFRESHES: usize = 2;
+pub(in crate::session) const MAX_CONCURRENT_LAUNCHER_CHECKS: usize = 2;
 
 impl ShellLauncherTaskRuntime {
     pub(in crate::session) fn new_managed(
@@ -87,6 +140,10 @@ impl ShellLauncherTaskRuntime {
         &self,
         entries: Vec<storage::LauncherEntryRecord>,
     ) -> Result<u64, i18n::LocalizedText> {
+        self.start(LauncherCheck::Refresh(entries))
+    }
+
+    fn start(&self, check: LauncherCheck) -> Result<u64, i18n::LocalizedText> {
         use std::sync::atomic::Ordering;
 
         let mut workers = self.shared.workers.lock().map_err(|_| {
@@ -94,7 +151,8 @@ impl ShellLauncherTaskRuntime {
                 "shell-launcher-refresh-task-registry-is-unavailable"
             ))
         })?;
-        if workers.len() >= MAX_CONCURRENT_LAUNCHER_REFRESHES {
+        workers.retain(|_, worker| !worker.is_finished());
+        if workers.len() >= MAX_CONCURRENT_LAUNCHER_CHECKS {
             return Err(i18n::LocalizedText::from(i18n::msg!(
                 "shell-previous-launcher-refreshes-are-still-finishing"
             )));
@@ -104,45 +162,58 @@ impl ShellLauncherTaskRuntime {
             .next_request_id
             .fetch_add(1, Ordering::Relaxed)
             .max(1);
-        let task_id = watchdog::TaskId::new(format!("refresh-{}", request_id % 64))
+        let task_id = watchdog::TaskId::new(format!("check-{}", request_id % 64))
             .map_err(|error| format!("invalid Launcher refresh task: {error}"))?;
         let platform = std::sync::Arc::clone(&self.shared.platform);
         let events = self.shared.event_tx.clone();
+        let mut check = Some(check);
         let worker = self
             .shared
             .task_group
             .spawn_thread_with_cancellation(watchdog::TaskSpec::one_shot(task_id), move |cancel| {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    for entry in &entries {
+                    let entries = match check.take().expect("one-shot Launcher check") {
+                        LauncherCheck::Refresh(entries) => entries,
+                        LauncherCheck::Launch(launch) => {
+                            let result = launch.resolve(platform.as_ref());
+                            return LauncherEvent::Resolved {
+                                request_id,
+                                launch,
+                                result,
+                            };
+                        }
+                    };
+                    for entry in entries {
                         if cancel.is_cancelled() {
                             break;
                         }
                         let result =
-                            launch_service::verify_launcher_entry(entry, platform.as_ref())
+                            launch_service::verify_launcher_entry(&entry, platform.as_ref())
                                 .map_err(|error| {
                                     i18n::LocalizedText::from(error.localized().message)
                                 });
                         if events
-                            .send(LauncherRefreshEvent::ItemChecked {
+                            .send(LauncherEvent::ItemChecked {
                                 request_id,
-                                entry: entry.clone(),
+                                entry,
                                 result,
                             })
                             .is_err()
                         {
-                            return;
+                            break;
                         }
+                    }
+                    LauncherEvent::Finished {
+                        request_id,
+                        error: None,
                     }
                 }));
                 match result {
-                    Ok(()) => {
-                        let _ = events.send(LauncherRefreshEvent::Finished {
-                            request_id,
-                            error: None,
-                        });
+                    Ok(event) => {
+                        let _ = events.send(event);
                     }
                     Err(payload) => {
-                        let _ = events.send(LauncherRefreshEvent::Finished {
+                        let _ = events.send(LauncherEvent::Finished {
                             request_id,
                             error: Some(i18n::LocalizedText::from(i18n::msg!(
                                 "shell-launcher-refresh-worker-panicked"
@@ -183,7 +254,7 @@ impl ShellLauncherTaskRuntime {
         )
     }
 
-    pub(in crate::session) fn drain_events(&self) -> Vec<LauncherRefreshEvent> {
+    fn drain_events(&self) -> Vec<LauncherEvent> {
         let Ok(receiver) = self.shared.event_rx.lock() else {
             return Vec::new();
         };
@@ -197,6 +268,37 @@ impl ShellLauncherTaskRuntime {
 }
 
 impl ShellSession {
+    pub(in crate::session) fn resolve_saved_launch(
+        &mut self,
+        id: String,
+        confirmed: bool,
+        new_session: bool,
+        config: storage::StorageConfig,
+        platform: &dyn Platform,
+    ) {
+        let launch = SavedLaunch {
+            id,
+            confirmed,
+            new_session,
+            config,
+            auth: self.auth_session().cloned(),
+            language: self.language.clone(),
+            controller: self.launcher_controller(),
+        };
+        let Some(runtime) = self.launcher_task_runtime.as_ref() else {
+            let result = launch.resolve(platform);
+            self.finish_saved_launch(launch.id, new_session, result, platform);
+            return;
+        };
+        match runtime.start(LauncherCheck::Launch(Box::new(launch))) {
+            Ok(request) => {
+                let control = runtime.task_control(request).without_history();
+                self.register_page_task(TaskDomain::Launcher, request, TaskClass::Query, control);
+            }
+            Err(error) => self.notify_page_error(error),
+        }
+    }
+
     pub(in crate::session) fn poll_launcher_background_tasks(&mut self) -> bool {
         let events = self
             .launcher_task_runtime
@@ -205,27 +307,40 @@ impl ShellSession {
             .unwrap_or_default();
         let changed = !events.is_empty();
         for event in events {
-            self.deliver_launcher_refresh_event(event);
+            self.deliver_launcher_event(event);
         }
         changed
     }
 
-    fn deliver_launcher_refresh_event(&mut self, event: LauncherRefreshEvent) {
+    fn deliver_launcher_event(&mut self, event: LauncherEvent) {
         let (request, done) = match &event {
-            LauncherRefreshEvent::ItemChecked { request_id, .. } => (*request_id, false),
-            LauncherRefreshEvent::Finished { request_id, .. } => (*request_id, true),
+            LauncherEvent::ItemChecked { request_id, .. } => (*request_id, false),
+            LauncherEvent::Finished { request_id, .. }
+            | LauncherEvent::Resolved { request_id, .. } => (*request_id, true),
         };
         if let Some(TaskOwner::Page(owner)) = self.tasks.owner(TaskDomain::Launcher, request) {
-            self.with_page_context(owner, |session| session.apply_launcher_refresh_event(event));
+            self.with_page_context(owner, |session| session.apply_launcher_event(event));
         }
         if done {
             self.tasks.complete(TaskDomain::Launcher, request);
         }
     }
 
-    fn apply_launcher_refresh_event(&mut self, event: LauncherRefreshEvent) {
+    fn apply_launcher_event(&mut self, event: LauncherEvent) {
         match event {
-            LauncherRefreshEvent::ItemChecked {
+            LauncherEvent::Resolved { launch, result, .. } if launch.current(self) => {
+                let runtime = self
+                    .launcher_task_runtime
+                    .clone()
+                    .expect("launch task owner");
+                self.finish_saved_launch(
+                    launch.id,
+                    launch.new_session,
+                    result,
+                    runtime.shared.platform.as_ref(),
+                );
+            }
+            LauncherEvent::ItemChecked {
                 request_id,
                 entry,
                 result,
@@ -253,7 +368,7 @@ impl ShellSession {
                     }
                 });
             }
-            LauncherRefreshEvent::Finished { request_id, error }
+            LauncherEvent::Finished { request_id, error }
                 if self.pages.launcher.launcher_refresh_request == Some(request_id) =>
             {
                 self.pages.launcher.launcher_refresh_request = None;
