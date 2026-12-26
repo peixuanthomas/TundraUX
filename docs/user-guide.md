@@ -37,6 +37,7 @@ Home starts with **Explorer**, **Launcher**, **Browser**, **Settings**, and **Pa
 | Open the power menu or Tasks | Click the title at the top left of any page, or press **Esc** on idle Home. Choose **Tasks** to see running work. **Esc** closes the menu. |
 | Minimize, restore, or close | Use the window frame's **Minimize** or **Close** button. In the bottom window bar, click a title to focus or restore it, or click its **×** button to close it normally. |
 | Split the workspace | Choose **Split → Left/right** or **Top/bottom**, then pick an app or a minimized window. Cancel the chooser to undo that split. Repeat where space permits, up to four panes. |
+| Resize split windows | Hold the left mouse button in the gap between windows and drag. The outlines follow the pointer. Release to apply the size or press **Esc** to cancel. |
 | Swap two windows | Hold the left mouse button on a window title and drag it to another pane. The original window dims. Release over the highlighted pane to swap the two windows, or press **Esc** to cancel. Dragging A onto C changes A B C to C B A. |
 | Make a pane full screen | Choose **Split → Full screen**. Other panes minimize and remain available in the window bar. |
 | Open another instance | Use **New session** when available in the entry or window menu. Opening an existing app normally restores its current window. |
@@ -48,6 +49,8 @@ Press **Ctrl+Q** to close the focused window. Unsaved edits and running commands
 Outside the editor canvas and native terminal areas, press **Ctrl+W**, release it, then press a second key: **v** / **s** split, **arrows** or **h/j/k/l** change focus, **o** makes the pane full screen, **b** minimizes, **w** lists windows, **n** opens notifications, and **q** closes normally. **Ctrl+W** followed by **Shift+X** force stops the window and can lose unsaved work. Use the frame buttons when the app itself handles Ctrl+W.
 
 For three portrait windows, choose **Split → Left/right** or press **Ctrl+W** then **v**, pick an app, then repeat from either pane. The new pane opens immediately to its right. At 146 × 48, each window is 48 columns wide with 46 × 44 cells for its app.
+
+In a 2×2 grid, drag the vertical gap in one row to change just that row’s widths, or the horizontal gap in one column to change just that column’s heights. If the two gaps no longer line up, drag one back toward the other. It snaps into place within one cell. Once aligned, you can resize in either direction again.
 
 With the default 46 × 16 content minimum per pane, left/right needs 108 × 20 cells and three columns need 146 × 20. At 108 × 39 you can split a pair top/bottom on one side for a T layout or on both sides for a 2×2 grid. A child application can ask for more space. Enlarge the terminal to show panes hidden by a resize or to bring back a pending save confirmation. See [all window controls](../crates/shell/README.md#windows) and the [on-screen keyboard](../crates/shell/docs/session.md#on-screen-keyboard-for-aa-and-command-line).
 

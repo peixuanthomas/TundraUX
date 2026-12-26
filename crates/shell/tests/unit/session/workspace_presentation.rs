@@ -124,6 +124,126 @@ fn three_windows(second: WorkspaceSplitMode) -> Workspace {
 }
 
 #[test]
+fn divider_drag_only_previews_frames_until_release_and_never_activates_the_drop() {
+    let mut state = shell_state();
+    let left = PointerButton::Left;
+    for capabilities in [
+        ui::RenderCapabilities::default(),
+        ui::RenderCapabilities::ansi(),
+    ] {
+        let mut ws = three_windows(WorkspaceSplitMode::TopBottom);
+        for id in ws.selection.visible() {
+            let frame = app_frame(&ws, id, "VISIBLE");
+            ws.receive(id, AppToShell::Frame(frame), &mut state)
+                .unwrap();
+        }
+        let context = ui::RenderContext::from_theme(
+            &ui::TundraTheme::default(),
+            Default::default(),
+            capabilities,
+        );
+        let mut terminal = Terminal::new(TestBackend::new(146, 48)).unwrap();
+        let mut draw =
+            |ws: &mut Workspace| render(ws, &mut terminal, &context, None, &mut HashMap::new());
+        let before = draw(&mut ws);
+        ws.did_present(&state, 0);
+        let generation = ws.generation;
+        let panes = ws.layout.panes.clone();
+        let gap = (panes[0].area.right(), 10);
+        assert!(
+            before
+                .nodes
+                .iter()
+                .any(|node| node.id.contains("workspace.divider.")
+                    && node.rect.x == gap.0
+                    && node.actions == ["drag"])
+        );
+        ws.input(&InputEvent::mouse_down(left, gap), &mut state)
+            .unwrap();
+        let close = panes[0].controls.close;
+        for point in [(85, 10), (close.x, close.y)] {
+            ws.input(&InputEvent::mouse_drag(left, point), &mut state)
+                .unwrap();
+            relayout(&mut ws, 146, 48);
+            let preview = draw(&mut ws);
+            assert_eq!(ws.generation, generation);
+            assert_eq!(ws.layout.panes, panes);
+            assert_eq!(ws.cursor_shape(), None);
+            assert_eq!(ws.back_action(), Some(BackAction::Cancel));
+            assert!(!preview.lines.join("").contains("VISIBLE"));
+            assert!(!preview.nodes.iter().any(|node| node.actionable));
+            assert!(
+                preview.lines[5]
+                    .chars()
+                    .nth(usize::from(point.0 - 1))
+                    .is_some_and(|c| !c.is_whitespace())
+            );
+            ws.did_present(&state, 0);
+        }
+        ws.input(&InputEvent::mouse_up(left, (close.x, close.y)), &mut state)
+            .unwrap();
+        relayout(&mut ws, 146, 48);
+        assert_eq!(ws.generation.0, generation.0 + 1);
+        assert_eq!(ws.layout.panes[0].area.right(), close.x);
+        assert_eq!(ws.input_focus, Some(SessionId(2)));
+        assert!(
+            ws.windows
+                .values()
+                .all(|w| w.close == CloseProgress::Idle && w.queued.is_empty())
+        );
+        let restored = draw(&mut ws);
+        assert_eq!(restored.lines.join("").matches("VISIBLE").count(), 3);
+        assert!(
+            restored
+                .nodes
+                .iter()
+                .filter(|node| node.name == "VISIBLE")
+                .all(|node| !node.actionable)
+        );
+        let id = SessionId(2);
+        let frame = app_frame(&ws, id, "FRESH");
+        ws.receive(id, AppToShell::Frame(frame), &mut state)
+            .unwrap();
+        assert!(
+            draw(&mut ws)
+                .nodes
+                .iter()
+                .any(|node| node.name == "FRESH" && node.actionable)
+        );
+    }
+}
+
+#[test]
+fn divider_drag_cancels_on_escape_focus_loss_and_resize() {
+    let mut state = shell_state();
+    let left = PointerButton::Left;
+    for event in [
+        InputEvent::key(InputKey::Escape),
+        InputEvent::FocusLost,
+        InputEvent::resize(147, 48),
+    ] {
+        let mut ws = three_windows(WorkspaceSplitMode::TopBottom);
+        let original = ws.selection.tree.clone();
+        let gap = (100, ws.layout.panes[1].area.bottom());
+        ws.input(&InputEvent::mouse_down(left, gap), &mut state)
+            .unwrap();
+        ws.input(&InputEvent::mouse_drag(left, (100, 28)), &mut state)
+            .unwrap();
+        assert!(ws.dragged_divider().is_some());
+        if let InputEvent::Resize { width, height } = event {
+            relayout(&mut ws, width, height);
+        } else {
+            ws.input(&event, &mut state).unwrap();
+        }
+        assert!(ws.capture.is_none());
+        ws.input(&InputEvent::mouse_up(left, (100, 28)), &mut state)
+            .unwrap();
+        assert_eq!(ws.selection.tree, original);
+        assert_eq!(ws.selection.focused(), Some(SessionId(2)));
+    }
+}
+
+#[test]
 fn title_drag_swaps_slots_and_follows_the_dragged_window_across_sizes() {
     let mut state = shell_state();
     let left = PointerButton::Left;

@@ -58,7 +58,8 @@ def main():
             smoke.write_events_while_draining_output(master, (value,), output, 5)
 
         def snapshot():
-            return smoke.control_snapshot(master, output, child, cli, env, timeout=15)
+            # Four large panes can take more than 500 ms to transfer on macOS.
+            return smoke.control_snapshot(master, output, child, cli, env, timeout=15, request_ms=2500)
 
         def until(predicate, timeout=15):
             deadline = time.monotonic() + timeout
@@ -80,6 +81,19 @@ def main():
 
         def titles(frame):
             return [node for node in frame["nodes"] if "workspace.title." in node["id"]]
+
+        def dividers(frame):
+            return [node for node in frame["nodes"] if "workspace.divider." in node["id"]]
+
+        def drag_divider(frame, index, dx, dy):
+            divider = dividers(frame)[index]
+            assert divider["actions"] == ["drag"]
+            x, y = smoke.control_position(frame, divider["id"])
+            x2, y2 = x + dx, y + dy
+            send(f"\x1b[<0;{x};{y}M\x1b[<32;{x2};{y2}M".encode())
+            until(lambda f: not titles(f) and not dividers(f))
+            send(f"\x1b[<0;{x2};{y2}m".encode())
+            return until(lambda f: len(titles(f)) == len(titles(frame)))
 
         def swap_panes(frame, source, target):
             slots = titles(frame)
@@ -258,6 +272,24 @@ def main():
             current = resize(217, 39, 4)
             assert any(node["id"].endswith(f"workspace.title.{focused_id}") and node["selected"] for node in titles(current))
             print("PASS: T layout, four independent panes, disabled actions, and resize restoration")
+
+            current = resize(180, 50, 4)
+            original = [node["rect"] for node in titles(current)]
+            assert len(dividers(current)) == 4
+            current = drag_divider(current, 0, 9, 0)
+            moved = [node["rect"] for node in titles(current)]
+            assert moved[2]["x"] == original[2]["x"] + 9
+            assert moved[1::2] == original[1::2] and len(dividers(current)) == 2
+            current = drag_divider(current, 0, -8, 0)
+            assert [node["rect"] for node in titles(current)] == original
+            assert len(dividers(current)) == 4
+            current = drag_divider(current, 2, 0, 3)
+            moved = [node["rect"] for node in titles(current)]
+            assert moved[1]["y"] == original[1]["y"] + 3
+            assert moved[2:] == original[2:]
+            assert smoke.selected_window(current) == focused_id
+            current = resize(217, 39, 4)
+            print("PASS: grid dividers resize one pair, snap back into alignment and unlock the other direction")
 
             tap(current, f"workspace.split.{focused_id}")
             current = until(lambda frame: any(node["id"].endswith(f"workspace.maximize.{focused_id}") for node in frame["nodes"]))

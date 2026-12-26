@@ -130,7 +130,14 @@ enum ChromeAction {
 enum PointerTarget {
     Pane(SessionId),
     PaneFrame(SessionId),
-    PaneTitle { id: SessionId, dragging: bool },
+    PaneTitle {
+        id: SessionId,
+        dragging: bool,
+    },
+    Divider {
+        divider: ui::WorkspaceDivider,
+        dragging: bool,
+    },
     WindowButton(SessionId, WorkspaceWindowAction),
     Taskbar(WorkspaceTaskbarAction),
     Overlay(Action),
@@ -416,7 +423,11 @@ impl Workspace {
     }
 
     pub(super) fn back_action(&self) -> Option<BackAction> {
-        if self.has_overlay() || self.prefix.pending() || self.dragged_window().is_some() {
+        if self.has_overlay()
+            || self.prefix.pending()
+            || self.dragged_window().is_some()
+            || self.dragged_divider().is_some()
+        {
             return Some(BackAction::Cancel);
         }
         let window = self.windows.get(&self.input_focus?)?;
@@ -524,7 +535,7 @@ impl Workspace {
     }
 
     pub(super) fn cursor_shape(&self) -> Option<CursorShape> {
-        if self.has_overlay() {
+        if self.has_overlay() || self.dragged_divider().is_some() {
             return None;
         }
         let window = self.windows.get(&self.input_focus?)?;

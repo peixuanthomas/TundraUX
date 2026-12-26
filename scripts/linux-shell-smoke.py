@@ -192,12 +192,12 @@ def signal_process_group(child: subprocess.Popen, signal_number: int) -> None:
         pass
 
 
-def control_snapshot(master, output, child, cli, env, timeout=5.0):
+def control_snapshot(master, output, child, cli, env, timeout=5.0, request_ms=500):
     deadline = time.monotonic() + timeout
     last = None
     while time.monotonic() < deadline:
         request = subprocess.Popen(
-            [str(cli), "ui", "snapshot", "--timeout", "500"],
+            [str(cli), "ui", "snapshot", "--timeout", str(request_ms)],
             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         try:

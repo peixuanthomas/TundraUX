@@ -45,7 +45,7 @@ The [web view](src/screens/browser/page.rs) preserves a typed address during sta
 | [`motion`](src/motion.rs), [`surface_motion`](src/surface_motion.rs), [`spring`](src/spring.rs) | Timing and interpolation, surface and panel geometry during transitions, and shared spring helpers |
 | [`table_sort`](src/table_sort.rs) | Shared sort state, header geometry and drawing, and cell comparison |
 | [`automation`](src/automation.rs) | Captures control trees, bounds, sensitive masks, and visible text from actual rendered frames. |
-| [`workspace/`](src/workspace/) | `tree` stores splits; `layout` calculates pane geometry; `chrome`, `panel`, `split_menu`, and `taskbar` draw global window controls. `frame` translates and clips AppHost frame data. |
+| [`workspace/`](src/workspace/) | `tree` stores splits. `layout` calculates pane geometry and `resize` handles divider positions and previews. `chrome`, `panel`, `split_menu`, and `taskbar` draw global window controls. `frame` translates and clips AppHost frame data. |
 | [`editor_media`](src/editor_media.rs), [`terminal_images`](src/terminal_images.rs) | Detect and prepare graphics and fallbacks; crop, cache, and place images from the child terminal. |
 | [`assets/`](src/assets/) | Accesses the shared application icon catalog and setup preview assets. See [asset sources](assets/README.md) for the included icons and timezone map. |
 | [`ui_test`](src/ui_test.rs) | Provides the renderer and sample data for the shared controls demo. |
@@ -97,6 +97,8 @@ The title at the left opens the power menu, which includes Tasks. Its list of ac
 Each app window has a complete frame with **Minimize**, **Split**, and **Close** controls. In full color, all three controls brighten their background on hover and brighten it further when pressed. Close keeps a readable red label. The Split menu offers left/right, top/bottom, and full screen, with unavailable actions disabled. Full screen retains only the chosen pane and minimizes the others. Window controls, rendering, automation, and hit testing share the same geometry.
 
 In split layouts, window titles expose click and drag actions. During a drag, the source pane dims and the pane under the pointer gets a high-contrast accent frame. Truecolor terminals also tint the target's background.
+
+[Workspace dividers](src/workspace/resize.rs) use the gaps between pane frames for pointer input, hover and automation. The outline preview and committed layout share the same minimum sizes and one-cell snap distance. Grid segments move independently along one axis until they line up again. Split proportions belong to slots and survive a title swap or a temporary reduction in terminal size.
 
 The window bar uses the full bottom row except for the width of the screen-keyboard button when it is visible. Click an entry's title to restore its window or its × button to close it. Right-click opens the window menu. Arrows scroll the bar when its titles cannot all fit.
 

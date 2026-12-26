@@ -308,6 +308,8 @@ Repeat **Left/right** from either pane to make three equal columns. The new pane
 
 Drag a window by its title and release inside another pane to swap their positions. Each pane keeps its size and focus follows the dragged window. A short window can trade places with a full-height window in a T layout. Pressing Esc, resizing the terminal, losing focus or releasing outside another pane cancels the drag.
 
+Drag the gap between split windows to resize them. Shell draws outlines during the drag and sends the new viewport sizes only on release. It keeps keyboard focus in the original window. Esc, terminal resize and loss of focus cancel the drag. A 2×2 grid resizes one row or column at a time. Align the two divider segments to switch directions.
+
 A new window opened from another app uses the first unfocused pane in layout order when the workspace is split. In a single pane, Shell tries left/right, then top/bottom, then temporarily replaces the current window. Closing or minimizing the new window restores the covered pane and returns focus to the app that opened it.
 
 Editor uses the shared Explorer page for Open, first save and Save As. Esc cancels the picker and returns to the requesting document. Its draft stays attached to the original page. The picker has no separate taskbar item and leaves neighboring panes in place. In **Go to File**, Shell draws each document’s name and unsaved marker and selects it by page ID.

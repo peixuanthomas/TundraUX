@@ -1,6 +1,6 @@
 use workspace_protocol::SessionId;
 
-use super::WorkspaceSplitMode;
+use super::{WorkspaceSplitMode, layout::SplitSizes};
 
 /// The requested grid or row of up to three windows survives size-driven hiding.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -8,6 +8,7 @@ pub enum WorkspaceTree {
     Window(SessionId),
     Split {
         axis: WorkspaceSplitMode,
+        sizes: SplitSizes,
         first: Box<Self>,
         second: Box<Self>,
     },
@@ -32,6 +33,7 @@ impl WorkspaceTree {
                 axis,
                 first,
                 second,
+                ..
             } => {
                 let (a, b) = first.dimensions();
                 let (c, d) = second.dimensions();
@@ -95,9 +97,11 @@ impl WorkspaceTree {
                 axis,
                 first,
                 second,
+                sizes,
             } => match (first.retain(ids), second.retain(ids)) {
                 (Some(first), Some(second)) => Some(Self::Split {
                     axis: *axis,
+                    sizes: sizes.retained(&first, &second),
                     first: Box::new(first),
                     second: Box::new(second),
                 }),
@@ -118,6 +122,9 @@ impl WorkspaceTree {
 
     pub fn restore(&self, previous: &Self, id: SessionId) -> Option<Self> {
         let (axis, before, sibling) = previous.placement(id)?;
+        if previous.without(id).as_ref() == Some(self) {
+            return Some(previous.clone());
+        }
         self.with_neighbor(&sibling, id, axis, before)
     }
 
@@ -142,6 +149,7 @@ impl WorkspaceTree {
             axis,
             first,
             second,
+            ..
         } = self
         else {
             return None;
@@ -162,7 +170,14 @@ impl WorkspaceTree {
         axis: WorkspaceSplitMode,
         before: bool,
     ) -> bool {
-        if self == sibling {
+        // A pair can be resized while the full-length pane of a T is minimized.
+        let same_slot = match (&*self, sibling) {
+            (Self::Split { axis: a, .. }, Self::Split { axis: b, .. }) => {
+                a == b && self.ids() == sibling.ids()
+            }
+            _ => self == sibling,
+        };
+        if same_slot {
             let (first, second) = if before {
                 (Self::Window(id), self.clone())
             } else {
@@ -170,6 +185,7 @@ impl WorkspaceTree {
             };
             *self = Self::Split {
                 axis,
+                sizes: SplitSizes::default(),
                 first: Box::new(first),
                 second: Box::new(second),
             };

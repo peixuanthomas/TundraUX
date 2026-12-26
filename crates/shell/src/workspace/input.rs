@@ -56,7 +56,7 @@ impl Workspace {
             self.prefix.clear();
             return Ok(false);
         }
-        if self.title_gesture(input) {
+        if self.split_gesture(input) {
             return Ok(true);
         }
         if state.power_title_pointer(input) {
@@ -395,15 +395,31 @@ impl Workspace {
             .find(|pane| pane.id != source && pane.area.contains(point))
     }
 
-    fn title_gesture(&mut self, input: &InputEvent) -> bool {
+    pub(super) fn dragged_divider(&self) -> Option<ui::WorkspaceDivider> {
+        match self.capture?.target {
+            PointerTarget::Divider {
+                divider,
+                dragging: true,
+            } => Some(divider),
+            _ => None,
+        }
+    }
+
+    fn split_gesture(&mut self, input: &InputEvent) -> bool {
         let overlay = self.has_overlay();
         let Some(PointerCapture {
-            target: PointerTarget::PaneTitle { id, dragging },
+            target,
             button: PointerButton::Left,
             generation,
         }) = &mut self.capture
         else {
             return false;
+        };
+        let dragging = match target {
+            PointerTarget::PaneTitle { dragging, .. } | PointerTarget::Divider { dragging, .. } => {
+                dragging
+            }
+            _ => return false,
         };
         if *generation != self.generation || overlay {
             self.cancel_capture();
@@ -416,10 +432,23 @@ impl Workspace {
                     true
                 }
                 ui::MouseEventKind::Up(PointerButton::Left) if *dragging => {
-                    let id = *id;
+                    let target = *target;
                     self.capture = None;
-                    if let Some(target) = self.drop_target(id) {
-                        self.selection.swap(id, target.id);
+                    match target {
+                        PointerTarget::PaneTitle { id, .. } => {
+                            if let Some(target) = self.drop_target(id) {
+                                self.selection.swap(id, target.id);
+                            }
+                        }
+                        PointerTarget::Divider { divider, .. } => {
+                            if let Some(tree) = &mut self.selection.tree {
+                                divider.apply(&self.layout, mouse.coordinates(), tree);
+                                if let Some(layout) = self.chrome_layout {
+                                    self.relayout(layout.bounds, layout.main, false);
+                                }
+                            }
+                        }
+                        _ => unreachable!(),
                     }
                     true
                 }
@@ -501,22 +530,35 @@ impl Workspace {
                 .blocked_pane()
                 .and_then(|pane| self.frame_target(&pane, point));
         }
-        self.layout.panes.iter().find_map(|pane| {
-            if pane.content.contains(point.into()) {
-                let window = self.windows.get(&pane.id)?;
-                window
-                    .presented
-                    .as_ref()
-                    .filter(|frame| {
-                        !window.input_blocked
-                            && frame.layout == self.generation
-                            && frame.size == Size::new(pane.content.width, pane.content.height)
-                    })
-                    .map(|_| PointerTarget::Pane(pane.id))
-            } else {
-                self.frame_target(pane, point)
-            }
-        })
+        let Some(pane) = self
+            .layout
+            .panes
+            .iter()
+            .find(|p| p.area.contains(point.into()))
+        else {
+            return self
+                .layout
+                .dividers()
+                .into_iter()
+                .find(|divider| divider.area.contains(point.into()))
+                .map(|divider| PointerTarget::Divider {
+                    divider,
+                    dragging: false,
+                });
+        };
+        if !pane.content.contains(point.into()) {
+            return self.frame_target(pane, point);
+        }
+        let window = self.windows.get(&pane.id)?;
+        window
+            .presented
+            .as_ref()
+            .filter(|frame| {
+                !window.input_blocked
+                    && frame.layout == self.generation
+                    && frame.size == Size::new(pane.content.width, pane.content.height)
+            })
+            .map(|_| PointerTarget::Pane(pane.id))
     }
 
     fn frame_target(
@@ -752,7 +794,7 @@ impl Workspace {
 
     fn activate_pointer(&mut self, target: PointerTarget, state: &ShellSession) -> io::Result<()> {
         match target {
-            PointerTarget::Pane(_) => {}
+            PointerTarget::Pane(_) | PointerTarget::Divider { .. } => {}
             PointerTarget::PaneFrame(id) | PointerTarget::PaneTitle { id, .. } => {
                 self.selection.focus(id)
             }

@@ -94,7 +94,7 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `shell-messages.ftl` | Startup notice when the terminal only offers classic colors |
 | `ui-test.ftl` | One-character task feedback and labels for sample actions |
 | `music.ftl` | Shared playback labels for the notification panel and video controls |
-| `workspace.ftl` | Three-button window controls, incremental split menus, app/window search and grouping, minimum dimensions, close prompts, and watchdog CLI messages |
+| `workspace.ftl` | Window controls, width and height divider labels, incremental split menus, app/window search and grouping, minimum dimensions, close prompts, and watchdog CLI messages |
 | `update-progress.ftl` | Update stages and confirmation that an unchanged Vim engine is reused without rebuilding |
 | `browser.ftl` | Browser navigation, page controls, search, bookmarks, history, transfers and browser settings |
 | `browser-engine.ftl` | Browser installation, package verification, missing file repair and removal of a broken version record |

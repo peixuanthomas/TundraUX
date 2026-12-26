@@ -2,9 +2,11 @@ mod chrome;
 mod frame;
 mod layout;
 mod panel;
+mod resize;
 mod split_menu;
 mod taskbar;
 mod tree;
+pub use resize::WorkspaceDivider;
 pub use tree::WorkspaceTree;
 
 pub use chrome::{

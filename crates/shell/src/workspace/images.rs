@@ -70,7 +70,10 @@ impl Workspace {
             .iter()
             .find(|pane| Some(pane.id) == self.foreground())?;
         // Terminal scrolling moves whole rows, including any pane alongside this one.
-        if pane.content.width.checked_add(2)? != self.width || self.has_overlay() {
+        if pane.content.width.checked_add(2)? != self.width
+            || self.has_overlay()
+            || self.dragged_divider().is_some()
+        {
             return None;
         }
         let frame = self.windows.get(&pane.id)?.frame.as_ref()?;

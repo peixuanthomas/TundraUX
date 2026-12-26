@@ -6,7 +6,7 @@ use crate::{MIN_SHELL_TERMINAL_HEIGHT, MIN_SHELL_TERMINAL_WIDTH};
 use super::{WorkspaceTree, chrome::WorkspaceWindowControls};
 
 const PANE_FRAME: u16 = 2;
-const PANE_GAP: usize = 1;
+pub(super) const PANE_GAP: u16 = 1;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum WorkspaceSplitMode {
@@ -69,6 +69,7 @@ pub struct WorkspaceLayout {
     pub rows: usize,
     pub blocked: bool,
     pub size_needed: Size,
+    pub(super) minimum: Size,
     pub panes: Vec<WorkspacePaneLayout>,
 }
 
@@ -89,6 +90,7 @@ impl WorkspaceLayout {
             rows: limits.rows,
             blocked: !limits.single_fits,
             size_needed: limits.size_needed,
+            minimum: limits.minimum,
             panes: Vec::new(),
         };
         if result.blocked {
@@ -118,7 +120,7 @@ impl WorkspaceLayout {
                     }
                 }
                 if let Some(tree) = found {
-                    place(&tree, available, &mut result.panes);
+                    place(&tree, available, result.minimum, &mut result.panes);
                     break;
                 }
             }
@@ -143,49 +145,129 @@ impl WorkspaceLayout {
     }
 }
 
-fn place(tree: &WorkspaceTree, area: Rect, panes: &mut Vec<WorkspacePaneLayout>) {
-    match tree {
-        WorkspaceTree::Window(id) => panes.push(WorkspacePaneLayout::new(*id, area)),
-        // Splitting either side of a pair redistributes the entire row.
-        WorkspaceTree::Split { .. } if tree.dimensions() == (3, 1) => {
-            for (index, id) in tree.ids().into_iter().enumerate() {
-                let (x, width) = split_span(area.x, area.width, 3, index);
-                panes.push(WorkspacePaneLayout::new(
-                    id,
-                    Rect::new(x, area.y, width, area.height),
-                ));
-            }
+/// Retain the proportion the user chose, even if the terminal temporarily shrinks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SplitSizes {
+    pub(super) pair: Option<(u16, u16)>,
+    pub(super) columns: Option<[u16; 3]>,
+    pub(super) trailing: Option<(u16, u16)>,
+}
+
+impl SplitSizes {
+    pub(super) fn retained(mut self, first: &WorkspaceTree, second: &WorkspaceTree) -> Self {
+        if matches!(first, WorkspaceTree::Window(_)) || matches!(second, WorkspaceTree::Window(_)) {
+            self.trailing = None;
+        }
+        if matches!(
+            (first, second),
+            (WorkspaceTree::Window(_), WorkspaceTree::Window(_))
+        ) {
+            self.columns = None;
+        }
+        self
+    }
+}
+
+fn scale(part: u16, total: u16, available: u16) -> u16 {
+    ((u32::from(part) * u32::from(available) + u32::from(total / 2)) / u32::from(total)) as u16
+}
+
+fn place(tree: &WorkspaceTree, area: Rect, minimum: Size, panes: &mut Vec<WorkspacePaneLayout>) {
+    let (axis, first, second, sizes) = match tree {
+        WorkspaceTree::Window(id) => {
+            panes.push(WorkspacePaneLayout::new(*id, area));
+            return;
         }
         WorkspaceTree::Split {
             axis,
             first,
             second,
-        } => {
-            let (a, b) = match axis {
-                WorkspaceSplitMode::LeftRight => {
-                    let (x, width) = split_span(area.x, area.width, 2, 0);
-                    let (x2, width2) = split_span(area.x, area.width, 2, 1);
-                    (
-                        Rect::new(x, area.y, width, area.height),
-                        Rect::new(x2, area.y, width2, area.height),
-                    )
-                }
-                WorkspaceSplitMode::TopBottom => {
-                    let (y, height) = split_span(area.y, area.height, 2, 0);
-                    let (y2, height2) = split_span(area.y, area.height, 2, 1);
-                    (
-                        Rect::new(area.x, y, area.width, height),
-                        Rect::new(area.x, y2, area.width, height2),
-                    )
-                }
-            };
-            place(first, a, panes);
-            place(second, b, panes);
+            sizes,
+        } => (*axis, first, second, sizes),
+    };
+    if tree.dimensions() == (3, 1) {
+        let span = area.width - 2 * PANE_GAP;
+        let min = minimum.width;
+        let (left, right) = if let Some([a, b, c]) = sizes.columns {
+            let total = a + b + c;
+            let left = scale(a, total, span).clamp(min, span - 2 * min);
+            (left, scale(c, total, span).clamp(min, span - left - min))
+        } else {
+            (span.div_ceil(3), span / 3)
+        };
+        let mut x = area.x;
+        for (id, width) in tree
+            .ids()
+            .into_iter()
+            .zip([left, span - left - right, right])
+        {
+            panes.push(WorkspacePaneLayout::new(id, Rect { x, width, ..area }));
+            x = x.saturating_add(width + PANE_GAP);
+        }
+        return;
+    }
+    let (a, b) = axis.split(area, minimum, sizes.pair);
+    place(first, a, minimum, panes);
+    place(second, b, minimum, panes);
+    // A grid can have two independent cuts across the outer split. Keep the slot order.
+    if let Some(trailing) = sizes.trailing {
+        let (a, b) = axis.split(area, minimum, Some(trailing));
+        for (index, region) in [(1, a), (3, b)] {
+            let pane = &mut panes[index];
+            *pane = WorkspacePaneLayout::new(pane.id, axis.with_span(pane.area, region));
+        }
+    }
+}
+
+impl WorkspaceSplitMode {
+    pub(super) fn span(self, rect: Rect) -> (u16, u16) {
+        match self {
+            Self::LeftRight => (rect.x, rect.right()),
+            Self::TopBottom => (rect.y, rect.bottom()),
+        }
+    }
+
+    pub(super) fn minimum(self, size: Size) -> u16 {
+        match self {
+            Self::LeftRight => size.width,
+            Self::TopBottom => size.height,
+        }
+    }
+
+    pub(super) fn with_span(self, area: Rect, source: Rect) -> Rect {
+        match self {
+            Self::LeftRight => Rect::new(source.x, area.y, source.width, area.height),
+            Self::TopBottom => Rect::new(area.x, source.y, area.width, source.height),
+        }
+    }
+
+    fn split(self, area: Rect, minimum: Size, share: Option<(u16, u16)>) -> (Rect, Rect) {
+        let (start, end) = self.span(area);
+        let span = end - start - PANE_GAP;
+        let min = self.minimum(minimum);
+        let first = share
+            .map_or(span.div_ceil(2), |(part, total)| scale(part, total, span))
+            .clamp(min, span - min);
+        self.cut(area, start + first)
+    }
+
+    pub(super) fn cut(self, area: Rect, at: u16) -> (Rect, Rect) {
+        let next = at + PANE_GAP;
+        match self {
+            Self::LeftRight => (
+                Rect::new(area.x, area.y, at - area.x, area.height),
+                Rect::new(next, area.y, area.right() - next, area.height),
+            ),
+            Self::TopBottom => (
+                Rect::new(area.x, area.y, area.width, at - area.y),
+                Rect::new(area.x, next, area.width, area.bottom() - next),
+            ),
         }
     }
 }
 
 struct Limits {
+    minimum: Size,
     size_needed: Size,
     single_fits: bool,
     rows: usize,
@@ -200,25 +282,29 @@ impl Limits {
                 width: minimum.width.max(size.width),
                 height: minimum.height.max(size.height),
             });
+        let framed = Size::new(
+            minimum.width.saturating_add(PANE_FRAME),
+            minimum.height.saturating_add(PANE_FRAME),
+        );
         let size_needed = Size {
-            width: minimum
+            width: framed
                 .width
-                .saturating_add(PANE_FRAME)
                 .saturating_add(terminal.width.saturating_sub(available.width))
                 .max(MIN_SHELL_TERMINAL_WIDTH),
-            height: minimum
+            height: framed
                 .height
-                .saturating_add(PANE_FRAME)
                 .saturating_add(terminal.height.saturating_sub(available.height))
                 .max(MIN_SHELL_TERMINAL_HEIGHT),
         };
         let frame_width = usize::from(minimum.width) + usize::from(PANE_FRAME);
         let frame_height = usize::from(minimum.height) + usize::from(PANE_FRAME);
-        let rows = (usize::from(available.height) + PANE_GAP) / (frame_height + PANE_GAP);
-        let columns = (usize::from(available.width) + PANE_GAP) / (frame_width + PANE_GAP);
+        let gap = usize::from(PANE_GAP);
+        let rows = (usize::from(available.height) + gap) / (frame_height + gap);
+        let columns = (usize::from(available.width) + gap) / (frame_width + gap);
         let (rows, columns) = (rows.min(2), columns.min(3));
         Self {
             size_needed,
+            minimum: framed,
             single_fits: terminal.width >= MIN_SHELL_TERMINAL_WIDTH
                 && terminal.height >= MIN_SHELL_TERMINAL_HEIGHT
                 && usize::from(available.width) >= frame_width
@@ -235,13 +321,4 @@ impl Limits {
             0
         }
     }
-}
-
-fn split_span(origin: u16, length: u16, count: usize, index: usize) -> (u16, u16) {
-    let span = usize::from(length) - (count - 1) * PANE_GAP;
-    let base = span / count;
-    let remainder = span % count;
-    let offset = index * (base + PANE_GAP) + index.min(remainder);
-    let length = base + usize::from(index < remainder);
-    (origin + offset as u16, length as u16)
 }

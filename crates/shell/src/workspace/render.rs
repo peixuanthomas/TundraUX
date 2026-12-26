@@ -38,14 +38,26 @@ impl Workspace {
                 context,
             );
         }
-        for pane in &self.layout.panes {
+        let panes = if let Some(divider) = self.dragged_divider()
+            && let Some(point) = self.last_pointer
+        {
+            divider.render_preview(frame, &self.layout, point, context);
+            &[][..]
+        } else {
+            let hovered = self
+                .last_pointer
+                .filter(|_| self.pointer_hovered && !controls_blocked);
+            self.layout.render_dividers(frame, hovered, context);
+            self.layout.panes.as_slice()
+        };
+        for pane in panes {
             if pane.title.is_some() {
                 self.render_pane_frame(frame, pane, context, controls_blocked);
             }
         }
         let foreground = self.foreground();
         let dragging = self.dragged_window();
-        for pane in &self.layout.panes {
+        for pane in panes {
             let Some(window) = self.windows.get_mut(&pane.id) else {
                 continue;
             };
