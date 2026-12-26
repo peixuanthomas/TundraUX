@@ -34,20 +34,25 @@ Watchdog commands, application data, and shared service requests use separate lo
 
 `src/input/` normalizes Crossterm events into `ui::InputEvent`. Keyboard input preserves Press, Repeat, Release, and modifiers; mouse input preserves movement, presses, releases, drags, and scrolling. Paste, focus, and window size are also handled.
 
-Input passes through the following stages:
+After focus routing, Shell calls its components directly and sends SDK events to independent applications. Both use the same UI Kit.
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[Crossterm Event] --> B[ui::InputEvent]
     B --> C[prepare_input]
     C --> D[Modal, focus, and hit routing]
-    D --> E[ShellCommand]
-    E --> F[SDK event / App instance]
-    F --> S[Host service request / SessionState]
-    S --> G[SDK page / SessionSnapshot]
-    G --> H[presentation]
-    H --> I[Ratatui frame]
+    D -->|Component action| F[Shell component]
+    D -->|SDK event| E[Independent application]
+    E <-->|SDK effects and replies| H[AppHost]
+    H <-->|Embedded picker| F
+    H <-->|Authorized requests| S[Shared services]
+    F <-->|Direct requests| S
+    F --> G[UI Kit and presentation]
+    E -->|SDK page| G
+    G --> I[Shell composition and terminal output]
 ```
+
+For example, [Music](../../../apps/music/src/lib.rs) sends `Effect::Pick`. [AppHost](../src/app_host/controls/picker.rs) keeps the request ID and opens the Explorer picker in Music's window. The matching `Event::Picked` returns the selection to Music. Closing a separate Explorer window has no effect on this request.
 
 - `controller/input/preparation.rs` unifies the preprocessing path for real events and tests.
 - `interaction.rs` stores the input method, pointer position, button capture, and shortcut repeat protection.

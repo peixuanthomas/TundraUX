@@ -48,20 +48,28 @@ def select_file(session, path):
     session.tap(selected, file_row(selected))
 
 
-def music_beside_settings(session):
-    current, _ = session.open_app("Settings", timed=False)
+def confirm_track(session, track):
+    session.send(b"\x1b[21~")
+    return session.until(lambda f: f["page"] == "music" and visible(f, "music.track.0")
+                         and track.stem in "\n".join(f["lines"]))
+
+
+def music_beside(session, app):
+    current, _ = session.open_app(app, timed=False)
     neighbor = workspace.smoke.selected_window(current)
     session.send(b"\x17v")
     workspace.choose(session, "Music", ".music")
     current = session.until(lambda f: len(workspace.titles(f)) == 2 and visible(f, "music.open"))
     owner = workspace.smoke.selected_window(current)
     processes = workers(session)
-    assert owner != neighbor and set(processes) == {owner}
+    expected = {owner, neighbor} if app == "Explorer" else {owner}
+    assert owner != neighbor and set(processes) == expected
+    assert not visible(current, "music.track.0")
     return current, owner, neighbor, processes
 
 
-def music(session):
-    current, owner, neighbor, processes = music_beside_settings(session)
+def music(session, track):
+    current, owner, neighbor, processes = music_beside(session, "Settings")
 
     session.tap(current, "music.open")
     picker(session, current, processes)
@@ -79,15 +87,8 @@ def music(session):
     session.tap(hidden, f"workspace.taskbar.{owner}")
     current = session.until(lambda f: f["page"] == "Explorer" and visible(f, "explorer.address.edit"))
     assert workspace.smoke.selected_window(current) == owner and workers(session) == processes
-    track = session.output / "audio" / "测试.wav"
-    track.parent.mkdir()
-    with wave.open(str(track), "wb") as silence:
-        silence.setparams((1, 2, 8000, 0, "NONE", "none"))
-        silence.writeframes(bytes(16000))
     select_file(session, track)
-    session.send(b"\x1b[21~")
-    queued = session.until(lambda f: f["page"] == "music" and visible(f, "music.track.0")
-                           and track.stem in "\n".join(f["lines"]))
+    queued = confirm_track(session, track)
     assert workspace.smoke.selected_window(queued) == owner
     assert layout(queued) == layout(current) and workers(session) == processes
     print("PASS: Music received a Unicode audio path through the SDK without opening a file manager window")
@@ -105,8 +106,24 @@ def music(session):
     print("PASS: Music picker preserved the split, focus, taskbar and worker through cancel, minimize and close")
 
 
+def close_explorer(session, track):
+    current, owner, neighbor, processes = music_beside(session, "Explorer")
+    session.tap(current, "music.open")
+    picker(session, current, processes)
+    select_file(session, track)
+    session.tap(session.snapshot(), f"workspace.close.{neighbor}")
+    current = session.until(lambda f: len(workspace.titles(f)) == 1 and visible(f, "explorer.address.edit")
+                            and neighbor not in workers(session))
+    assert workspace.smoke.selected_window(current) == owner
+    queued = confirm_track(session, track)
+    assert workers(session) == {owner: processes[owner]}
+    session.tap(queued, f"workspace.close.{owner}")
+    session.wait_for_home(owner)
+    print("PASS: Music kept its pending selection after the separate Explorer worker exited")
+
+
 def live_language(session):
-    current, owner, neighbor, processes = music_beside_settings(session)
+    current, owner, neighbor, processes = music_beside(session, "Settings")
     session.tap(current, "music.open")
     current = picker(session, current, processes)
     session.tap(current, f"workspace.title.{neighbor}")
@@ -178,7 +195,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tundra-pickers-") as temporary:
         session = workspace.Session(binary, Path(temporary), "pickers", 217, 20, motion="reduced")
         try:
-            music(session)
+            track = session.output / "audio" / "测试.wav"
+            track.parent.mkdir()
+            with wave.open(str(track), "wb") as silence:
+                silence.setparams((1, 2, 8000, 0, "NONE", "none"))
+                silence.writeframes(bytes(16000))
+            music(session, track)
+            close_explorer(session, track)
             editor(session)
             open_document(session)
             live_language(session)
