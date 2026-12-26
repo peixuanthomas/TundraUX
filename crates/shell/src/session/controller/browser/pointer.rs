@@ -72,7 +72,7 @@ impl BrowserPageState {
         }
         if let MouseEventKind::Scroll(direction) = mouse.kind {
             v.pressed = None;
-            if v.web() && point.1 == area.y {
+            if v.web() && !v.page_only && point.1 == area.y {
                 let last = v
                     .tabs
                     .len()

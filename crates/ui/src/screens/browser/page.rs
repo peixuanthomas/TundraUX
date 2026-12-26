@@ -13,7 +13,8 @@ impl BrowserView {
         // Chromium may send its initial blank tab after the user has already typed a URL.
         let initial_blank =
             self.new_tab() && (old.tab == 0 || !switched) && next.url == "about:blank";
-        if (replaced || old.url != next.url)
+        if !self.page_only
+            && (replaced || old.url != next.url)
             && !initial_blank
             && (self.focus != Control::Address || self.address.value() == address(&old.url))
         {
@@ -28,7 +29,7 @@ impl BrowserView {
             if self.web() && matches!(self.focus, Control::Row(_) | Control::Shortcut(_)) {
                 self.focus = Control::Canvas;
             }
-            if self.web() && next.url == "about:blank" && !initial_blank {
+            if !self.page_only && self.web() && next.url == "about:blank" && !initial_blank {
                 self.focus = Control::Address;
             }
             if let Some(index) = self.tabs.iter().position(|tab| tab.id == next.tab) {

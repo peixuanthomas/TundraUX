@@ -16,6 +16,8 @@ The built-in `/shutdown` and `/reboot` commands request a normal workspace close
 
 ## Opening files and media
 
+Opening an `.html` or `.htm` file in Explorer launches a separate window with the filename as its title. The page fills the window without a tab strip, address bar or browser footer. It uses the installed browser engine and offers installation if needed. Terminals with image support show Chromium's rendered page. Other terminals show interactive text. Each window uses a temporary profile and leaves Browser history and saved tabs unchanged.
+
 An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination.
 
 The picker stays inside the caller’s window. Editor and Browser check the page, document or transfer identity before applying a result. Cancelling a Browser close during a download keeps the picker and its current selection. Music requests the same picker through the SDK and continues polling playback while it is open. Closing the caller also releases the picker.

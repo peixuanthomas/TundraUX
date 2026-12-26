@@ -247,6 +247,37 @@ fn hidden_browser_applies_settings_to_live_data_and_never_publishes_page_errors(
 }
 
 #[test]
+fn html_windows_do_not_record_visits_or_restore_tabs() {
+    let mut host = BrowserHost::default();
+    let mut page = BrowserPageState::default();
+    page.view.page_only = true;
+    page.view.panel_to(Panel::Web, Control::Canvas);
+    let library = Arc::make_mut(&mut page.view.data);
+    library.restore_tabs = true;
+    library.last_tabs.push("https://saved.test/".into());
+    let saved = page.view.data.clone();
+    for url in ["about:blank", "", "https://linked.test/"] {
+        update_page(
+            &mut page,
+            Page {
+                tab: 1,
+                document: 2,
+                title: "Example".into(),
+                url: url.into(),
+                ..Page::default()
+            },
+            108,
+        );
+        assert_eq!(page.view.focus, Control::Canvas);
+        assert!(!page.view.new_tab());
+    }
+    host.remember_tabs(&mut page);
+    assert!(!page.dirty);
+    assert!(host.pending_save.is_none());
+    assert_eq!(page.view.data, saved);
+}
+
+#[test]
 fn startup_blank_page_does_not_take_keyboard_input_back_from_the_site() {
     let mut page = BrowserPageState::default();
     let url = "https://example.com/";

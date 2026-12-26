@@ -1,4 +1,5 @@
 app-browser-name = 浏览器
+app-browser-page = 网页
 app-browser-description = 搜索和浏览网页
 app-browser-star = 收藏
 app-browser-starred = 编辑收藏

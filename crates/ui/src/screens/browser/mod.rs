@@ -102,6 +102,7 @@ pub struct EngineView {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserView {
+    pub page_only: bool,
     pub labels: Labels,
     pub engine: EngineView,
     pub offer_install: bool,
@@ -146,6 +147,7 @@ pub fn input(id: &str, name: String) -> TextInput {
 impl Default for BrowserView {
     fn default() -> Self {
         Self {
+            page_only: false,
             labels: Labels::default(),
             engine: EngineView::default(),
             offer_install: false,
@@ -214,7 +216,8 @@ impl BrowserView {
     }
 
     pub fn prefers_graphics(&self) -> bool {
-        self.image_support && self.graphics_override.unwrap_or(self.graphical_icons)
+        self.image_support
+            && (self.page_only || self.graphics_override.unwrap_or(self.graphical_icons))
     }
     pub fn graphics(&self) -> bool {
         !self.reading && self.prefers_graphics()
@@ -236,7 +239,8 @@ impl BrowserView {
         matches!(self.panel, Panel::Web | Panel::Find)
     }
     pub fn new_tab(&self) -> bool {
-        self.web()
+        !self.page_only
+            && self.web()
             && matches!(self.page.url.as_str(), "" | "about:blank")
             && self.page.items.is_empty()
     }

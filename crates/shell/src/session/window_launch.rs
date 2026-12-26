@@ -103,6 +103,7 @@ pub(crate) enum WindowLaunch {
     Browser {
         url: Option<String>,
     },
+    Html(OsString),
     CommandLine {
         directory: Option<OsString>,
         external: Option<ExternalTerminalLaunch>,
@@ -134,7 +135,7 @@ impl WindowLaunch {
     }
 
     pub(super) fn single_instance(&self) -> bool {
-        self.application().single_instance()
+        !matches!(self, Self::Html(_)) && self.application().single_instance()
     }
 
     pub(super) fn command_line() -> Self {
@@ -174,7 +175,8 @@ impl WindowLaunch {
                 external,
                 ..
             } => directory.is_none() && external.is_none(),
-            Self::EditorPath(_)
+            Self::Html(_)
+            | Self::EditorPath(_)
             | Self::EditorReport { .. }
             | Self::ExplorerPath { .. }
             | Self::ServiceLogs(_)
@@ -209,7 +211,7 @@ impl WindowLaunch {
             Self::Home => WindowApplication::Home,
             Self::Launcher { .. } => WindowApplication::Launcher,
             Self::Builtin(entry) => *entry,
-            Self::Browser { .. } => WindowApplication::Browser,
+            Self::Browser { .. } | Self::Html(_) => WindowApplication::Browser,
             Self::CommandLine { .. } => WindowApplication::CommandLine,
             Self::EditorPath(_) | Self::EditorReport { .. } => WindowApplication::Editor,
             Self::Script => WindowApplication::ScriptEditor,
@@ -224,6 +226,7 @@ impl WindowLaunch {
     pub(super) fn id(&self) -> &'static str {
         match self {
             Self::PackageConfig(_) => "package-configuration",
+            Self::Html(_) => "html",
             Self::Script => "script",
             Self::CommandLine {
                 external: Some(_), ..
@@ -238,6 +241,12 @@ impl WindowLaunch {
 
     pub(super) fn localized_title(&self) -> i18n::LocalizedText {
         match self {
+            Self::Html(path) => Path::new(path)
+                .file_name()
+                .unwrap_or(path)
+                .to_string_lossy()
+                .replace(char::is_control, "")
+                .into(),
             Self::CommandLine {
                 external: Some(external),
                 ..
@@ -295,6 +304,7 @@ impl WindowLaunch {
                 }
             },
             Self::Browser { url } => state.open_browser(url),
+            Self::Html(path) => state.open_html(path.into()),
             Self::CommandLine {
                 directory,
                 external,
@@ -370,6 +380,33 @@ impl ShellSession {
             self.pages.explorer.interaction.focus_selected();
         }
         selected
+    }
+
+    pub(in crate::session) fn open_html(&mut self, path: PathBuf) {
+        if self.route_window_launch(WindowLaunch::Html(path.as_os_str().to_owned())) {
+            return;
+        }
+        let authorization = PermissionService::new(self.debug_policy).authorize(
+            self.auth_session(),
+            PermissionAction::ReadFile,
+            Some(&path.to_string_lossy()),
+        );
+        if !authorization.allowed {
+            self.notify_page_error(i18n::msg!(
+                "shell-permission-denied-reason",
+                reason = authorization.reason.unwrap_or_default()
+            ));
+            return;
+        }
+        self.enter_new_page(ShellScreen::Browser);
+        let page = &mut self.pages.browser;
+        page.start();
+        page.html_path = Some(path);
+        page.view.page_only = true;
+        page.view
+            .panel_to(ui::browser::Panel::Web, ui::browser::Control::Canvas);
+        self.notify_status(i18n::msg!("app-browser-page"));
+        self.refresh_hit_map();
     }
 
     pub(in crate::session) fn open_browser(&mut self, url: Option<String>) {

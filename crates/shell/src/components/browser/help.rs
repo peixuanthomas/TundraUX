@@ -1,6 +1,21 @@
 use tundra_sdk::help::{Help, Key, Section, bind, group, row};
 use tundra_sdk::msg;
 
+pub(crate) fn page_command(id: &str) -> bool {
+    matches!(id, "refresh" | "back" | "forward")
+}
+
+pub(crate) fn page_help() -> Help {
+    let mut help = help();
+    help.title = msg!("app-browser-page").into();
+    for section in &mut help.sections {
+        if let Section::Group { rows, .. } = section {
+            rows.retain(|row| row.binding.as_ref().is_some_and(|b| page_command(b.id)));
+        }
+    }
+    help
+}
+
 pub fn help() -> Help {
     Help::new(
         msg!("app-browser-help-title"),

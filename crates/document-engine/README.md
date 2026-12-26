@@ -19,6 +19,8 @@ The search engine uses [SDK search types](../sdk/src/document/search.rs) and che
 
 The editor handles user-visible characters as graphemes, using save snapshots tied to an exact revision and separate recovery records. Bytes written externally by Vim enter the same atomic save workflow through `SaveSnapshot::external_bytes`, without re-encoding or changing line endings.
 
+Explorer renders HTML in a web view by default. Opening the source in Editor still uses the HTML syntax definition.
+
 Ordinary Markdown opens as editable source. A worker prepares a snapshot of the current draft and the positions used to navigate and select rendered text. Saving and recovery still use the source buffer, and switching back restores its cursor, selection, scroll position, and edit history.
 
 Opening a text file counts its line endings once and measures terminal widths directly from the text chunks. When the editor imports rich text, it indexes source lines once for all paragraphs, tables, and code blocks. Office previews use a single rich-text projection for the first frame and its word count.

@@ -237,7 +237,12 @@ impl BrowserHost {
             match engine::directory(platform) {
                 Ok(directory) => {
                     page.view.engine.directory = directory;
-                    page.job = Some(Job::Start);
+                    // Restart checks the installed engine without reading the browser library.
+                    page.job = Some(if page.view.page_only {
+                        Job::Restart
+                    } else {
+                        Job::Start
+                    });
                 }
                 Err(error) => failed(&mut page.feedback, error),
             }
@@ -316,7 +321,9 @@ impl BrowserHost {
         }
         changed |= self.manage(page, watchdog, language);
         changed |= self.poll_browser(page, watchdog, &clipboard, main, visible);
-        changed |= self.save_data(page, watchdog);
+        if !page.view.page_only {
+            changed |= self.save_data(page, watchdog);
+        }
         let view = &mut page.view;
         let app = application(&mut page.app);
         let engine = engine_status(&view.engine);
@@ -357,7 +364,7 @@ impl BrowserHost {
             error: error.map(str::to_owned),
             error_reported: error.is_some(),
         };
-        if self.published.as_ref() != Some(&status) {
+        if !view.page_only && self.published.as_ref() != Some(&status) {
             self.published = Some(status.clone());
             state
                 .window_launches
@@ -427,6 +434,7 @@ impl BrowserHost {
     ) {
         let v = &mut page.view;
         match event {
+            Event::Tabs { .. } if v.page_only => {}
             Event::Tabs { active, tabs } => {
                 let count = ui::browser::tab_capacity(width);
                 v.first_tab = v.first_tab.min(tabs.len().saturating_sub(count));
@@ -477,6 +485,9 @@ impl BrowserHost {
                 self.reset_page(page);
                 page.view.panel_to(Panel::Web, Control::Address);
                 page.feedback.notice(String::new(), false);
+            }
+            Event::Error(error) if error == "FILE_MISSING" => {
+                page.feedback.notice(i18n::tr!("web-file-missing"), true);
             }
             Event::Error(error) if error == "STALE_INPUT" => {
                 v.editing = None;
@@ -616,6 +627,9 @@ impl BrowserHost {
     }
 
     pub(super) fn remember_tabs(&mut self, page: &mut BrowserPageState) {
+        if page.view.page_only {
+            return;
+        }
         let effect = update_library(&mut page.app, &mut page.view.data, web::Event::RememberTabs);
         if effect == Some(web::Effect::Save) {
             self.pending_save = Some(page.view.data.clone());
@@ -662,7 +676,8 @@ fn document(page: &browser_runtime::Page) -> browser::view::Document<'_> {
 fn update_page(page: &mut BrowserPageState, next: browser_runtime::Page, width: u16) {
     let visit = browser::view::visit(document(&page.view.page), document(&next));
     page.view.update_page(next, width);
-    if let Some(event) = visit
+    if !page.view.page_only
+        && let Some(event) = visit
         && update_library(&mut page.app, &mut page.view.data, event) == Some(web::Effect::Save)
     {
         page.dirty = true;

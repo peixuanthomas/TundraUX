@@ -35,6 +35,9 @@ impl ShellSession {
         use ui::{PageHelpScreen, PageHelpViewModel, page_help};
 
         match self.content_screen() {
+            ShellScreen::Browser if self.pages.browser.view.page_only => {
+                return PageHelpViewModel::application(crate::components::browser::page_help());
+            }
             ShellScreen::Editor if self.pages.editor.editor_video.is_some() => {
                 return page_help(PageHelpScreen::Video);
             }

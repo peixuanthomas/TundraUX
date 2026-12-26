@@ -25,6 +25,7 @@ pub const RESOURCES: ApplicationResources = ApplicationResources {
 
 pub(crate) const FILE_TYPES: tundra_sdk::files::FileTypes = tundra_sdk::files::FileTypes {
     audio: audio_runtime::is_audio_path,
+    html: browser_runtime::is_html_path,
     pdf: document_engine::is_pdf_path,
     log: document_engine::is_log_document_path,
     read_only: document_engine::is_read_only_preview_path,

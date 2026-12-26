@@ -68,6 +68,7 @@ pub(super) enum BrowserFileRequest {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct BrowserPageState {
+    pub(super) html_path: Option<PathBuf>,
     pub(super) app: Option<tundra_sdk::Instance<tundra_sdk::web::WebTemplate>>,
     pub(super) view: ui::browser::BrowserView,
     pub(super) feedback: BrowserFeedback,

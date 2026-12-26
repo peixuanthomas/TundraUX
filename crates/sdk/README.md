@@ -78,6 +78,8 @@ The file browser accepts native paths for replacing, toggling and extending a se
 
 The SDK defines the file browser's location, property and archive contracts. The host supplies live directory, volume and file facts. The Explorer component supplies the policy, localized archive labels and save picker messages.
 
+`FileTypes::html` identifies local web documents. The `ExplorerOpenTarget::Html` decision sends the selected native path to a standalone page window.
+
 Document rules carry file decisions, dialog schemas and search policy. Replacement previews keep both the document generation and revision. Document rules accept search results and table changes and return localized feedback. Each document page provides the localization keys for search options. The host can reuse the same bar with another document application or a new language.
 
 Both document editors and Settings use the same [cursor preferences](src/document/cursor.rs) and numeric ranges. Document rules supply the cursor settings form with stable field and action IDs, display values and shortcuts. UI handles key timing and acceleration.

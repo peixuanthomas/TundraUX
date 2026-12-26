@@ -219,6 +219,36 @@ fn page(area: Rect) -> BrowserView {
 }
 
 #[test]
+fn page_only_uses_the_entire_pane_for_text_and_graphics() {
+    matrix(|area, context| {
+        let mut view = page(area);
+        view.page_only = true;
+        view.focus = Control::Canvas;
+        view.editing = None;
+        for images in [false, true] {
+            view.image_support = images;
+            assert_eq!(view.graphics(), images);
+            let bounds = layout(area, &view);
+            assert_eq!(bounds.body, area);
+            assert!(bounds.status.is_empty());
+            assert!(
+                bounds.controls.iter().all(|(c, _, _)| matches!(
+                    c,
+                    Control::Row(_) | Control::Scroll | Control::Canvas
+                ))
+            );
+            let snapshot = render(area, &view, context);
+            if images {
+                assert_eq!(bounds.rect(Control::Canvas), Some(area));
+            } else {
+                assert!(snapshot.lines.iter().any(|s| s.contains("冬日 Café")));
+                assert_eq!(bounds.hit((area.x, area.y)), Some(Control::Row(0)));
+            }
+        }
+    });
+}
+
+#[test]
 fn the_host_selects_reading_pictures_from_current_capabilities() {
     use browser_runtime::ViewMode;
     let mut view = page(Rect::new(0, 0, 120, 36));

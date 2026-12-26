@@ -2,11 +2,15 @@ use super::*;
 use std::path::Path;
 
 #[test]
-fn default_editor_suffixes_cover_all_syntax_definitions() {
+fn syntax_definitions_have_a_default_reader() {
     for (pattern, _) in definitions::FILE_ASSOCIATIONS {
         let Some(extension) = pattern.strip_prefix("**/*.") else {
             continue;
         };
+        if extension == "html" {
+            assert!(!highlight_text("page.html", "<h1>Title</h1>").is_empty());
+            continue;
+        }
         assert!(
             storage::DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS
                 .iter()

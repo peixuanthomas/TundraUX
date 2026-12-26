@@ -79,6 +79,7 @@ pub enum ExplorerConflictAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExplorerOpenTarget {
     Music,
+    Html,
     SystemDefault,
     Editor,
     Launcher,
@@ -214,6 +215,7 @@ pub enum OpenDecision {
 #[derive(Debug, Clone, Copy)]
 pub struct FileTypes {
     pub audio: fn(&Path) -> bool,
+    pub html: fn(&Path) -> bool,
     pub pdf: fn(&Path) -> bool,
     pub log: fn(&Path) -> bool,
     pub read_only: fn(&Path) -> bool,

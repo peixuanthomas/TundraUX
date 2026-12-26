@@ -73,6 +73,11 @@ pub fn render_browser_with_layout(
             frame.render_widget(heading, line);
             panel(frame, area, l, v, ctx);
         }
+    } else if v.page_only && v.page.tab == 0 {
+        frame.render_widget(
+            Paragraph::new(i18n::tr!("web-loading")).style(theme.muted_style()),
+            l.body,
+        );
     } else if v.new_tab() && v.data.bookmarks.is_empty() {
         let welcome = Rect::new(
             l.body.x,
@@ -234,6 +239,9 @@ pub fn render_browser_with_layout(
             })
             .map(|(_, rect, _)| *rect),
     );
+    if l.status.is_empty() {
+        return;
+    }
     let message = if v.web() && v.page.loading {
         i18n::tr!("web-loading")
     } else if v.web() && v.editing.is_some() {

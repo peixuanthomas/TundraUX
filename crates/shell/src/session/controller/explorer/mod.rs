@@ -936,6 +936,7 @@ impl ShellSession {
             && matches!(
                 request.target,
                 ExplorerOpenTarget::Music
+                    | ExplorerOpenTarget::Html
                     | ExplorerOpenTarget::Editor
                     | ExplorerOpenTarget::Archive
             )
@@ -1010,6 +1011,7 @@ impl ShellSession {
                 }
             },
             ExplorerEffect::OpenRequested(request) => match request.target {
+                ExplorerOpenTarget::Html => self.open_html(request.path),
                 ExplorerOpenTarget::Music => {
                     self.window_launches
                         .push_back(WindowRequest::OpenAudio(vec![request.path]));

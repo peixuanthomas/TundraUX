@@ -1,4 +1,5 @@
 app-browser-name = Browser
+app-browser-page = Web page
 app-browser-description = Search and browse the web
 app-browser-star = Bookmark
 app-browser-starred = Edit bookmark

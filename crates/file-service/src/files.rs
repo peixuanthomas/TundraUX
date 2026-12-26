@@ -185,7 +185,10 @@ impl ExplorerFileService {
 
         let permission = if matches!(
             target,
-            ExplorerOpenTarget::Editor | ExplorerOpenTarget::Archive | ExplorerOpenTarget::Music
+            ExplorerOpenTarget::Editor
+                | ExplorerOpenTarget::Archive
+                | ExplorerOpenTarget::Music
+                | ExplorerOpenTarget::Html
         ) {
             PermissionAction::ReadFile
         } else {

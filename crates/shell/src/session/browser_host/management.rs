@@ -126,7 +126,9 @@ impl BrowserHost {
             self.finish_operation(page, watchdog, op, result);
             changed = true;
         }
-        if page.view.engine.directory.as_os_str().is_empty() {
+        if page.view.engine.directory.as_os_str().is_empty()
+            || (page.view.page_only && page.job.is_none())
+        {
             return changed;
         }
         let Some(plan) = browser::engine::next(
@@ -156,7 +158,9 @@ impl BrowserHost {
         if action != Job::Check {
             self.reset_page(page);
             page.view.engine.running = false;
-            page.view.panel_to(Panel::Engine, Control::Settings);
+            if !page.view.page_only || action != Job::Restart {
+                page.view.panel_to(Panel::Engine, Control::Settings);
+            }
         }
         if action == Job::DeleteData {
             page.dirty = false;
@@ -208,6 +212,9 @@ impl BrowserHost {
         let v = &mut page.view;
         v.engine.busy = false;
         v.engine.progress = None;
+        if v.page_only && op.plan.requested == Job::Restart {
+            v.panel_to(Panel::Engine, Control::Settings);
+        }
         let (outcome, recovery) = match result {
             Err(_) if op.worker.cancel.is_cancelled() => {
                 if v.panel == Panel::Engine {
@@ -274,19 +281,26 @@ impl BrowserHost {
         let Some(installed) = installed else {
             return;
         };
-        let path = self.profile.as_ref().unwrap().path();
-        let downloads = path.join("downloads");
-        match Browser::start(
-            watchdog,
-            installed.executable,
-            path,
-            downloads,
-            self.region.clone().unwrap(),
-        ) {
+        let region = self.region.clone().unwrap();
+        let browser = if let Some(path) = &page.html_path {
+            Browser::open_html(watchdog, installed.executable, path.clone(), region)
+        } else {
+            let path = self.profile.as_ref().unwrap().path();
+            let downloads = path.join("downloads");
+            Browser::start(watchdog, installed.executable, path, downloads, region)
+        };
+        match browser {
             Ok(browser) => {
                 self.browser = Some(browser);
                 v.engine.running = true;
-                v.panel_to(Panel::Web, Control::Address);
+                v.panel_to(
+                    Panel::Web,
+                    if v.page_only {
+                        Control::Canvas
+                    } else {
+                        Control::Address
+                    },
+                );
                 if op.plan.requested == Job::Start {
                     page.restore_tabs();
                 }

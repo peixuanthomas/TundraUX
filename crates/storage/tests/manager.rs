@@ -385,6 +385,13 @@ fn editor_suffixes_preserve_explicit_lists() {
     }
 }
 
+fn previous_editor_extensions() -> Vec<String> {
+    let mut extensions = EditorConfig::default().explorer_open_extensions;
+    let hxx = extensions.iter().position(|ext| ext == "hxx").unwrap();
+    extensions.insert(hxx, "html".into());
+    extensions
+}
+
 #[test]
 fn pre_heic_editor_defaults_upgrade_once_and_allow_removing_heic() {
     let base = unique_temp_root("pre-heic-default");
@@ -392,6 +399,7 @@ fn pre_heic_editor_defaults_upgrade_once_and_allow_removing_heic() {
     let manager = StorageManager::open(paths.clone()).unwrap().manager;
     let mut config = manager.load_config().unwrap();
     config.editor.explorer_open_extensions_version = 1;
+    config.editor.explorer_open_extensions = previous_editor_extensions();
     config.editor.explorer_open_extensions.truncate(140);
     let previous = config.editor.explorer_open_extensions.clone();
     let path = &manager.layout().config_path;
@@ -425,6 +433,7 @@ fn video_defaults_upgrade_existing_associations_without_restoring_a_removed_heic
         let manager = StorageManager::open(paths.clone()).unwrap().manager;
         let mut config = manager.load_config().unwrap();
         config.editor.explorer_open_extensions_version = 2;
+        config.editor.explorer_open_extensions = previous_editor_extensions();
         config.editor.explorer_open_extensions.truncate(count);
         fs::write(
             &manager.layout().config_path,
@@ -447,6 +456,34 @@ fn video_defaults_upgrade_existing_associations_without_restoring_a_removed_heic
         );
         cleanup(&base);
     }
+}
+
+#[test]
+fn html_moves_out_of_editor_defaults_but_custom_choices_survive() {
+    let base = unique_temp_root("html-association");
+    let paths = app_paths(&base);
+    let manager = StorageManager::open(paths.clone()).unwrap().manager;
+    let defaults = EditorConfig::default().explorer_open_extensions;
+    assert!(!defaults.iter().any(|s| s == "html"));
+    let previous = previous_editor_extensions();
+    let custom = vec!["html".to_owned(), "txt".to_owned()];
+    for (extensions, expected) in [(previous, defaults), (custom.clone(), custom)] {
+        let mut config = StorageConfig::default();
+        config.editor.explorer_open_extensions_version = 3;
+        config.editor.explorer_open_extensions = extensions;
+        fs::write(
+            &manager.layout().config_path,
+            toml::to_string(&config).unwrap(),
+        )
+        .unwrap();
+        let upgraded = StorageManager::open(paths.clone())
+            .unwrap()
+            .manager
+            .load_config()
+            .unwrap();
+        assert_eq!(upgraded.editor.explorer_open_extensions, expected);
+    }
+    cleanup(&base);
 }
 
 #[test]

@@ -42,7 +42,8 @@ impl BrowserPageState {
                 K::Right if m.alt => entry.command(Key::AltRight),
                 K::F(n) => entry.command(Key::function(n)),
                 _ => None,
-            };
+            }
+            .filter(|command| !v.page_only || crate::components::browser::page_command(command));
             let c = match command {
                 Some("address") => {
                     v.focus = Address;
@@ -71,11 +72,11 @@ impl BrowserPageState {
                 return self.activate(area, c, clipboard);
             }
             match key.key {
-                K::F(3) => {
+                K::F(3) if !v.page_only => {
                     self.find(m.shift, area);
                     return None;
                 }
-                K::Tab | K::BackTab if ctrl => {
+                K::Tab | K::BackTab if ctrl && !v.page_only => {
                     if let Some(i) = v.tabs.iter().position(|t| t.id == v.page.tab) {
                         let n = v.tabs.len();
                         let dest = if key.key == K::BackTab || m.shift {

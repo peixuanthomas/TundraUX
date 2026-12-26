@@ -89,6 +89,7 @@ mod tests {
 
     const TYPES: FileTypes = FileTypes {
         audio: |_| false,
+        html: |_| false,
         pdf: |_| false,
         log: |path| path == Path::new("app.log"),
         read_only: |path| path == Path::new("picture.png"),

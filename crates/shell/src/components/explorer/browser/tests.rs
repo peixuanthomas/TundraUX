@@ -3,6 +3,7 @@ use super::*;
 fn browser() -> Rules {
     rules(FileTypes {
         audio: |path| path.ends_with("song.mp3") || path.ends_with("last.mp3"),
+        html: browser_runtime::is_html_path,
         pdf: |path| path.ends_with("paper.pdf"),
         log: |path| path.ends_with("app.log.1"),
         read_only: |path| path.ends_with("photo.png"),

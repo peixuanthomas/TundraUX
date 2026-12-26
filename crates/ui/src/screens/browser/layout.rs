@@ -142,7 +142,10 @@ pub fn layout(area: Rect, v: &BrowserView) -> BrowserLayout {
     };
     let mut top = 0;
     let mut end = bottom.y;
-    if v.web() {
+    if v.page_only && v.web() {
+        end = area.bottom();
+        l.status = Rect::default();
+    } else if v.web() {
         l.tabs(row(0), v);
         l.bar(
             row(1),

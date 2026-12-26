@@ -32,6 +32,8 @@ impl Rules {
             && (file.editor_requested || pdf || self.matches_editor(row.path, file.associations))
         {
             Editor
+        } else if regular && (self.types.html)(row.path) {
+            Html
         } else if regular && (self.types.audio)(row.path) {
             Music
         } else {

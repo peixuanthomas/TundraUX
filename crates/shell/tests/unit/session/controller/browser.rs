@@ -92,6 +92,32 @@ fn shortcut(s: &mut ShellSession, ch: char) {
 }
 
 #[test]
+fn html_windows_keep_browser_shortcuts_out_of_the_page() {
+    let mut s = browser();
+    s.pages.browser.view.page_only = true;
+    assert_eq!(s.to_page_help_view_model().sections[0].rows.len(), 3);
+    for ch in ['l', 't', 'd', 'j', 'f'] {
+        shortcut(&mut s, ch);
+        assert_eq!(s.pages.browser.view.focus, Control::Canvas);
+        assert_eq!(s.pages.browser.view.panel, Panel::Web);
+        assert!(s.pages.browser.commands.is_empty());
+    }
+    key(&mut s, InputKey::F(5));
+    assert_eq!(s.pages.browser.commands.pop_front(), Some(Command::Reload));
+    key(&mut s, InputKey::Tab);
+    assert_eq!(
+        s.pages.browser.commands.pop_front(),
+        Some(Command::Activate(2))
+    );
+    let html = WindowLaunch::Html("示例 #1.html".into());
+    let normal = WindowLaunch::Browser { url: None };
+    assert_eq!(html.title(), "示例 #1.html");
+    assert!(!html.can_reuse(&html));
+    assert!(!normal.can_reuse(&html));
+    assert!(!html.single_instance());
+}
+
+#[test]
 fn background_tab_close_keeps_the_active_address_and_uses_the_clicked_id() {
     let mut s = browser();
     let v = &mut s.pages.browser.view;

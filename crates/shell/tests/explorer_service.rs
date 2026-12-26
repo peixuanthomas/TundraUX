@@ -22,6 +22,56 @@ use platform::{
 use storage::StorageManager;
 
 #[test]
+fn html_opens_in_a_web_view_unless_source_is_requested() {
+    use file_service::{ExplorerEffect, ExplorerOpenTarget};
+    let fixture = Fixture::new("html-open");
+    let name = "网页 #1.HTML";
+    let path = fixture.documents.join(name);
+    fs::write(&path, "<h1>Title</h1>").unwrap();
+    let storage = fixture.storage();
+    let actor = session();
+    let mut state = ExplorerState::new(&fixture.documents, true, shell::explorer_rules());
+    let default = ExplorerController::default();
+    let custom = ExplorerController::default().with_editor_extensions(vec!["html".into()]);
+    default.apply(
+        &mut state,
+        ExplorerCommand::Refresh,
+        Some(&actor),
+        &fixture.platform,
+        &storage,
+    );
+    for (controller, command, expected) in [
+        (
+            &default,
+            ExplorerCommand::OpenSelected,
+            ExplorerOpenTarget::Html,
+        ),
+        (
+            &default,
+            ExplorerCommand::OpenSelectedInEditor,
+            ExplorerOpenTarget::Editor,
+        ),
+        (
+            &custom,
+            ExplorerCommand::OpenSelected,
+            ExplorerOpenTarget::Editor,
+        ),
+    ] {
+        select_name(&mut state, name);
+        let result = controller.apply(
+            &mut state,
+            command,
+            Some(&actor),
+            &fixture.platform,
+            &storage,
+        );
+        assert!(
+            matches!(result, ExplorerEffect::OpenRequested(request) if request.target == expected && request.path == path)
+        );
+    }
+}
+
+#[test]
 fn explicit_selection_mode_never_uses_the_unchecked_focused_file() {
     let fixture = Fixture::new("visible-selection");
     for name in ["a.txt", "b.txt", "中文.txt"] {

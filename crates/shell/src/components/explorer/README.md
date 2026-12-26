@@ -6,6 +6,8 @@ File selection runs inside the requesting window. Pickers allow navigation and s
 
 The [browser](browser/mod.rs) owns the selected paths, navigation history, available destinations, delete confirmation, conflict prompts and preferences. The UI Kit converts keys, taps and drags to path-based selection and transfer requests. Foreground and background transfers use the same rule for applying a choice to the remaining files. Explorer uses one [filter](browser/listing.rs) for local and recursive results, orders rows by the chosen column and removes selections that disappeared. [Open rules](browser/open.rs) use the registered readers’ file recognizers and the current user's associations to choose a directory, editor, archive, music queue, launcher or system opener.
 
+Explorer opens regular `.html` and `.htm` files in individual web windows by default. An explicit request to edit the file or a matching Editor association takes priority.
+
 [File properties](properties.rs) and directory rows share size and attribute labels. The dialog shows the original location in Trash, any opening restriction and a selection count when there is no single item.
 
 The [archive dialog](archive.rs) selects names and formats, keeps native paths intact, resolves collisions and supplies localized form labels. The file service checks the destination identity again before replacing a file.

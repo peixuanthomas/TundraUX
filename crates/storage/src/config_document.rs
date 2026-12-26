@@ -405,7 +405,6 @@ pub const DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS: &[&str] = &[
     "go",
     "hh",
     "hpp",
-    "html",
     "hxx",
     "i",
     "ixx",
@@ -465,7 +464,7 @@ pub const DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS: &[&str] = &[
     "zon",
     "zsh",
     "zshrc",
-    // Older releases persisted the 108 entries above in this order.
+    // Older releases persisted these entries plus html in this order.
     "doc",
     "dot",
     "docm",
@@ -514,16 +513,9 @@ pub const DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS: &[&str] = &[
     "m2ts",
     "ogv",
 ];
-const STORED_EDITOR_EXTENSIONS_V0: &[&str] =
-    DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(108).0;
-const STORED_EDITOR_EXTENSIONS_V1: &[&str] =
-    DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(140).0;
-const STORED_EDITOR_EXTENSIONS_V2: &[&str] =
-    DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(141).0;
-pub const EDITOR_VIDEO_EXTENSIONS: &[&str] = DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS
-    .split_at(STORED_EDITOR_EXTENSIONS_V2.len())
-    .1;
-const EDITOR_EXTENSIONS_VERSION: u8 = 3;
+pub const EDITOR_VIDEO_EXTENSIONS: &[&str] =
+    DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(140).1;
+const EDITOR_EXTENSIONS_VERSION: u8 = 4;
 pub use tundra_sdk::settings::{
     MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN, MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS,
     normalize_editor_explorer_open_extension,
@@ -580,14 +572,18 @@ impl EditorConfig {
         let needs_upgrade = version < EDITOR_EXTENSIONS_VERSION;
         if needs_upgrade {
             self.explorer_open_extensions_version = EDITOR_EXTENSIONS_VERSION;
-            let before_office = STORED_EDITOR_EXTENSIONS_V0
+            // Compare the exact historical order so a custom HTML association survives.
+            let mut previous = DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.to_vec();
+            previous.insert(48, "html");
+            let before_office = previous[..108]
                 .iter()
                 .copied()
                 .filter(|ext| !matches!(*ext, "docx" | "xlsx"));
-            if self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V2
-                || (version <= 1 && self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V1)
+            if self.explorer_open_extensions == previous
+                || (version <= 2 && self.explorer_open_extensions == previous[..141])
+                || (version <= 1 && self.explorer_open_extensions == previous[..140])
                 || (version == 0
-                    && (self.explorer_open_extensions == STORED_EDITOR_EXTENSIONS_V0
+                    && (self.explorer_open_extensions == previous[..108]
                         || self
                             .explorer_open_extensions
                             .iter()

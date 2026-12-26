@@ -2,6 +2,7 @@
 
 mod help;
 pub use help::help;
+pub(crate) use help::{page_command, page_help};
 
 use std::{collections::HashMap, sync::Arc};
 use tundra_sdk::web::*;
