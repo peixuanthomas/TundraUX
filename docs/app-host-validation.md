@@ -1,6 +1,6 @@
 # App and Shell validation
 
-Run from the repository root using temporary configuration, data and cache directories. The [template migration record](template-migration.md) lists all 24 entries, two additional application experiments and the comparison with unchanged application sources. The [24 December Linux report](performance-linux-2026-12-24.md) records release latency and first-frame measurements. The historical workspace and release measurements below are from 17 December 2026 on Windows and Linux in WSL.
+Run from the repository root using temporary configuration, data and cache directories. The [26 December Linux measurements](#linux-shell-components-on-26-december-2026) compare Shell components with the previous process-per-window build. The [template migration record](template-migration.md) and [24 December Linux report](performance-linux-2026-12-24.md) describe the earlier application split. The historical results at the end cover Windows and Linux in WSL on 17 December 2026.
 
 ## What changes when the display changes
 
@@ -93,6 +93,140 @@ python3 -B -m unittest discover -s scripts/tests -p test_workspace_performance.p
 The earlier Linux terminal smoke test covered file permissions, native Vim, opening a command line in the chosen directory, search, status details, input priority and mouse release. The Launcher organizer check passed ten scenarios, including saved order, shortcut removal and built-in restrictions. The split check passed nine scenarios including a four-pane layout, minimum-size blocking, restoration and native Ctrl+W handling. The UI refresh check passed all 24 combinations of 108×20, 120×36 and 180×50, English and Chinese, true color and ANSI, full and reduced motion. This matrix exercises the workflows in the refresh script. The separate catalog pass uses 180×50 in English. The performance harness passed 29 tests.
 
 The [picker check](../scripts/tests/workspace-pickers.py) verifies that Music and Editor keep the same window and worker when selecting files. The [isolation check](../scripts/tests/workspace-isolation.py) suspends the Editor worker while a large file is open and checks that Explorer, Home and Clock still respond.
+
+## Linux Shell components on 26 December 2026
+
+The [workspace benchmark](testing.md#workspace-performance-acceptance) ran against release builds of `b6638fda` and `7a237450`. Each used Rust 1.95.0, the locked dependencies, bundled Vim 9.2.1225 and its own revision of the script. The x86-64 container running Linux 6.18.64 had a four-CPU quota, 16 GiB of memory and Python 3.12.14. Both runs used a truecolor PTY, full motion and normal logging.
+
+Each run captured 1,670 timings across 11 PTY sessions. The frame numbers, byte offsets and timestamps matched the raw streams. Replaying the raw PTY bytes reproduced the first matching frame for each recorded content signature. No capture failed or queried automation during timing. The endpoint is the first complete output with the expected content. Restores measure when content becomes visible. The script checks the active window, viewport and process after capture. These times exclude physical screen presentation.
+
+The baseline met 20 of 22 P95 targets. The new build met 22 of 22. The targets are 100 ms for opening and 50 ms for restoring and interacting. Each pair below gives baseline → new in milliseconds.
+
+### Opening and restoring windows
+
+At 120 × 36 each row covers 50 new views in its own Shell session. The first opening is one observation. Repeats cover the next 49 openings. Launcher has no taskbar entry to restore. The benchmark verified 150 openings inside Shell and 150 new worker processes, compared with 300 workers on the baseline.
+
+| Entry | New owner | First | Repeat P95 | All 50 P50 | All 50 P95 | 50 restores P95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Launcher | Shell | 53.204 → 97.663 | 81.861 → 11.017 | 32.055 → 7.692 | 81.861 → 16.030 | — |
+| Settings | Shell | 48.173 → 7.070 | 159.352 → 12.872 | 33.409 → 6.210 | 159.352 → 12.872 | 4.915 → 2.687 |
+| Explorer | Worker | 50.065 → 47.645 | 132.274 → 87.847 | 33.038 → 34.024 | 132.274 → 87.847 | 4.060 → 3.803 |
+| Clock | Shell | 25.770 → 5.579 | 76.905 → 8.239 | 27.642 → 4.765 | 76.905 → 8.239 | 1.912 → 2.926 |
+| Editor | Worker | 81.543 → 79.086 | 57.904 → 60.091 | 35.608 → 31.823 | 60.965 → 69.726 | 5.231 → 2.519 |
+| SystemStatus | Worker | 118.812 → 38.676 | 55.197 → 64.010 | 32.775 → 32.328 | 66.891 → 64.010 | 4.855 → 2.776 |
+
+Individual samples over budget are included. The counts changed from 11 to 3 for openings, 1 to 0 for restores and 1 to 0 for interactions.
+
+The first Launcher opening in the new build took 97.663 ms, compared with 53.204 ms on the baseline. The next 49 openings had a much lower P95. Each run includes just one first opening per entry, so it cannot establish a change in cold-start performance. Editor P95 rose from 60.965 to 69.726 ms even as the median fell.
+
+### Repeat measurements
+
+The builds ran on the same host with the same CPU and memory limits. The number of process records increased during the native integration tests, mainly because exited children were still listed by the container. To check the effect of the environment, the original binary and its script ran again between the guardian wake change and the final build. All measurements remain separate.
+
+| Run | Processes / defunct | P95 targets met | Launcher | Settings | Explorer | Clock | Editor | System Status |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 52 / 28 | 20 / 22 | 81.861 | 159.352 | 132.274 | 76.905 | 60.965 | 66.891 |
+| Initial refactor | 233 / 194 | 22 / 22 | 31.181 | 10.419 | 76.261 | 7.526 | 63.134 | 82.599 |
+| Guardian wake change | 416 / 381 | 21 / 22 | 16.337 | 13.444 | 189.108 | 6.278 | 78.743 | 68.446 |
+| Baseline repeated | 407 / 382 | 22 / 22 | 75.487 | 70.804 | 55.339 | 61.508 | 65.482 | 56.596 |
+| Browser picker fix | 494 / 437 | 22 / 22 | 12.365 | 15.929 | 66.811 | 8.388 | 66.839 | 70.415 |
+| Final | 497 / 467 | 22 / 22 | 16.030 | 12.872 | 87.847 | 8.239 | 69.726 | 64.010 |
+
+Each startup value is P95 in milliseconds over 50 openings. Process counts come from the preflight snapshot and include the test runner. The last column measures the System Status view, which reads process information.
+
+In the guardian wake build `ad5dd04e`, four Explorer opens exceeded 100 ms. For three, the guardian waited 94–120 ms for worker readiness while the first draw took at most 6 ms. The timings alone cannot establish the cause. The next build used the code at `6fea2a88` for listener recovery and cancellation of a Browser close. Its embedded build ID was `e0162f4a` with additional documentation edits. The next change `f9484404` simplified the calls to the settings and editor functions. The final build `7a237450` also includes the clock fixes described below. These changes did not target Explorer startup.
+
+A separate comparison of `b6638fda` and `6fea2a88` kept both desktops open and alternated which build opened Explorer first in each of 50 pairs. Each opening had a fresh worker. The window closed without a minimize or restore step. These samples stay separate from the full runs.
+
+| Explorer, 50 alternating pairs | P50 | P95 | Maximum | Over 100 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 35.882 | 76.020 | 120.546 | 1 |
+| `6fea2a88` | 34.969 | 62.480 | 76.905 | 0 |
+
+The new build opened Explorer faster in 27 of 50 pairs. The two medians were within one millisecond of each other.
+
+### Interactions and child terminals
+
+Each cell is the P95 of 100 actions in the named layout.
+
+| Explorer layout | Text input | Click | Keyboard focus | Pane focus |
+| --- | ---: | ---: | ---: | ---: |
+| 1 pane, 120 × 36 | 5.113 → 6.669 | 5.727 → 4.865 | 5.071 → 4.373 | — |
+| 2 panes, 217 × 39 | 8.212 → 5.276 | 7.207 → 5.788 | 5.947 → 5.516 | 3.577 → 2.754 |
+| 4 panes, 217 × 39 | 5.180 → 5.424 | 6.151 → 6.574 | 6.143 → 4.923 | 2.114 → 2.834 |
+
+Child-terminal readiness was measured separately, ten samples per program. Command Line P95 was 288.981 → 96.785 ms and Vim P95 was 51.274 → 42.455 ms.
+
+With only ten samples the P95 is the slowest observation. To check the Command Line result, separate runs on `b6638fda` and `6fea2a88` measured 50 launches per program and build. The original ten observations remain separate.
+
+| Child program | 50 samples P50 | 50 samples P95 |
+| --- | ---: | ---: |
+| Command Line | 133.853 → 67.004 | 299.686 → 104.062 |
+| Vim | 23.419 → 24.648 | 29.896 → 39.738 |
+
+In the 50-sample run Vim took longer at P95. A separate check alternated `b6638fda` and `f9484404` across 50 pairs, each starting from an open Editor. The median time to the first native Vim buffer was 23.062 → 25.174 ms and P95 was 32.531 → 34.592 ms. The newer build was faster in 22 pairs.
+
+### Command Line startup investigation
+
+The intermediate build `a6bd5853` met 22 of 22 targets, but its Command Line prompt took 403.573 ms at P95 in the ten-sample run. In the separate 50-sample run the median was 198.688 ms and P95 was 320.759 ms. The prompt is measured separately from the 22 workspace targets.
+
+To check whether run order explained this delay, three additional comparisons each kept a baseline desktop and a candidate desktop open. Each pair alternated which desktop went first. These measurements use 50 launches per build in each comparison and stay separate from the table above.
+
+| Command Line comparison | Baseline P50 → candidate P50 | Baseline P95 → candidate P95 | Candidate faster in 50 pairs |
+| --- | ---: | ---: | ---: |
+| `a6bd5853` | 128.305 → 225.161 | 269.538 → 307.245 | 12 |
+| `ad5dd04e` | 166.396 → 68.936 | 293.095 → 127.105 | 43 |
+| `6fea2a88` | 123.223 → 66.109 | 282.381 → 97.293 | 47 |
+
+The delay occurred after the child process started. The Linux guardian checked for child registrations when another event woke it or a progress timer expired. Moving Launcher into Shell removed one source of such events. The guardian now wakes on the registration socket itself. A test reproduced the missed wake with an idle guardian and passed after the change. The worker ownership and process descriptor checks stay in place. A second regression test temporarily exhausted the guardian’s file descriptors. After restoring its original limit, the test could open Command Line in the same desktop.
+
+### Final build in alternating order
+
+In the final full run two Explorer openings took over 100 ms. In the slowest opening (233 ms), waiting for the worker to become ready took 163 ms and the first draw took 4 ms. In the other opening (116 ms), session initialization took 49 ms. The third opening over budget was System Status (154 ms). These timings describe parts of the startup path and do not explain all of its variation.
+
+Three further comparisons alternated the baseline and `7a237450` for 50 pairs each. For Explorer the test opened a new worker and closed the window after validation. The Vim test started in an open Editor. The Command Line test waited for the prompt. Each column gives baseline → final in milliseconds, except for the last column, which counts pairs.
+
+| Operation | P50 | P95 | Maximum | Final faster in 50 pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Open Explorer | 34.230 → 31.290 | 63.096 → 57.820 | 71.615 → 59.042 | 26 |
+| Start Vim | 23.871 → 23.488 | 29.295 → 28.215 | 35.472 → 33.273 | 29 |
+| Show Command Line prompt | 136.185 → 65.024 | 295.560 → 81.990 | 309.815 → 89.236 | 46 |
+
+Explorer opened faster on the final build in 26 pairs. Neither build exceeded 100 ms in this comparison. The longer openings in the full run still matter. The measurements support a clear startup improvement for the three local views, with no consistent speedup established for Explorer or Vim.
+
+### Languages, terminal sizes and motion
+
+The [UI check](../scripts/tests/ui-refresh-smoke.py) on `7a237450` completed 24 cases covering 108 × 20, 120 × 36 and 180 × 50, English and Simplified Chinese, ANSI and truecolor, full and reduced motion. Each case used 50 Launcher search inputs. Across the eight 120 × 36 cases the P95 time to echo the marker was 2.695–20.910 ms.
+
+The highest echo P95 was in Simplified Chinese at 120 × 36 with truecolor and full motion. The slowest of all 1,200 inputs took 25.360 ms. These figures measure terminal output separately from the internal drawing times below.
+
+### Drawing and isolation
+
+A separate instrumented release build of `6fea2a88` measured internal frame times at 120 × 36 with full motion, using 120 insert and Backspace pairs per view after focus settled. Each cell gives frame count and P95 in milliseconds. View paint measures the page renderer. Shell composition measures the compositor call. The Shell draw interval includes composition, frame preparation and terminal output. The stages overlap and should be read separately.
+
+| View | View paint | Shell composition | Shell draw |
+| --- | ---: | ---: | ---: |
+| Launcher | 240 / 1.467 | 479 / 0.942 | 479 / 1.222 |
+| Explorer | 240 / 1.355 | 480 / 1.088 | 480 / 1.502 |
+| Music file picker | 240 / 0.924 | 480 / 1.004 | 480 / 1.252 |
+
+The Shell draw P95 target was 6.94 ms. All three scenes met it.
+
+Release checks on `6fea2a88` covered 90 alternating Launcher, Settings and Clock openings without an application worker or a Shell restart. The release terminal returned to the original set of processes after Ctrl+C followed by exit and after two confirmed stops with a command running. Suspending Editor with a roughly 18 MiB text file open left Explorer, Home and Clock usable. Forcing a suspended Editor to close left the original Settings pane interactive. Closing an independent Explorer window kept the pending Music selection in its original worker. Music queued a two-file selection in display order. Adding a directory appended only its two playable files. Changing the language in Settings updated both Music and its open picker. With a temporary PulseAudio virtual output, silent playback advanced during file selection and while Music was minimized.
+
+A host regression test confirmed that cancelling a Browser close during a download leaves the pending upload and selected path intact. All 17 browser checks passed with Brave 1.101.68 installed in a temporary directory using the project’s signature check and sandboxed renderer probe. In a separate release PTY test, cancelling an upload returned to the same tab. After a second selection, a local page read the contents of a file with a Chinese name. Both actions kept the Browser worker and window ID. A second local page kept an approved download open during the upload. Cancelling a window close had dropped the picker on `ad5dd04e`. With the fix, the same tab received the selected file and the download completed byte for byte. The full-screen double-click case passed in Brave and timed out in system Chromium 156 on both the baseline and the intermediate build.
+
+### Shared reminders
+
+Closing Clock immediately after creating a six-second countdown exposed a startup delay. With the forecast request pending, the reminder appeared after 9.911 seconds on `f9484404`. The initial system clock snapshot was marked as waiting for synchronization, and the desktop delayed a new countdown as if it had been restored from a previous login.
+
+System time is now available in the initial snapshot. SessionServices identifies reminders changed in this login, so they can run while network time is still pending. Older reminders still wait for the first time source result. On `7a237450` the modal appeared after 6.027 seconds with system time and 6.027 seconds with an unavailable local time endpoint. Reopening Clock showed no duplicate timer. A separate run repeated the inputs on a fresh desktop with automation disabled. The terminal displayed the reminder after 6.033 seconds without further input.
+
+### Test coverage and limits
+
+On `7a237450`, 14 release PTY checks passed, including the window ownership, picker, split, forced close, large document and Vim workflows. Separate checks repeated the Music queue and the combined Browser upload and download. Eight integration suites passed all 147 tests. A focused native run passed 517 tests and skipped three. Those three passed with a verified browser, bundled Vim and the image timing setup. These runs overlap the workspace tests.
+
+Linux workspace runs on `6fea2a88` and `7a237450` each covered 179 test targets. Each reported 3,623 passes, four failures and 128 ignored tests. Two file permission checks passed with ordinary filesystem permissions, and the calendar check passed with a temporary systemd runtime directory. This kernel lacks the procfs child listing used by the remaining process-tree test. The same test also failed on the baseline. A networkless QEMU guest running Debian Linux 6.12.117 with `CONFIG_PROC_CHILDREN=y` ran the same test executable, verified by SHA-256. The process-tree test and the sibling isolation check both passed there. All four initial failures passed in targeted reruns. The checks did not cover physical touch or audio devices, Windows or macOS.
 
 ## Historical workspace results
 

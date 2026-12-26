@@ -117,7 +117,7 @@ python3 scripts/tests/command-line-input.py target/debug/tundra-shell
 python3 scripts/tests/shell-watchdog.py target/debug/tundra-shell
 ```
 
-On macOS, both scripts give their child processes a temporary home with a readable `.Trash`. Shell uses this directory for its startup check.
+On Linux, the embedded command test checks `HOME` against the launching account's home directory, which Shell resolves at startup. On macOS, both scripts give their child processes a temporary home with a readable `.Trash`. Shell uses this directory for its startup check.
 
 ## Linux PTY and system operations
 
@@ -182,9 +182,9 @@ python3 -B scripts/tests/workspace-pickers.py target/debug/tundra-shell
 python3 -B scripts/tests/workspace-isolation.py target/debug/tundra-shell
 ```
 
-The picker check sends a Unicode filename to Music and Editor, checks cancellation and keeps the same window and process. It verifies the Music queue without requiring an audio device. Changing the language in Settings must update both the open file picker and Music when the picker closes.
+The picker check sends a Unicode filename to Music and Editor, checks cancellation and keeps the same window and process. It closes a separate Explorer window while Music has a pending selection and verifies the resulting queue without requiring an audio device. Changing the language in Settings must update both the open file picker and Music when the picker closes.
 
-The isolation check saves preferences with Browser closed and forces a suspended Editor to close beside a working Settings pane. It then suspends another Editor with a large file open, exercises Explorer, Home and Clock, and resumes the same document.
+The isolation check starts a six-second countdown, enables the modal reminder and closes Clock. It checks that Shell delivers the reminder on time and reopening Clock shows no duplicate timer. It then briefly lowers the file descriptor limit of its own Linux guardian, restores the original limit and opens Command Line. It saves preferences with Browser closed and forces a suspended Editor to close beside a working Settings pane. It then suspends another Editor with a large file open, exercises Explorer, Home and Clock, and resumes the same document.
 
 The image check negotiates Kitty graphics and checks the terminal output separately for Setup, Home and both Launcher views.
 
@@ -213,7 +213,7 @@ flock /tmp/tundra-validation.lock python3 scripts/tests/workspace-performance.py
 flock /tmp/tundra-validation.lock python3 scripts/tests/workspace-performance.py target/release/tundra-shell --output /tmp/tundra-perf-after --compare /tmp/tundra-perf-before/report.json
 ```
 
-Run older builds with their matching test script. The current `--compare` option pairs the old new-process and restore series with their equivalent view measurements. See the [historical process measurements](app-host-validation.md).
+Run older builds with their matching test script. The current `--compare` option pairs process creation and restoration from the earlier script with the equivalent view measurements. See the [Linux component and window measurements](app-host-validation.md#linux-shell-components-on-26-december-2026).
 
 Use the same lock around compilation and heavy tests so they cannot overlap a benchmark. The script creates isolated HOME/XDG directories and uses raw PTY actions. For Launcher, Settings, Explorer, Clock, empty Editor, and System Status it records 50 new views per entry. It checks that Launcher, Settings and Clock stay in Shell and each full Explorer, Editor and System Status window gets a new worker. It reports first launch, subsequent openings and same-window restoration separately. Launcher is a temporary layer with no taskbar entry, so it is measured on new openings only. The Explorer search field provides 100 valid samples per interaction type (typing, click, keyboard focus, and, where available, pane focus) in one-window, two-window, and 217×39 four-window layouts. Command Line's visible REPL prompt and Vim's first native buffer are separate child-ready series. `--phase` and the sample-count options support a short harness check; reduced-count runs do not certify acceptance.
 
@@ -231,7 +231,7 @@ Vim readiness is the first changed complete empty terminal buffer with all expec
 
 Each output directory preserves the pre-run process/cgroup environment snapshot, `samples.jsonl`, raw `*.pty` streams and their monotonic `*.frames.jsonl` boundary indexes, per-session observation audits, failed attempts, application startup logs, optional Shell timing traces, build identity, P50/P95/P99 summaries, process-tree CPU/RSS point samples, and a readable `report.md`. Observation audits record zero capture RPCs and total verification/preparation response bytes. Metric-card titles prove dashboard readiness while their changing CPU/memory/network values stay outside the startup matcher. Existing `app-startup.total_us` ends at frame acceptance; `app-startup-presented` ends after output. The benchmark clears `TUNDRA_PERF_TRACE` by default, including inherited values, while keeping normal product logs. Use `--detailed-trace` only in a separate diagnostic run to enable per-frame/input timing logs; their serialization and writes add observation overhead. JSON and Markdown reports record `trace_enabled`, observation and native/focus endpoint versions, and build/trace acceptance eligibility. Comparisons reject incompatible observation, trace, endpoint, or diagnostic-build conditions. CPU/RSS points are collected outside capture after validation; CPU excludes exited workers, summed RSS includes shared mappings per process, and neither field is an endpoint or whole-run peak measurement.
 
-Acceptance targets are new built-in application action-to-first-business-frame P95 ≤100ms and ordinary interaction feedback P95 ≤50ms. Report each measured series and any failing scene rather than treating a hidden Starting label as readiness. The first-open series has one sample per isolated Shell in this run and must be reported separately from the larger repeated-new-process series.
+The P95 targets are 100 ms from activation to the first business frame and 50 ms for ordinary interaction feedback. Report each measured series and any missed targets. Keep the first opening in each isolated Shell separate from repeated openings. For each opening, check whether it should use Shell or start a worker.
 
 The [2026-12-24 Linux measurements](performance-linux-2026-12-24.md) compare the template migration with `278eeb7b`. Each build has 300 new AppHosts, 250 restores, 1,100 interactions and 20 child readiness samples. The report separates the six missed launch budgets from interaction, echo and first-frame measurements. The [migration checks](template-migration.md) include the frozen App tree and the limits of the host kernel.
 
