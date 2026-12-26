@@ -392,7 +392,7 @@ impl TemplateDriver for AppHost<Controls> {
             .as_ref()
             .is_ok_and(|v| v.revision != self.view.config_revision)
         {
-            let (revision, config) = SessionServicesClient::decode_config(&snapshot)?;
+            let (revision, config) = SessionServicesClient::decode_config(snapshot)?;
             self.view.config_revision = revision;
             if self.view.language.code() != config.language {
                 changed = true;

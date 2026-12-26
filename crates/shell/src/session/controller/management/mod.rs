@@ -1019,14 +1019,11 @@ impl ShellSession {
                 }
             }
         }
-        if visible {
-            if let Some(draft) = self.pages.management.management_state.pending_draft.take() {
-                changed = true;
-                self.begin_config_editor(editor::config::from_draft(draft));
-            }
-        }
         if !visible {
             self.cancel_management_pointer_gesture();
+        } else if let Some(draft) = self.pages.management.management_state.pending_draft.take() {
+            changed = true;
+            self.begin_config_editor(editor::config::from_draft(draft));
         }
         let result = self
             .pages

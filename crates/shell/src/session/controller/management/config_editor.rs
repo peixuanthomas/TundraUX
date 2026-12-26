@@ -376,7 +376,7 @@ impl ShellSession {
             &mut self.ui.pages.editor.editor_config.edit,
             action,
             fields,
-            &mut || source_text(source),
+            || source_text(source),
         ) {
             self.apply_config_effect(effect);
         }
@@ -432,7 +432,7 @@ impl ShellSession {
             &mut self.ui.pages.editor.editor_config.edit,
             action,
             extra,
-            &mut || source_text(source),
+            || source_text(source),
         );
         values
             .entry("path".to_string())
@@ -587,8 +587,8 @@ impl ShellSession {
             &mut self.ui.pages.editor.editor_config.edit,
             &action,
             document,
-            &mut || source_text(source),
-            &mut || std::path::Path::new("/usr/lib/systemd/system/sshd.service").exists(),
+            || source_text(source),
+            || std::path::Path::new("/usr/lib/systemd/system/sshd.service").exists(),
         );
         for effect in effects {
             self.apply_config_effect(effect);

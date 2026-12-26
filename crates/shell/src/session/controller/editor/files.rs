@@ -494,7 +494,7 @@ impl ShellSession {
             result
                 .as_ref()
                 .map(|_| path.clone())
-                .map_err(|error| editor::files::reason(&error).render_current()),
+                .map_err(|error| editor::files::reason(error).render_current()),
         );
         if self.pages.editor.editor_vim_write_pending {
             if let Ok(fingerprint) = result {

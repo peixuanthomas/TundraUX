@@ -214,7 +214,7 @@ The document host calls the Editor component for PDF page planning, video comman
 
 Script launch rechecks the current document snapshot before using its readiness flag and validating the saved path. The same readiness flag drives the Run label. Variables, the call stack and breakpoints page by the visible rows, and the wheel stops at the end of each list. Clicking the expression field uses the displayed text columns when editing is available.
 
-The configuration editor collects the current candidate and routes review requests through the Editor component. The host checks the requested path, permission and version before invoking the system configuration service.
+The visible management page passes a pending configuration draft directly to the Editor component. Editor reads the current text only when the requested action needs it. The host checks the requested path, permission and version before invoking the system configuration service.
 
 ### Settings, diagnostics and reminders
 
