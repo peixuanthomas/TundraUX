@@ -106,6 +106,7 @@ pub struct WorkspaceWindowButtonsState {
     pub pressed: Option<WorkspaceWindowAction>,
     pub focused: Option<WorkspaceWindowAction>,
     pub close_disabled: bool,
+    pub draggable: bool,
 }
 
 pub fn render_workspace_pane_frame(
@@ -144,7 +145,11 @@ pub fn render_workspace_pane_frame(
             &title,
             area,
             ComponentState::default().selected(focused),
-            &["click"],
+            if interaction.draggable {
+                &["click", "drag"]
+            } else {
+                &["click"]
+            },
         );
         let text = fit_cell(&format!(" {title}"), usize::from(area.width));
         let foreground = if focused && classic {
@@ -196,4 +201,27 @@ pub fn render_workspace_pane_frame(
             pane.controls.close,
         ],
     );
+}
+
+pub fn render_workspace_drop_target(
+    frame: &mut Frame<'_>,
+    pane: &WorkspacePaneLayout,
+    context: &RenderContext,
+) {
+    let theme = &context.theme;
+    let border = theme
+        .filled_style(theme.accent_strong)
+        .add_modifier(Modifier::BOLD);
+    let buffer = frame.buffer_mut();
+    for point in pane.area.positions() {
+        let cell = &mut buffer[point];
+        if !pane.content.contains(point) {
+            cell.set_style(border);
+        } else if context.capabilities.color == crate::ColorCapability::TrueColor
+            && cell.diff_option != ratatui::buffer::CellDiffOption::Skip
+            && (cell.bg == theme.canvas || cell.bg == theme.surface)
+        {
+            cell.bg = theme.accent_soft;
+        }
+    }
 }

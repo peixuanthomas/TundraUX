@@ -81,6 +81,21 @@ def main():
         def titles(frame):
             return [node for node in frame["nodes"] if "workspace.title." in node["id"]]
 
+        def swap_panes(frame, source, target):
+            slots = titles(frame)
+            expected = [node["id"] for node in slots]
+            dragged = expected[source]
+            assert "drag" in slots[source]["actions"]
+            x, y = smoke.control_position(frame, dragged)
+            tx, ty = smoke.control_position(frame, expected[target])
+            ty += 3  # Drop inside the other application, away from its title.
+            expected[source], expected[target] = expected[target], expected[source]
+            send(f"\x1b[<0;{x};{y}M\x1b[<32;{tx};{ty}M\x1b[<0;{tx};{ty}m".encode())
+            frame = until(lambda f: [node["id"] for node in titles(f)] == expected)
+            assert titles(frame)[target]["selected"]
+            assert [node["rect"] for node in titles(frame)] == [node["rect"] for node in slots]
+            return frame
+
         def chooser(frame):
             return any(node["id"].endswith("workspace.choose.query") for node in frame["nodes"])
 
@@ -208,6 +223,9 @@ def main():
             tap(current, f"workspace.taskbar.{settings}")
             current = until(lambda frame: len(titles(frame)) == 3)
             assert [node["id"] for node in titles(current)] == windows
+            current = swap_panes(current, 0, 2)
+            current = swap_panes(current, 2, 0)
+            print("PASS: dragging across three columns exchanges only the two outer windows")
             tap(current, "workspace.close." + windows[-1].rsplit(".", 1)[1])
             until(lambda frame: len(titles(frame)) == 2)
             print("PASS: three portrait panes preserve order and focus across resize and restore")
@@ -220,6 +238,9 @@ def main():
             current = until(lambda frame: len(titles(frame)) == 3)
             print("PASS: the second pane splits into a T layout")
             assert find(current, f"workspace.title.{source}")["rect"] == left
+            current = swap_panes(current, 2, 0)
+            current = swap_panes(current, 0, 2)
+            print("PASS: dragging between the bottom-right and full-height left pane keeps the T layout")
             tap(current, f"workspace.title.{source}")
             send(b"\x17s")
             current = choose("Settings", "application.settings")

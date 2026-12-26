@@ -152,6 +152,22 @@ fn minimizing_merges_the_empty_region_and_restoring_uses_its_previous_slot() {
 }
 
 #[test]
+fn swapping_the_visible_pair_keeps_the_minimized_middle_slot() {
+    let [a, b, c] = [1, 2, 3].map(SessionId);
+    let mut windows = WindowSelection::default();
+    windows.open(a);
+    windows.split(a, WorkspaceSplitMode::LeftRight);
+    windows.open(b);
+    windows.split(b, WorkspaceSplitMode::LeftRight);
+    windows.open(c);
+    windows.minimize(b);
+    windows.swap(a, c);
+    assert_eq!(windows.visible(), [c, a]);
+    windows.activate(b, &area());
+    assert_eq!(windows.visible(), [c, b, a]);
+}
+
+#[test]
 fn cancel_split_preserves_other_windows_and_fullscreen_discards_the_split() {
     let (a, b) = (SessionId(1), SessionId(2));
     let mut windows = WindowSelection::default();

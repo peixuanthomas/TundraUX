@@ -61,13 +61,30 @@ impl WorkspaceTree {
     }
 
     pub fn replace(&mut self, id: SessionId, next: SessionId) {
+        self.map_windows(|current| if current == id { next } else { current });
+    }
+
+    /// Exchange occupants without changing the split axes or pane sizes.
+    pub fn swap(&mut self, a: SessionId, b: SessionId) -> bool {
+        let ids = self.ids();
+        if !ids.contains(&a) || !ids.contains(&b) {
+            return false;
+        }
+        self.map_windows(|current| match current {
+            id if id == a => b,
+            id if id == b => a,
+            id => id,
+        });
+        true
+    }
+
+    fn map_windows(&mut self, map: impl Fn(SessionId) -> SessionId + Copy) {
         match self {
-            Self::Window(current) if *current == id => *current = next,
+            Self::Window(current) => *current = map(*current),
             Self::Split { first, second, .. } => {
-                first.replace(id, next);
-                second.replace(id, next);
+                first.map_windows(map);
+                second.map_windows(map);
             }
-            _ => {}
         }
     }
 

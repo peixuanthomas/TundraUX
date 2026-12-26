@@ -104,6 +104,185 @@ fn relayout(workspace: &mut Workspace, width: u16, height: u16) {
     );
 }
 
+fn three_windows(second: WorkspaceSplitMode) -> Workspace {
+    let mut workspace = Workspace::new(None, false);
+    let [a, b, c] = [1, 2, 3].map(SessionId);
+    for id in [a, b, c] {
+        workspace
+            .windows
+            .insert(id, window(workspace_protocol::MIN_CONTENT_SIZE));
+    }
+    let selection = &mut workspace.selection;
+    selection.open(a);
+    selection.split(a, WorkspaceSplitMode::LeftRight);
+    selection.open(b);
+    selection.split(b, second);
+    selection.open(c);
+    selection.focus(b);
+    relayout(&mut workspace, 146, 48);
+    workspace
+}
+
+#[test]
+fn title_drag_swaps_slots_and_follows_the_dragged_window_across_sizes() {
+    let mut state = shell_state();
+    let left = PointerButton::Left;
+    let [a, b, c] = [1, 2, 3].map(SessionId);
+    for axis in [WorkspaceSplitMode::LeftRight, WorkspaceSplitMode::TopBottom] {
+        let mut ws = three_windows(axis);
+        let panes = ws.layout.panes.clone();
+        let title = panes[2].title.unwrap();
+        let point = (panes[0].content.x + 2, panes[0].content.bottom() - 1);
+        for input in [
+            InputEvent::mouse_down(left, (title.x, title.y)),
+            InputEvent::mouse_drag(left, (panes[1].area.x - 1, title.y)),
+            InputEvent::mouse_drag(left, point),
+        ] {
+            assert!(ws.input(&input, &mut state).unwrap());
+            assert_eq!(ws.selection.visible(), [a, b, c]);
+        }
+        assert!(
+            ws.input(&InputEvent::mouse_up(left, point), &mut state)
+                .unwrap()
+        );
+        relayout(&mut ws, 146, 48);
+        assert_eq!(ws.selection.visible(), [c, b, a]);
+        assert_eq!(ws.input_focus, Some(c));
+        for (new, old) in ws.layout.panes.iter().zip(panes) {
+            assert_eq!(new.area, old.area);
+            let window = &ws.windows[&new.id];
+            let expected = Size::new(old.content.width, old.content.height);
+            assert!(
+                matches!(window.viewport, Some(ShellToApp::Viewport { size: Some(size), .. }) if size == expected)
+            );
+            assert!(window.queued.is_empty());
+        }
+        ws.selection.minimize(c);
+        ws.selection.restore(c, &ws.layout);
+        assert_eq!(ws.selection.visible(), [c, b, a]);
+    }
+}
+
+#[test]
+fn title_drag_previews_only_the_source_and_current_target_and_escape_cancels() {
+    let mut state = shell_state();
+    let left = PointerButton::Left;
+    for capabilities in [
+        ui::RenderCapabilities::default(),
+        ui::RenderCapabilities::ansi(),
+    ] {
+        let context = ui::RenderContext::from_theme(
+            &ui::TundraTheme::default(),
+            Default::default(),
+            capabilities,
+        );
+        let mut ws = three_windows(WorkspaceSplitMode::TopBottom);
+        let panes = ws.layout.panes.clone();
+        let mut terminal = Terminal::new(TestBackend::new(146, 48)).unwrap();
+        let mut draw = |ws: &mut Workspace| {
+            render(ws, &mut terminal, &context, None, &mut HashMap::new());
+            terminal.backend().buffer().clone()
+        };
+        let before = draw(&mut ws);
+        let title = panes[2].title.unwrap();
+        let source = (title.x, title.y);
+        ws.input(&InputEvent::mouse_down(left, source), &mut state)
+            .unwrap();
+        for index in [1, 0] {
+            let target = panes[index].content;
+            let drag = InputEvent::mouse_drag(left, (target.x, target.y));
+            ws.input(&drag, &mut state).unwrap();
+            let preview = draw(&mut ws);
+            assert_ne!(preview[source].style(), before[source].style());
+            for (i, pane) in panes[..2].iter().enumerate() {
+                let corner = (pane.area.x, pane.area.y);
+                assert_eq!(preview[corner].bg != before[corner].bg, i == index);
+            }
+        }
+        assert_eq!(ws.back_action(), Some(BackAction::Cancel));
+        assert!(
+            ws.input(&InputEvent::key(InputKey::Escape), &mut state)
+                .unwrap()
+        );
+        ws.input(&InputEvent::mouse_up(left, (2, 3)), &mut state)
+            .unwrap();
+        assert_eq!(draw(&mut ws), before);
+        assert_eq!(ws.selection.focused(), Some(SessionId(2)));
+        assert_eq!(
+            ws.selection.visible(),
+            [SessionId(1), SessionId(2), SessionId(3)]
+        );
+    }
+}
+
+#[test]
+fn title_drag_cancels_over_gaps_on_resize_and_on_focus_loss() {
+    let mut state = shell_state();
+    let left = PointerButton::Left;
+    let destination = (100, 4);
+    let gap = (48, 3);
+    for (cancel, release) in [
+        (InputEvent::mouse_drag(left, gap), gap),
+        (InputEvent::resize(147, 48), destination),
+        (InputEvent::FocusLost, destination),
+    ] {
+        let mut ws = three_windows(WorkspaceSplitMode::LeftRight);
+        let order = ws.selection.visible();
+        ws.input(&InputEvent::mouse_down(left, (1, 1)), &mut state)
+            .unwrap();
+        ws.input(&InputEvent::mouse_drag(left, destination), &mut state)
+            .unwrap();
+        assert_eq!(ws.dragged_window(), Some(SessionId(1)));
+        if let InputEvent::Resize { width, height } = cancel {
+            relayout(&mut ws, width, height);
+        } else {
+            ws.input(&cancel, &mut state).unwrap();
+        }
+        ws.input(&InputEvent::mouse_up(left, release), &mut state)
+            .unwrap();
+        assert!(ws.capture.is_none());
+        assert_eq!(ws.selection.visible(), order);
+        assert_eq!(ws.selection.focused(), Some(SessionId(2)));
+    }
+}
+
+#[test]
+fn only_a_title_can_start_a_swap_and_dropping_on_a_button_never_activates_it() {
+    let mut state = shell_state();
+    let mut ws = three_windows(WorkspaceSplitMode::TopBottom);
+    ws.windows
+        .insert(SessionId(4), window(workspace_protocol::MIN_CONTENT_SIZE));
+    ws.selection
+        .split(SessionId(1), WorkspaceSplitMode::TopBottom);
+    ws.selection.open(SessionId(4));
+    relayout(&mut ws, 108, 39);
+    let order = ws.selection.visible();
+    let pane = ws.layout.panes[0];
+    let close = ws.layout.panes[3].controls.close;
+    let left = PointerButton::Left;
+    let drop = (close.x, close.y);
+    let title = pane.title.unwrap();
+    let controls = pane.controls;
+    for start in [controls.minimize, controls.split, controls.close, title] {
+        for event in [
+            InputEvent::mouse_down(left, (start.x, start.y)),
+            InputEvent::mouse_drag(left, drop),
+            InputEvent::mouse_up(left, drop),
+        ] {
+            ws.input(&event, &mut state).unwrap();
+        }
+        if start != title {
+            assert_eq!(ws.selection.visible(), order);
+        }
+        assert!(ws.split_window.is_none());
+        assert!(ws.windows.values().all(|w| w.close == CloseProgress::Idle));
+    }
+    assert_eq!(
+        ws.selection.visible(),
+        [order[3], order[1], order[2], order[0]]
+    );
+}
+
 fn press(
     workspace: &mut Workspace,
     state: &mut ShellSession,

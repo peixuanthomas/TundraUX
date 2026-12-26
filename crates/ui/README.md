@@ -96,6 +96,8 @@ The title at the left opens the power menu, which includes Tasks. Its list of ac
 
 Each app window has a complete frame with **Minimize**, **Split**, and **Close** controls. In full color, all three controls brighten their background on hover and brighten it further when pressed. Close keeps a readable red label. The Split menu offers left/right, top/bottom, and full screen, with unavailable actions disabled. Full screen retains only the chosen pane and minimizes the others. Window controls, rendering, automation, and hit testing share the same geometry.
 
+In split layouts, window titles expose click and drag actions. During a drag, the source pane dims and the pane under the pointer gets a high-contrast accent frame. Truecolor terminals also tint the target's background.
+
 The window bar uses the full bottom row except for the width of the screen-keyboard button when it is visible. Click an entry's title to restore its window or its × button to close it. Right-click opens the window menu. Arrows scroll the bar when its titles cannot all fit.
 
 `WorkspaceTree` stores up to three panes in a row or four in a 2×2 grid. A second left/right split divides the whole row evenly, inserting the new pane to the right of the source. A perpendicular split preserves the untouched pane in a T layout. A resize keeps the focused pane visible and restores hidden panes when space returns.

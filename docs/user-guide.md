@@ -37,6 +37,7 @@ Home starts with **Explorer**, **Launcher**, **Browser**, **Settings**, and **Pa
 | Open the power menu or Tasks | Click the title at the top left of any page, or press **Esc** on idle Home. Choose **Tasks** to see running work. **Esc** closes the menu. |
 | Minimize, restore, or close | Use the window frame's **Minimize** or **Close** button. In the bottom window bar, click a title to focus or restore it, or click its **×** button to close it normally. |
 | Split the workspace | Choose **Split → Left/right** or **Top/bottom**, then pick an app or a minimized window. Cancel the chooser to undo that split. Repeat where space permits, up to four panes. |
+| Swap two windows | Hold the left mouse button on a window title and drag it to another pane. The original window dims. Release over the highlighted pane to swap the two windows, or press **Esc** to cancel. Dragging A onto C changes A B C to C B A. |
 | Make a pane full screen | Choose **Split → Full screen**. Other panes minimize and remain available in the window bar. |
 | Open another instance | Use **New session** when available in the entry or window menu. Opening an existing app normally restores its current window. |
 

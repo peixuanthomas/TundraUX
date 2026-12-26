@@ -118,7 +118,7 @@ python3 scripts/tests/shell-watchdog.py target/debug/tundra-shell
 python3 scripts/tests/workspace-splits.py target/debug/tundra-shell
 ```
 
-The workspace split test opens a pair at 108×20, checks three equal columns at 146×48 and 146×20, and builds a T and a 2×2 grid at 108×39. It checks focus, cancellation, disabled actions, resize recovery, full screen, minimized-window reuse and native terminal Ctrl+W.
+The workspace split test opens a pair at 108×20, checks three equal columns at 146×48 and 146×20, and builds a T and a 2×2 grid at 108×39. It drags window titles to swap the outer columns and to exchange a short pane with a full-height pane in the T layout. It checks focus, cancellation, disabled actions, resize recovery, full screen, minimized-window reuse and native terminal Ctrl+W.
 
 On Linux, the embedded command test checks `HOME` against the launching account's home directory, which Shell resolves at startup. On macOS, these scripts give their child processes a temporary home with a readable `.Trash`. Shell uses this directory for its startup check.
 

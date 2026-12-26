@@ -51,16 +51,19 @@ impl Workspace {
             }
             self.last_pointer = Some(point);
         }
+        if !state.interactive_overlays().is_empty() {
+            self.cancel_capture();
+            self.prefix.clear();
+            return Ok(false);
+        }
+        if self.title_gesture(input) {
+            return Ok(true);
+        }
         if state.power_title_pointer(input) {
             if moved && self.capture.is_none() {
                 self.clear_pane_hover();
             }
             self.cancel_capture();
-            return Ok(false);
-        }
-        if !state.interactive_overlays().is_empty() {
-            self.cancel_capture();
-            self.prefix.clear();
             return Ok(false);
         }
         if let InputEvent::Key(key) = input
@@ -374,6 +377,63 @@ impl Workspace {
         }
     }
 
+    pub(super) fn dragged_window(&self) -> Option<SessionId> {
+        match self.capture?.target {
+            PointerTarget::PaneTitle { id, dragging: true } => Some(id),
+            _ => None,
+        }
+    }
+
+    pub(super) fn drop_target(&self, source: SessionId) -> Option<&WorkspacePaneLayout> {
+        let point = self.last_pointer?.into();
+        if self.toast_area.is_some_and(|area| area.contains(point)) {
+            return None;
+        }
+        self.layout
+            .panes
+            .iter()
+            .find(|pane| pane.id != source && pane.area.contains(point))
+    }
+
+    fn title_gesture(&mut self, input: &InputEvent) -> bool {
+        let overlay = self.has_overlay();
+        let Some(PointerCapture {
+            target: PointerTarget::PaneTitle { id, dragging },
+            button: PointerButton::Left,
+            generation,
+        }) = &mut self.capture
+        else {
+            return false;
+        };
+        if *generation != self.generation || overlay {
+            self.cancel_capture();
+            return false;
+        }
+        match input {
+            InputEvent::Mouse(mouse) => match mouse.kind {
+                ui::MouseEventKind::Drag(PointerButton::Left) => {
+                    *dragging = true;
+                    true
+                }
+                ui::MouseEventKind::Up(PointerButton::Left) if *dragging => {
+                    let id = *id;
+                    self.capture = None;
+                    if let Some(target) = self.drop_target(id) {
+                        self.selection.swap(id, target.id);
+                    }
+                    true
+                }
+                ui::MouseEventKind::Moved | ui::MouseEventKind::Scroll(_) => true,
+                _ => false,
+            },
+            InputEvent::Key(key) if key.phase == InputPhase::Press => {
+                self.cancel_capture();
+                key.key == InputKey::Escape && !key.has_non_shift_modifier()
+            }
+            _ => false,
+        }
+    }
+
     fn clear_pane_hover(&mut self) {
         if let Some(id) = self.hovered_pane.take()
             && self.enqueue(
@@ -471,6 +531,14 @@ impl Workspace {
         match pane.controls.hit_at(point) {
             Some(WorkspaceWindowAction::Close) if window.close != CloseProgress::Idle => None,
             Some(action) => Some(PointerTarget::WindowButton(pane.id, action)),
+            None if self.layout.panes.len() > 1
+                && pane.title.is_some_and(|area| area.contains(point.into())) =>
+            {
+                Some(PointerTarget::PaneTitle {
+                    id: pane.id,
+                    dragging: false,
+                })
+            }
             None => Some(PointerTarget::PaneFrame(pane.id)),
         }
     }
@@ -685,7 +753,9 @@ impl Workspace {
     fn activate_pointer(&mut self, target: PointerTarget, state: &ShellSession) -> io::Result<()> {
         match target {
             PointerTarget::Pane(_) => {}
-            PointerTarget::PaneFrame(id) => self.selection.focus(id),
+            PointerTarget::PaneFrame(id) | PointerTarget::PaneTitle { id, .. } => {
+                self.selection.focus(id)
+            }
             PointerTarget::WindowButton(id, action) => match action {
                 WorkspaceWindowAction::Minimize => self.selection.minimize(id),
                 WorkspaceWindowAction::SplitMenu => {

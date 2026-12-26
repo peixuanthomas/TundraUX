@@ -44,6 +44,7 @@ impl Workspace {
             }
         }
         let foreground = self.foreground();
+        let dragging = self.dragged_window();
         for pane in &self.layout.panes {
             let Some(window) = self.windows.get_mut(&pane.id) else {
                 continue;
@@ -124,6 +125,7 @@ impl Workspace {
                     );
                 }
                 if !controls_blocked
+                    && dragging.is_none()
                     && Some(pane.id) == self.input_focus
                     && current
                     && let Some(cursor) = rendered.cursor
@@ -151,6 +153,14 @@ impl Workspace {
                 };
                 self.placeholder_redraw_at =
                     self.placeholder_redraw_at.into_iter().chain(deadline).min();
+            }
+        }
+        if let Some(source) = dragging {
+            if let Some(pane) = self.layout.panes.iter().find(|pane| pane.id == source) {
+                ui::dim_modal_backdrop(frame.buffer_mut(), pane.area, context);
+            }
+            if let Some(pane) = self.drop_target(source) {
+                ui::render_workspace_drop_target(frame, pane, context);
             }
         }
         image_caches.retain(|id, images| {
@@ -184,6 +194,7 @@ impl Workspace {
                 _ => None,
             }),
             close_disabled: window.close != CloseProgress::Idle,
+            draggable: self.layout.panes.len() > 1,
             ..Default::default()
         };
         ui::render_workspace_pane_frame(

@@ -885,6 +885,7 @@ impl Workspace {
                         PointerTarget::Pane(target)
                         | PointerTarget::PaneFrame(target)
                         | PointerTarget::WindowButton(target, _) => target == id,
+                        PointerTarget::PaneTitle { .. } => true,
                         _ => false,
                     })
                 {

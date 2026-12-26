@@ -306,6 +306,8 @@ Every application window has **Minimize**, **Split**, and **Close** controls. Sp
 
 Repeat **Left/right** from either pane to make three equal columns. The new pane appears immediately to the right of the selected one. Split in the other direction to make a T layout from a pair, then split the remaining full-length pane to form a 2×2 grid. Full screen keeps only the chosen window, minimizes the other panes, and clears the previous split. Closing or minimizing merges the empty region; restoring a window uses its previous place when possible, otherwise it replaces the focused pane.
 
+Drag a window by its title and release inside another pane to swap their positions. Each pane keeps its size and focus follows the dragged window. A short window can trade places with a full-height window in a T layout. Pressing Esc, resizing the terminal, losing focus or releasing outside another pane cancels the drag.
+
 A new window opened from another app uses the first unfocused pane in layout order when the workspace is split. In a single pane, Shell tries left/right, then top/bottom, then temporarily replaces the current window. Closing or minimizing the new window restores the covered pane and returns focus to the app that opened it.
 
 Editor uses the shared Explorer page for Open, first save and Save As. Esc cancels the picker and returns to the requesting document. Its draft stays attached to the original page. The picker has no separate taskbar item and leaves neighboring panes in place. In **Go to File**, Shell draws each document’s name and unsaved marker and selects it by page ID.

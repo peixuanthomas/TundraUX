@@ -169,6 +169,18 @@ impl WindowSelection {
         }
     }
 
+    pub(super) fn swap(&mut self, source: SessionId, destination: SessionId) {
+        if let Some(tree) = &mut self.tree
+            && tree.swap(source, destination)
+        {
+            self.focused = Some(source);
+            // Minimized windows remember their slot by the surrounding windows.
+            for previous in self.saved.values_mut() {
+                previous.swap(source, destination);
+            }
+        }
+    }
+
     pub(super) fn split(&mut self, id: SessionId, axis: WorkspaceSplitMode) -> bool {
         if self
             .tree
