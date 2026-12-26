@@ -516,10 +516,14 @@ fn reports_record_each_problem_once_and_dismiss_only_the_original_occurrence() {
     let text = i18n::LocalizedText::from(i18n::msg!("notifications-action-ok"));
     center.notify_alert_with_key("disk", text.clone(), NotificationTone::Warning);
     let first = center.take_reports().pop().unwrap();
+    let embedded = center.reserve_report_id();
+    assert!(center.take_reports().is_empty());
     center.notify_alert_with_key("disk", text.clone(), NotificationTone::Warning);
     let second = center.take_reports().pop().unwrap();
     assert_eq!(first.message, text);
-    assert_ne!(first.id, second.id);
+    assert!(first.id < embedded && embedded < second.id);
+    center.dismiss_report(embedded);
+    assert_eq!(center.active_report_id(), Some(second.id));
     center.dismiss_report(first.id);
     assert_eq!(center.active_report_id(), Some(second.id));
     center.dismiss_report(second.id);

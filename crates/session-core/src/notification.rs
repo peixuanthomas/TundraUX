@@ -631,14 +631,20 @@ impl NotificationCenter {
         std::mem::take(&mut self.pending_reports)
     }
 
+    /// Reserve an ID for a report from an embedded page sharing this window.
+    pub fn reserve_report_id(&mut self) -> u64 {
+        let id = self.next_report_id;
+        self.next_report_id += 1;
+        id
+    }
+
     fn record_report(
         &mut self,
         tone: NotificationTone,
         title: Option<&LocalizedText>,
         message: &LocalizedText,
     ) -> u64 {
-        let id = self.next_report_id;
-        self.next_report_id += 1;
+        let id = self.reserve_report_id();
         if tone.is_warning_or_higher() {
             self.pending_reports.push(NotificationReport {
                 id,
