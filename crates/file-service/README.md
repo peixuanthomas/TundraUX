@@ -14,6 +14,8 @@ Periodic session updates report the file revision, whether a clipboard exists, a
 
 A shared undo reserves one batch, then releases the state locks before checking identities or renaming files. The Explorer worker waits for the final result over a separate authenticated connection so regular session updates can continue. The service checks the initiating account and worker before each rename. If a move fails, only the unfinished moves return to the history.
 
+Task summaries return the submitted source paths, including aliases and symbolic links. Large moves limit the undo receipt to the service frame size. If it would exceed the limit, the completed move clears undo history and Explorer reports that undo is unavailable. Shell can consume large cut lists across several requests before releasing the busy flag.
+
 Foreground transfers and background jobs use the same conflict queue. Explorer decides which targets to prompt for and when to apply an answer to the remaining items.
 
 The SDK supplies shortcut records for directory, volume and Trash entries. It also shares archive formats, input paths and conflict choices with Explorer. The file service creates and extracts ZIP, 7z, RAR, TAR, and TAR.GZ archives. ZIP, 7z, and RAR support passwords. The managed Explorer worker runs the archive codecs and reports byte progress. The file task writes into a private sibling staging directory and publishes the result after checking cancellation and the identity of any confirmed replacement. Archive passwords stay in memory and are omitted from the recovery journal.

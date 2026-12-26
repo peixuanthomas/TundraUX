@@ -1,6 +1,60 @@
 use super::*;
 
 #[test]
+fn explorer_completion_batches_move_history_cut_paths_and_busy_release_together() {
+    use file_service::ExplorerSharedRequest::*;
+    let paths = vec![PathBuf::from("image.png")];
+    let (Batch(requests), remaining) =
+        explorer_completion_batch(Some(Some(Vec::new())), paths.clone())
+    else {
+        panic!("expected one completion batch");
+    };
+    assert!(remaining.is_empty());
+    assert!(matches!(
+        requests.as_slice(),
+        [RecordMoves(Some(_)), ConsumeCutPaths(consumed), SetBusy(false)] if consumed == &paths
+    ));
+}
+
+#[test]
+fn oversized_cut_list_releases_busy_after_consuming_every_path() {
+    use file_service::ExplorerSharedRequest::*;
+    use workspace_protocol::MAX_SERVICE_FRAME_BYTES;
+    let count = MAX_SERVICE_FRAME_BYTES / 4096 + 1;
+    let prefix = "x".repeat(1024);
+    let paths: Vec<_> = (0..count)
+        .map(|i| PathBuf::from(format!("{prefix}{i}")))
+        .collect();
+    let files = file_service::ExplorerFileService::default();
+    files.apply_shared_snapshot(file_service::ExplorerSharedSnapshot {
+        clipboard: Some(ExplorerClipboard {
+            mode: ExplorerClipboardMode::Cut,
+            paths: paths.clone(),
+        }),
+        busy: true,
+        ..Default::default()
+    });
+    let platform = platform::native_platform();
+    let (first, remaining) = explorer_completion_batch(Some(None), paths);
+    assert!(!remaining.is_empty());
+    assert!(matches!(&first, Batch(ops) if matches!(ops.first(), Some(RecordMoves(None)))));
+    workspace_protocol::transport::encode_message(&first, MAX_SERVICE_FRAME_BYTES).unwrap();
+    let partial = files
+        .apply_shared_request(first, None, platform.as_ref())
+        .unwrap();
+    assert!(partial.busy);
+    assert_eq!(partial.clipboard.unwrap().paths, remaining);
+    let (last, pending) = explorer_completion_batch(None, remaining);
+    assert!(pending.is_empty());
+    workspace_protocol::transport::encode_message(&last, MAX_SERVICE_FRAME_BYTES).unwrap();
+    let finished = files
+        .apply_shared_request(last, None, platform.as_ref())
+        .unwrap();
+    assert!(!finished.busy);
+    assert!(finished.clipboard.is_none());
+}
+
+#[test]
 fn explorer_task_error_detail_reports_the_failed_file_and_cause() {
     use file_service::tasks::{ExplorerItemFailure, ExplorerTaskError};
     let failures = [ExplorerItemFailure {
@@ -119,6 +173,86 @@ fn shared_paste_checks_the_current_directory_and_action_after_the_reply() {
     assert_eq!(prompt.source, source);
     assert_eq!(prompt.target, target.join("文档.txt"));
     assert_eq!(std::fs::read_to_string(prompt.target).unwrap(), "existing");
+}
+
+#[cfg(unix)]
+#[test]
+fn moving_a_symlink_and_files_keeps_only_skipped_cut_paths() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let alias = root.path().join("alias");
+    let target = root.path().join("target");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::create_dir(&target).unwrap();
+    symlink(&source, &alias).unwrap();
+    let link = alias.join("link");
+    let skipped = alias.join("keep");
+    let moved = alias.join("move");
+    std::fs::write(&skipped, "original").unwrap();
+    std::fs::write(&moved, "moved").unwrap();
+    std::fs::write(target.join("keep"), "existing").unwrap();
+    symlink(&skipped, &link).unwrap();
+    let paths = vec![link.clone(), skipped.clone(), moved.clone()];
+    let mut plan =
+        ExplorerTransferPlan::new(ExplorerTransferOperation::Move, paths.clone(), &target);
+    plan.collisions.default = ExplorerCollisionResolution::Skip;
+    let runtime = ShellExplorerTaskRuntime::with_watchdog(Some(test_explorer_watchdog()));
+    let id = runtime
+        .submit(
+            ExplorerTaskPlan::Transfer(plan),
+            ShellExplorerTaskKind::Move {
+                from_clipboard: true,
+            },
+            "user".into(),
+        )
+        .unwrap();
+    let mut state = ShellSession::new_for_home_mode(
+        ShellLaunchConfig::default(),
+        (120, 40),
+        ShellHomeMode::User,
+    );
+    state.enter_new_page(ShellScreen::Explorer);
+    state.replace_explorer_state(Some(ExplorerState::new(
+        &alias,
+        true,
+        crate::explorer_rules(),
+    )));
+    state
+        .app
+        .apply_shared_explorer_snapshot(file_service::ExplorerSharedSnapshot {
+            clipboard: Some(ExplorerClipboard {
+                mode: ExplorerClipboardMode::Cut,
+                paths,
+            }),
+            busy: true,
+            ..Default::default()
+        });
+    state.explorer_task_runtime = Some(runtime.clone());
+    state.tasks.register(
+        TaskDomain::Explorer,
+        id.0,
+        TaskOwner::Session,
+        TaskClass::Operation,
+        TaskControl::new(|| {}, || true),
+    );
+    let summary = wait_for_summary(&runtime);
+    assert_eq!(summary.succeeded_sources, [link, moved]);
+    assert_eq!(summary.failed_sources, [skipped.clone()]);
+    state.apply_explorer_task_event(
+        ExplorerTaskEvent::Finished { id, summary },
+        platform::native_platform().as_ref(),
+    );
+    let explorer = state.app.explorer_state().unwrap();
+    assert_eq!(
+        explorer.clipboard.as_ref().unwrap().paths,
+        [skipped.clone()]
+    );
+    assert_eq!(std::fs::read_link(target.join("link")).unwrap(), skipped);
+    assert_eq!(
+        std::fs::read_to_string(target.join("keep")).unwrap(),
+        "existing"
+    );
 }
 
 #[test]

@@ -122,6 +122,8 @@ Explorer resolves file conflicts for both direct and queued transfers. Shell pre
 
 Explorer's asynchronous Rename and Undo completions merge refreshed listings into the live page, preserving search, sort, selection, and navigation changes made while the operation runs.
 
+Explorer sends tasks the original selection and receives those same input paths on completion. Only successful moves consume cut entries. Large lists are published in bounded batches with the busy flag released at the end. If a move cannot fit its complete undo history in a service message, Explorer reports that undo is unavailable.
+
 **Settings → Applications → File Explorer → Reopen last folder** starts a new Explorer window in the last folder closed for the current account. The setting defaults to off. A missing or unreadable folder falls back to the usual starting folder. Editor file pickers and the diagnostics browser leave the saved folder alone.
 
 Explorer opens HEIC photos in the built-in editor by default. The editor displays the primary image through its read-only picture preview.

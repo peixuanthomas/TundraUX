@@ -192,7 +192,9 @@ pub struct ExplorerTaskSummary {
     pub failed_items: u64,
     pub processed_bytes: u64,
     pub total_bytes: u64,
+    /// Original input paths, so selections and cut entries still match after a move.
     pub succeeded_sources: Vec<PathBuf>,
+    /// Original input paths for unsuccessful or skipped items.
     pub failed_sources: Vec<PathBuf>,
     pub failures: Vec<ExplorerItemFailure>,
     pub cancelled: bool,
@@ -201,6 +203,29 @@ pub struct ExplorerTaskSummary {
 }
 
 impl ExplorerTaskSummary {
+    fn record_move(
+        &mut self,
+        movement: Option<super::ExplorerUndoMove>,
+        receipt_bytes: &mut usize,
+        paths: [&Path; 3],
+    ) {
+        // Reserve the JSON field names, three file identities and native byte/UTF-16 arrays.
+        let unit_bytes = if cfg!(windows) { 6 } else { 4 };
+        let path_bytes = paths
+            .iter()
+            .map(|path| path.as_os_str().len())
+            .sum::<usize>();
+        *receipt_bytes += 320 + unit_bytes * path_bytes;
+        if let Some(movement) = movement
+            && *receipt_bytes <= workspace_protocol::MAX_SERVICE_FRAME_BYTES
+            && let Some(moves) = &mut self.undo_moves
+        {
+            moves.push(movement);
+        } else {
+            self.undo_moves = None;
+        }
+    }
+
     fn empty() -> Self {
         Self {
             undo_moves: Some(Vec::new()),
@@ -1395,13 +1420,16 @@ fn execute_task(
                 journal,
             );
             context.phase(ExplorerTaskPhase::Executing);
-            for node in &prepared.roots {
+            // The authorized completion batch also carries the consumed cut paths and busy release.
+            let mut receipt_bytes = 512;
+            for (node, original) in prepared.roots.iter().zip(plan.sources) {
                 if let Err(ExplorerTaskError::Cancelled) = context.check_cancel() {
                     context.summary.cancelled = true;
                     break;
                 }
                 let failures_before = context.summary.failed_items;
                 let movement = if plan.operation == ExplorerTransferOperation::Move
+                    && context.summary.undo_moves.is_some()
                     && matches!(
                         node.disposition,
                         PreparedDisposition::File { replace: false }
@@ -1418,21 +1446,19 @@ fn execute_task(
                 };
                 let clean = context.run_node(node, plan.operation);
                 if plan.operation == ExplorerTransferOperation::Move
+                    && context.summary.undo_moves.is_some()
                     && !matches!(node.disposition, PreparedDisposition::Skip)
                 {
-                    match movement.filter(|movement| clean && movement.target_matches()) {
-                        Some(movement) => {
-                            if let Some(moves) = &mut context.summary.undo_moves {
-                                moves.push(movement);
-                            }
-                        }
-                        None => context.summary.undo_moves = None,
-                    }
+                    context.summary.record_move(
+                        movement.filter(|movement| clean && movement.target_matches()),
+                        &mut receipt_bytes,
+                        [&original, &node.source, &node.target],
+                    );
                 }
                 if clean && context.summary.failed_items == failures_before {
-                    context.summary.succeeded_sources.push(node.source.clone());
+                    context.summary.succeeded_sources.push(original);
                 } else {
-                    context.summary.failed_sources.push(node.source.clone());
+                    context.summary.failed_sources.push(original);
                 }
                 if context.summary.cancelled {
                     break;
@@ -1459,7 +1485,7 @@ fn execute_task(
                 journal,
             );
             context.phase(ExplorerTaskPhase::Executing);
-            for (path, attributes) in paths {
+            for ((path, attributes), original) in paths.into_iter().zip(plan.paths) {
                 if context.check_cancel().is_err() {
                     context.summary.cancelled = true;
                     break;
@@ -1469,7 +1495,7 @@ fn execute_task(
                     serde_json::json!({ "source": path.display().to_string() }),
                 ) {
                     context.record_failure(&path, None, error);
-                    context.summary.failed_sources.push(path);
+                    context.summary.failed_sources.push(original);
                     continue;
                 }
                 match platform.move_to_trash(std::slice::from_ref(&path)) {
@@ -1479,7 +1505,7 @@ fn execute_task(
                             serde_json::json!({ "source": path.display().to_string() }),
                         ) {
                             context.record_failure(&path, None, error);
-                            context.summary.failed_sources.push(path);
+                            context.summary.failed_sources.push(original);
                             break;
                         }
                         context.progress.processed_bytes = context
@@ -1487,11 +1513,11 @@ fn execute_task(
                             .processed_bytes
                             .saturating_add(attributes.len);
                         context.record_success(&path, None);
-                        context.summary.succeeded_sources.push(path);
+                        context.summary.succeeded_sources.push(original);
                     }
                     Err(error) => {
                         context.record_failure(&path, None, error.into());
-                        context.summary.failed_sources.push(path);
+                        context.summary.failed_sources.push(original);
                     }
                 }
             }

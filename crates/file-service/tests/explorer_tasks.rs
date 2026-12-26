@@ -348,10 +348,7 @@ fn copy_keep_both_is_staged_and_reports_monotonic_progress() {
         b"new contents"
     );
     assert!(source.exists());
-    assert_eq!(
-        summary.succeeded_sources,
-        vec![fs::canonicalize(&source).unwrap()]
-    );
+    assert_eq!(summary.succeeded_sources, [source]);
     assert_eq!(summary.processed_bytes, summary.total_bytes);
 
     let progress: Vec<_> = events
@@ -682,10 +679,7 @@ fn cross_device_move_preserves_source_files_added_after_planning() {
         );
         assert!(!destination.join("folder").join(added_relative).exists());
         assert!(summary.succeeded_sources.is_empty());
-        assert_eq!(
-            summary.failed_sources,
-            vec![fs::canonicalize(&source).unwrap()]
-        );
+        assert_eq!(summary.failed_sources, [source]);
         assert!(!summary.failures.is_empty());
     }
 }
@@ -901,7 +895,8 @@ fn a_second_mutation_is_rejected_and_cancelled_plan_leaves_no_stage() {
 #[test]
 fn delete_plan_moves_each_path_to_trash() {
     let tree = TempTree::new("delete");
-    let source = tree.path("delete-me.txt");
+    fs::create_dir(tree.path("child")).unwrap();
+    let source = tree.path("child/../delete-me.txt");
     let private_trash = tree.path("private-trash-must-not-be-used");
     let system_trash = tree.path("simulated-system-trash");
     fs::write(&source, b"recoverable").unwrap();
@@ -919,6 +914,7 @@ fn delete_plan_moves_each_path_to_trash() {
 
     assert!(summary.failures.is_empty());
     assert!(!source.exists());
+    assert_eq!(summary.succeeded_sources, [source]);
     assert!(
         !private_trash.exists(),
         "DeleteToTrash must bypass the legacy rollback adapter"

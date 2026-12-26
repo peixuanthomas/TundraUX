@@ -21,38 +21,11 @@ pub(in crate::session) enum ShellExplorerTaskKind {
     Archive,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(in crate::session) struct ShellExplorerTaskContext {
     pub(in crate::session) id: ExplorerTaskId,
     pub(in crate::session) kind: ShellExplorerTaskKind,
-    pub(in crate::session) sources: Vec<ShellExplorerTaskSource>,
-    extract_target: Option<PathBuf>,
-}
-
-#[derive(Debug, Clone)]
-pub(in crate::session) struct ShellExplorerTaskSource {
-    pub(in crate::session) original: PathBuf,
-    pub(in crate::session) canonical: PathBuf,
-}
-
-pub(in crate::session) fn task_plan_sources(plan: &ExplorerTaskPlan) -> Vec<PathBuf> {
-    match plan {
-        ExplorerTaskPlan::Archive(plan) => plan.inputs.paths().to_vec(),
-        ExplorerTaskPlan::Transfer(plan) => plan.sources.clone(),
-        ExplorerTaskPlan::DeleteToTrash(plan) => plan.paths.clone(),
-    }
-}
-
-pub(in crate::session) fn explorer_task_paths_match(left: &Path, right: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        left.to_string_lossy()
-            .eq_ignore_ascii_case(&right.to_string_lossy())
-    }
-    #[cfg(not(windows))]
-    {
-        left == right
-    }
+    extract_retry: Option<(PathBuf, PathBuf)>,
 }
 
 pub(in crate::session) fn collect_explorer_conflicts_no_follow(
@@ -184,21 +157,13 @@ impl ShellExplorerTaskRuntime {
         if let Some(active) = context.as_ref() {
             return Err(ExplorerTaskSubmitError::Busy { active: active.id });
         }
-        let extract_target = match &plan {
-            ExplorerTaskPlan::Archive(plan)
-                if matches!(plan.inputs, file_service::tasks::ArchiveInputs::Extract(_)) =>
-            {
-                Some(plan.target.clone())
-            }
-            _ => None,
+        let extract_retry = if let ExplorerTaskPlan::Archive(plan) = &plan
+            && let file_service::tasks::ArchiveInputs::Extract(source) = &plan.inputs
+        {
+            Some((source.clone(), plan.target.clone()))
+        } else {
+            None
         };
-        let sources = task_plan_sources(&plan)
-            .into_iter()
-            .map(|original| ShellExplorerTaskSource {
-                canonical: std::fs::canonicalize(&original).unwrap_or_else(|_| original.clone()),
-                original,
-            })
-            .collect();
         let mut engine = self
             .shared
             .engine
@@ -222,8 +187,7 @@ impl ShellExplorerTaskRuntime {
         *context = Some(ShellExplorerTaskContext {
             id: handle.id,
             kind,
-            sources,
-            extract_target,
+            extract_retry,
         });
         Ok(handle.id)
     }
@@ -249,17 +213,14 @@ impl ShellExplorerTaskRuntime {
         std::iter::from_fn(|| engine.try_recv().ok()).collect()
     }
 
-    pub(in crate::session) fn context_for(
-        &self,
-        id: ExplorerTaskId,
-    ) -> Option<ShellExplorerTaskContext> {
+    fn kind_for(&self, id: ExplorerTaskId) -> Option<ShellExplorerTaskKind> {
         self.shared
             .context
             .lock()
             .expect("Explorer task context lock poisoned")
             .as_ref()
             .filter(|context| context.id == id)
-            .cloned()
+            .map(|context| context.kind)
     }
 
     pub(in crate::session) fn finish(
@@ -294,6 +255,33 @@ impl PartialEq for ShellExplorerTaskRuntime {
 }
 
 impl Eq for ShellExplorerTaskRuntime {}
+
+fn explorer_completion_batch(
+    moves: Option<Option<Vec<file_service::ExplorerUndoMove>>>,
+    mut paths: Vec<PathBuf>,
+) -> (file_service::ExplorerSharedRequest, Vec<PathBuf>) {
+    use file_service::ExplorerSharedRequest;
+    // A cut list can fill a frame by itself even after the worker has discarded undo.
+    let mut bytes = 512;
+    let unit_bytes = if cfg!(windows) { 6 } else { 4 };
+    let mut remaining = Vec::new();
+    if let Some(end) = paths.iter().position(|path| {
+        bytes += 3 + unit_bytes * path.as_os_str().len();
+        bytes > workspace_protocol::MAX_SERVICE_FRAME_BYTES
+    }) {
+        remaining = paths.split_off(end.max(1));
+        paths.truncate(end);
+    }
+    let mut requests = Vec::new();
+    if let Some(moves) = moves {
+        requests.push(ExplorerSharedRequest::RecordMoves(moves));
+    }
+    requests.push(ExplorerSharedRequest::ConsumeCutPaths(paths));
+    if remaining.is_empty() {
+        requests.push(ExplorerSharedRequest::SetBusy(false));
+    }
+    (ExplorerSharedRequest::Batch(requests), remaining)
+}
 
 impl ShellSession {
     /// Returns true when this command belongs to the asynchronous mutation path.
@@ -684,11 +672,11 @@ impl ShellSession {
                     TaskClass::Operation,
                     TaskControl::new(
                         move || {
-                            if cancel.context_for(id).is_some() {
+                            if cancel.kind_for(id).is_some() {
                                 cancel.cancel_active();
                             }
                         },
-                        move || finished.context_for(id).is_none(),
+                        move || finished.kind_for(id).is_none(),
                     ),
                 );
                 self.with_page_context(page, |state| {
@@ -741,33 +729,31 @@ impl ShellSession {
         moved_sources: Vec<PathBuf>,
     ) {
         if crate::session_services::SessionServicesClient::current().is_some() {
-            use file_service::ExplorerSharedRequest;
-            let mut requests = Vec::new();
-            if let Some(moves) = moves {
-                requests.push(ExplorerSharedRequest::RecordMoves(moves));
-            }
-            requests.push(ExplorerSharedRequest::ConsumeCutPaths(moved_sources));
-            requests.push(ExplorerSharedRequest::SetBusy(false));
-            let queued = crate::session_services::SessionServicesClient::encode(
-                &ExplorerSharedRequest::Batch(requests),
-            )
-            .and_then(|operation| {
-                self.submit_workspace_write(
-                    workspace_protocol::ServiceOperation::UpdateFileOperations { operation },
-                    false,
-                    |state, result| match result.and_then(|value| match value {
-                        workspace_protocol::ServiceValue::Versioned { value, .. } => {
-                            serde_json::from_value(value).map_err(io::Error::other)
-                        }
-                        workspace_protocol::ServiceValue::Empty => {
-                            Err(io::ErrorKind::InvalidData.into())
-                        }
-                    }) {
-                        Ok(snapshot) => state.app.apply_shared_explorer_snapshot(snapshot),
-                        Err(error) => state.notify_status(error.to_string()),
-                    },
-                )
-            });
+            let (batch, remaining) = explorer_completion_batch(moves, moved_sources);
+            let queued = crate::session_services::SessionServicesClient::encode(&batch).and_then(
+                |operation| {
+                    self.submit_workspace_write(
+                        workspace_protocol::ServiceOperation::UpdateFileOperations { operation },
+                        false,
+                        move |state, result| {
+                            match result.and_then(|value| match value {
+                                workspace_protocol::ServiceValue::Versioned { value, .. } => {
+                                    serde_json::from_value(value).map_err(io::Error::other)
+                                }
+                                workspace_protocol::ServiceValue::Empty => {
+                                    Err(io::ErrorKind::InvalidData.into())
+                                }
+                            }) {
+                                Ok(snapshot) => state.app.apply_shared_explorer_snapshot(snapshot),
+                                Err(error) => state.notify_status(error.to_string()),
+                            }
+                            if !remaining.is_empty() {
+                                state.finish_explorer_shared_operation(None, remaining);
+                            }
+                        },
+                    )
+                },
+            );
             if let Err(error) = queued {
                 self.notify_status(error.to_string());
             }
@@ -821,7 +807,7 @@ impl ShellSession {
 
     pub(in crate::session) fn apply_explorer_task_event(
         &mut self,
-        event: ExplorerTaskEvent,
+        mut event: ExplorerTaskEvent,
         platform: &dyn Platform,
     ) {
         let id = match &event {
@@ -839,37 +825,24 @@ impl ShellSession {
             &event,
             ExplorerTaskEvent::Finished { .. } | ExplorerTaskEvent::Panicked { .. }
         );
-        if self.tasks.owner(TaskDomain::Explorer, id.0).is_some()
-            && let Some(context) = self.explorer_task_context(id)
+        if done
+            && self.tasks.owner(TaskDomain::Explorer, id.0).is_some()
+            && let Some(kind) = self.explorer_task_kind(id)
         {
-            match &event {
-                ExplorerTaskEvent::Finished { summary, .. } => {
-                    let moved_sources =
-                        if matches!(context.kind, ShellExplorerTaskKind::Move { .. }) {
-                            context
-                                .sources
-                                .iter()
-                                .filter(|source| {
-                                    summary.succeeded_sources.iter().any(|path| {
-                                        explorer_task_paths_match(path, &source.canonical)
-                                    })
-                                })
-                                .map(|source| source.original.clone())
-                                .collect::<Vec<_>>()
-                        } else {
-                            Vec::new()
-                        };
-                    let moves = matches!(context.kind, ShellExplorerTaskKind::Move { .. })
-                        .then(|| summary.undo_moves.clone());
-                    self.finish_explorer_shared_operation(moves, moved_sources);
+            let (moves, moved_sources) = match (kind, &mut event) {
+                (
+                    ShellExplorerTaskKind::Move { .. },
+                    ExplorerTaskEvent::Finished { summary, .. },
+                ) => (
+                    Some(summary.undo_moves.as_mut().map(std::mem::take)),
+                    std::mem::take(&mut summary.succeeded_sources),
+                ),
+                (ShellExplorerTaskKind::Move { .. }, ExplorerTaskEvent::Panicked { .. }) => {
+                    (Some(None), Vec::new())
                 }
-                ExplorerTaskEvent::Panicked { .. } => {
-                    let moves =
-                        matches!(context.kind, ShellExplorerTaskKind::Move { .. }).then_some(None);
-                    self.finish_explorer_shared_operation(moves, Vec::new());
-                }
-                _ => {}
-            }
+                _ => (None, Vec::new()),
+            };
+            self.finish_explorer_shared_operation(moves, moved_sources);
         }
         match &event {
             ExplorerTaskEvent::Finished { summary, .. } => {
@@ -988,7 +961,7 @@ impl ShellSession {
         match event {
             ExplorerTaskEvent::Accepted { .. } => {}
             ExplorerTaskEvent::PhaseChanged { id, phase } => {
-                if self.explorer_task_context(id).is_some() {
+                if self.explorer_task_kind(id).is_some() {
                     self.update_explorer_task_phase(phase);
                 }
             }
@@ -998,7 +971,7 @@ impl ShellSession {
                 discovered_bytes,
                 ..
             } => {
-                if self.explorer_task_context(id).is_some() {
+                if self.explorer_task_kind(id).is_some() {
                     let _ = self.update_explorer_state(|state| {
                         if let Some(operation) = state.operation.as_mut() {
                             operation.phase = ExplorerOperationPhase::Scanning;
@@ -1009,7 +982,7 @@ impl ShellSession {
                 }
             }
             ExplorerTaskEvent::Progress { id, progress } => {
-                if self.explorer_task_context(id).is_some() {
+                if self.explorer_task_kind(id).is_some() {
                     let _ = self.update_explorer_state(|state| {
                         if let Some(operation) = state.operation.as_mut() {
                             operation.phase = match progress.phase {
@@ -1061,21 +1034,9 @@ impl ShellSession {
                 let Some(context) = context else {
                     return;
                 };
-                let succeeded_originals = context
-                    .sources
-                    .iter()
-                    .filter(|source| {
-                        summary
-                            .succeeded_sources
-                            .iter()
-                            .any(|path| explorer_task_paths_match(path, &source.canonical))
-                    })
-                    .map(|source| source.original.clone())
-                    .collect::<Vec<_>>();
-
                 if context.kind == ShellExplorerTaskKind::Delete {
                     let _ = self.update_explorer_state(|state| {
-                        for path in &succeeded_originals {
+                        for path in &summary.succeeded_sources {
                             state.selected_paths.remove(path);
                         }
                     });
@@ -1084,15 +1045,14 @@ impl ShellSession {
                 self.apply_explorer_command(ExplorerCommand::Refresh, platform);
                 if let Some(error @ file_service::tasks::ExplorerTaskError::ArchivePassword { .. }) =
                     &summary.fatal_error
-                    && let Some(destination) = context.extract_target
-                    && let Some(source) = context.sources.first()
+                    && let Some((source, destination)) = context.extract_retry
                 {
                     let _ = self.update_explorer_state(|state| {
                         state.operation = None;
                         state.error = None;
                     });
                     self.open_archive_extraction(
-                        source.original.clone(),
+                        source,
                         Some(destination),
                         Some(error.localized().message.render_current()),
                     );
@@ -1165,13 +1125,10 @@ impl ShellSession {
             }
         }
     }
-    pub(in crate::session) fn explorer_task_context(
-        &self,
-        id: ExplorerTaskId,
-    ) -> Option<ShellExplorerTaskContext> {
+    fn explorer_task_kind(&self, id: ExplorerTaskId) -> Option<ShellExplorerTaskKind> {
         self.explorer_task_runtime
             .as_ref()
-            .and_then(|runtime| runtime.context_for(id))
+            .and_then(|runtime| runtime.kind_for(id))
     }
 
     pub(in crate::session) fn update_explorer_task_phase(&mut self, phase: ExplorerTaskPhase) {
