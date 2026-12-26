@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check shared browser settings and a blocked document in a real Linux desktop."""
+from contextlib import contextmanager
 import importlib.util
 import json
 import os
@@ -24,6 +25,22 @@ def workers(session):
     return {p["app_session"]: p["pid"] for p in session.resources()["processes"] if "app_session" in p}
 
 
+@contextmanager
+def stopped(pid):
+    # Pin the test worker even if it exits before the test releases it.
+    descriptor = os.pidfd_open(pid)
+    try:
+        signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
+        yield
+    finally:
+        try:
+            signal.pidfd_send_signal(descriptor, signal.SIGCONT)
+        except ProcessLookupError:
+            pass  # Force Close already removed this worker.
+        finally:
+            os.close(descriptor)
+
+
 def browser_preferences(session):
     current, _ = session.open_app("Settings", timed=False)
     owner = performance.smoke.selected_window(current)
@@ -41,6 +58,29 @@ def browser_preferences(session):
     session.tap(saved, f"workspace.close.{owner}")
     session.wait_for_home(owner)
     print("PASS: Settings saved browser preferences without a browser window or worker", flush=True)
+
+
+def force_close(session):
+    settings, _ = session.open_app("Settings", timed=False)
+    neighbor = performance.smoke.selected_window(settings)
+    session.send(b"\x17v")
+    performance.choose(session, "Editor", ".editor")
+    editor = session.until(lambda f: len(performance.titles(f)) == 2 and ready(f, "editor.menu.File"))
+    editing = performance.smoke.selected_window(editor)
+    processes = workers(session)
+    assert editing != neighbor and set(processes) == {editing}
+    with stopped(processes[editing]):
+        session.tap(editor, f"workspace.close.{editing}")
+        force = f"workspace.force-kill.{editing}"
+        session.tap(session.until(lambda f: ready(f, force)), force)
+        settings = session.until(lambda f: ready(f, "settings.category.applications")
+                                 and not ready(f, f"workspace.taskbar.{editing}") and not workers(session))
+    assert performance.smoke.selected_window(settings) == neighbor
+    session.tap(settings, "settings.category.applications")
+    settings = session.until(lambda f: ready(f, "settings.application.browser"))
+    session.tap(settings, f"workspace.close.{neighbor}")
+    session.wait_for_home(neighbor)
+    print("PASS: forcing a stalled editor closed left the same Settings pane interactive", flush=True)
 
 
 def blocked_document(session, root):
@@ -69,10 +109,7 @@ def blocked_document(session, root):
     assert len(performance.titles(editor)) == 2
     print("PASS: Explorer and a large document have isolated workers", flush=True)
 
-    # A pidfd pins exactly the worker created above, including if the session exits early.
-    descriptor = os.pidfd_open(processes[editing])
-    try:
-        signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
+    with stopped(processes[editing]):
         session.tap(editor, f"workspace.minimize.{editing}")
         neighbor = session.until(lambda f: f["page"] == "Explorer" and ready(f, "explorer.address.edit"))
         session.send(b"\x0c")
@@ -89,11 +126,6 @@ def blocked_document(session, root):
         session.wait_for_home(clock_id)
         assert workers(session) == processes
         print("PASS: Explorer, Home and Clock work while the editor is stopped", flush=True)
-    finally:
-        try:
-            signal.pidfd_send_signal(descriptor, signal.SIGCONT)
-        finally:
-            os.close(descriptor)
 
     session.tap(session.snapshot(), f"workspace.taskbar.{editing}")
     restored = session.until(lambda f: f["page"] == "Editor" and ready(f, "editor.menu.File")
@@ -114,6 +146,7 @@ def main():
         session = performance.Session(binary, root, "isolation", 217, 39, motion="reduced")
         try:
             browser_preferences(session)
+            force_close(session)
             blocked_document(session, root)
         except BaseException:
             if session.child.poll() is None:

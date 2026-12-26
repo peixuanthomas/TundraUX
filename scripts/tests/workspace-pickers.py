@@ -48,7 +48,7 @@ def select_file(session, path):
     session.tap(selected, file_row(selected))
 
 
-def music(session):
+def music_beside_settings(session):
     current, _ = session.open_app("Settings", timed=False)
     neighbor = workspace.smoke.selected_window(current)
     session.send(b"\x17v")
@@ -56,7 +56,12 @@ def music(session):
     current = session.until(lambda f: len(workspace.titles(f)) == 2 and visible(f, "music.open"))
     owner = workspace.smoke.selected_window(current)
     processes = workers(session)
-    assert owner != neighbor and owner in processes
+    assert owner != neighbor and set(processes) == {owner}
+    return current, owner, neighbor, processes
+
+
+def music(session):
+    current, owner, neighbor, processes = music_beside_settings(session)
 
     session.tap(current, "music.open")
     picker(session, current, processes)
@@ -98,6 +103,31 @@ def music(session):
     session.tap(current, f"workspace.close.{neighbor}")
     session.wait_for_home(neighbor)
     print("PASS: Music picker preserved the split, focus, taskbar and worker through cancel, minimize and close")
+
+
+def live_language(session):
+    current, owner, neighbor, processes = music_beside_settings(session)
+    session.tap(current, "music.open")
+    current = picker(session, current, processes)
+    session.tap(current, f"workspace.title.{neighbor}")
+    for target in ("settings.category.regiontime", "settings.field.language"):
+        session.tap(session.until(lambda f: visible(f, target)), target)
+
+    def chinese_choice(frame):
+        return next((n["id"] for n in frame["nodes"] if "settings.picker." in n["id"]
+                     and n["actionable"] and "中文" in n["text"]), None)
+
+    current = session.until(chinese_choice)
+    session.tap(current, chinese_choice(current))
+    current = session.until(lambda f: "设置" in "\n".join(f["lines"]) and visible(f, f"workspace.title.{owner}"))
+    session.tap(current, f"workspace.title.{owner}")
+    current = session.until(lambda f: visible(f, "explorer.address.edit")
+                            and "编辑路径" in workspace.node(f, "explorer.address.edit")["text"])
+    assert workspace.smoke.selected_window(current) == owner and workers(session) == processes
+    session.send(b"\x1b")
+    player = session.until(lambda f: visible(f, "music.open") and "打开文件" in "\n".join(f["lines"]))
+    assert workspace.smoke.selected_window(player) == owner and workers(session) == processes
+    print("PASS: the open picker and its Music window followed a live change to Chinese from Settings")
 
 
 def editor(session):
@@ -151,6 +181,7 @@ def main():
             music(session)
             editor(session)
             open_document(session)
+            live_language(session)
         except AssertionError:
             print("\n".join(session.snapshot()["lines"]), file=sys.stderr)
             raise

@@ -182,7 +182,9 @@ python3 -B scripts/tests/workspace-pickers.py target/debug/tundra-shell
 python3 -B scripts/tests/workspace-isolation.py target/debug/tundra-shell
 ```
 
-The picker check sends a Unicode filename to Music and Editor, checks cancellation and keeps the same window and process. It verifies the Music queue without requiring an audio device. The isolation check saves browser preferences while Browser is closed, then suspends the Editor worker with a large file open, exercises Explorer, Home and Clock, and resumes the same document.
+The picker check sends a Unicode filename to Music and Editor, checks cancellation and keeps the same window and process. It verifies the Music queue without requiring an audio device. Changing the language in Settings must update both the open file picker and Music when the picker closes.
+
+The isolation check saves preferences with Browser closed and forces a suspended Editor to close beside a working Settings pane. It then suspends another Editor with a large file open, exercises Explorer, Home and Clock, and resumes the same document.
 
 The image check negotiates Kitty graphics and checks the terminal output separately for Setup, Home and both Launcher views.
 
