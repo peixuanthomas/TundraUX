@@ -13,7 +13,6 @@ import pty
 import re
 import secrets
 import select
-import shutil
 import struct
 import subprocess
 import sys
@@ -123,7 +122,7 @@ def process_tree(pid):
 
 
 def run(args, root, account, user, server):
-    env = dict(os.environ, TMPDIR=str(root), TERM="xterm-256color",
+    env = dict(os.environ, HOME=str(root), TMPDIR=str(root), TERM="xterm-256color",
                TUNDRA_ASCII_ASSETS_DIR=str(REPO / "crates/ascii-assets/assets"))
     env.pop("NO_COLOR", None)
     if args.ansi:
@@ -539,9 +538,11 @@ def main():
     if not (args.engine / "versions.json").is_file():
         parser.error("missing verified engine installation")
     user = "TundraDaily-" + secrets.token_hex(12)
-    account = (Path.home() / "Library/Application Support/TundraUX-users" /
-               hashlib.sha256(user.encode()).hexdigest())
     with tempfile.TemporaryDirectory(prefix="ux-", dir="/private/tmp") as directory:
+        root = Path(directory)
+        (root / ".Trash").mkdir()
+        account = (root / "Library/Application Support/TundraUX-users" /
+                   hashlib.sha256(user.encode()).hexdigest())
         with ThreadingHTTPServer(("127.0.0.1", 0), Website) as server:
             server.submitted = threading.Event()
             server.queried = threading.Event()
@@ -549,10 +550,9 @@ def main():
             threading.Thread(target=server.serve_forever, daemon=True).start()
             account.mkdir(mode=0o700, parents=True)
             try:
-                run(args, Path(directory), account, user, server)
+                run(args, root, account, user, server)
             finally:
                 server.shutdown()
-                shutil.rmtree(account)
 
 
 if __name__ == "__main__":

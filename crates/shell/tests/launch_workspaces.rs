@@ -1,4 +1,4 @@
-//! Each run owns two fresh TundraUX user directories.
+//! Each run owns fresh TundraUX user directories.
 use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use serde_json::Value;
 use std::{
@@ -9,6 +9,19 @@ use std::{
 };
 
 const CLI: &str = env!("CARGO_BIN_EXE_tundra-shell");
+
+#[cfg(target_os = "macos")]
+fn test_home() -> PathBuf {
+    // A reboot can switch users. Both accounts must see the same isolated startup fixture.
+    thread_local! {
+        static HOME: tempfile::TempDir = {
+            let home = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+            fs::create_dir(home.path().join(".Trash")).unwrap();
+            home
+        };
+    }
+    HOME.with(|home| home.path().to_owned())
+}
 
 struct User {
     name: String,
@@ -28,9 +41,11 @@ impl User {
             user: Some(name.clone()),
             ..Default::default()
         };
-        let paths = options
-            .select_paths(platform::native_platform().app_paths().unwrap())
-            .unwrap();
+        #[cfg(target_os = "macos")]
+        let base = platform::build_macos_app_paths(test_home(), std::env::temp_dir()).unwrap();
+        #[cfg(not(target_os = "macos"))]
+        let base = platform::native_platform().app_paths().unwrap();
+        let paths = options.select_paths(base).unwrap();
         let root = paths.owned_config_path().parent().unwrap().to_owned();
         assert_eq!(
             root.parent().unwrap().file_name().unwrap(),
@@ -40,20 +55,20 @@ impl User {
         Self { name, root }
     }
 
+    fn command(&self) -> Command {
+        let mut cmd = Command::new(CLI);
+        cmd.args(["--user", &self.name]);
+        #[cfg(target_os = "macos")]
+        cmd.env("HOME", test_home());
+        cmd
+    }
+
     fn cli(&self, args: &[&str]) -> std::process::Output {
-        Command::new(CLI)
-            .args(["--user", &self.name])
-            .args(args)
-            .output()
-            .unwrap()
+        self.command().args(args).output().unwrap()
     }
 
     fn ui(&self, args: &[&str]) -> Value {
-        let out = Command::new(CLI)
-            .args(["--user", &self.name, "ui"])
-            .args(args)
-            .output()
-            .unwrap();
+        let out = self.command().arg("ui").args(args).output().unwrap();
         serde_json::from_slice(&out.stdout)
             .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)))
     }
@@ -123,6 +138,8 @@ impl User {
     fn start(&self, config: Option<&Path>) -> Terminal {
         let shell = Path::new(CLI);
         let mut cmd = CommandBuilder::new(shell);
+        #[cfg(target_os = "macos")]
+        cmd.env("HOME", test_home());
         cmd.args([
             "--user",
             &self.name,
@@ -605,10 +622,7 @@ fn standalone_commands_report_bad_inputs_and_preserve_external_directory_permiss
         if let Some(text) = invalid {
             fs::write(&config, text).unwrap();
         }
-        let out = Command::new(&shell)
-            .args(["--user", &user.name, "--config", path])
-            .output()
-            .unwrap();
+        let out = user.cli(&["--config", path]);
         assert!(!out.status.success());
         assert!(
             String::from_utf8_lossy(&out.stderr).contains("external.toml"),
@@ -643,17 +657,7 @@ fn standalone_commands_report_bad_inputs_and_preserve_external_directory_permiss
     assert_eq!(acl(), before);
     let saved = fs::read_to_string(&config).unwrap();
     assert!(saved.contains("show_time = false"));
-    let out = Command::new(&shell)
-        .args([
-            "--user",
-            &user.name,
-            "--config",
-            path,
-            "--set",
-            "top_bar.show_time=maybe",
-        ])
-        .output()
-        .unwrap();
+    let out = user.cli(&["--config", path, "--set", "top_bar.show_time=maybe"]);
     assert!(!out.status.success());
     assert_eq!(fs::read_to_string(&config).unwrap(), saved);
     let own = user.cli(&["config", "get", "top_bar.show_time"]);
