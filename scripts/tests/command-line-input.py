@@ -4,6 +4,7 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import pwd
 import re
 import select
 import signal
@@ -117,8 +118,10 @@ try:
     run_command("doctor", b"SYSTEM_DOCTOR_RAN")
     assert b"Usage: tundra-shell" not in output, bytes(output)
     run_command("/usr/bin/printf 'absolute:%s\\n' ok", b"absolute:ok")
+    # Linux installs the launching account's home before starting the embedded REPL.
+    expected_home = pwd.getpwuid(os.getuid()).pw_dir if sys.platform == "linux" else home
     run_command("printf 'state:%s:%s:%s\\n' \"$PERSISTED\" \"$PWD\" \"$HOME\"",
-                f"state:kept=value:{folder}:{home}".encode())
+                f"state:kept=value:{folder}:{expected_home}".encode())
     # The command still reads the real PTY; the state protocol must not
     # consume its stdin or route output through a non-terminal pipe.
     output.clear()
