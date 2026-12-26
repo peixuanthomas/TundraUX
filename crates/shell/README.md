@@ -16,7 +16,9 @@ The built-in `/shutdown` and `/reboot` commands request a normal workspace close
 
 ## Opening files and media
 
-An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination. The picker stays inside the caller’s window. Editor and Browser check the page, document or transfer identity before applying a result. Music requests the same picker through the SDK and continues polling playback while it is open. Closing the caller also releases the picker.
+An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination.
+
+The picker stays inside the caller’s window. Editor and Browser check the page, document or transfer identity before applying a result. Cancelling a Browser close during a download keeps the picker and its current selection. Music requests the same picker through the SDK and continues polling playback while it is open. Closing the caller also releases the picker.
 
 [Music](../../apps/music/README.md) runs in a single AppHost. Explorer sends native audio paths to the registered player. The first and subsequent file selections use the same message, including when the window is minimized. Its audio worker stops when the host exits. Old Music (New) pins restore Music.
 

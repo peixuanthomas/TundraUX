@@ -659,6 +659,82 @@ fn browser_close_preserves_all_settings_received_before_the_close_request() {
 }
 
 #[test]
+fn cancelling_browser_close_preserves_the_upload_picker_and_its_selection() {
+    use browser_runtime::{Command, Download, DownloadState, Upload};
+    use ui::browser::{Control, Panel, Transfer};
+
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().canonicalize().unwrap();
+    let selected = folder.join("upload.txt");
+    std::fs::write(&selected, "data").unwrap();
+    with_browser_host(|host| {
+        let now = Instant::now();
+        host.window.services.acknowledge_updates();
+        host.window.next_service_sync = now + Duration::from_secs(60);
+        host.view.theme_reloader = UserThemeReloader::new(None, now);
+        let state = &mut host.view.state;
+        state.window_owner = WindowOwner::View(WindowApplication::Browser);
+        state.reset_navigation(ShellScreen::Home);
+        state.open_browser(None);
+        while state.notification_dismiss_active_modal_without_response() {}
+        let platform = state.picker_fixture(&folder);
+        let view = &mut state.pages.browser.view;
+        view.transfers.push(Transfer {
+            info: Download {
+                id: "active".into(),
+                name: "active.bin".into(),
+                url: "https://example.org/active".into(),
+                received: 1,
+                total: Some(1024),
+                state: DownloadState::InProgress,
+            },
+            target: Some(folder.join("active.bin")),
+            saved: None,
+            speed: 0,
+            saving: false,
+            failure: None,
+        });
+        view.upload = Some(Upload {
+            id: 42,
+            origin: "https://example.org".into(),
+            multiple: false,
+            accept: ".txt".into(),
+        });
+        view.panel_to(Panel::Upload, Control::Apply);
+        state.handle_browser_input_at(InputEvent::key(InputKey::Enter), now, &platform);
+        let picker = state.pages.browser.picker.clone().unwrap();
+        assert!(state.select_explorer_path(&selected));
+
+        host.receive(ShellToApp::RequestClose).unwrap();
+        host.poll(Instant::now()).unwrap();
+        assert_eq!(host.window.close_status, WindowClose::Checking);
+        assert!(host.view.state.notification_has_active_modal());
+        host.receive(ShellToApp::Input {
+            serial: 1,
+            layout: host.layout,
+            event: serde_json::to_value(InputEvent::key(InputKey::Escape)).unwrap(),
+        })
+        .unwrap();
+        host.poll(Instant::now()).unwrap();
+        assert_eq!(host.window.close_status, WindowClose::Idle);
+        assert!(host.window.output.contains(&AppToShell::CloseCancelled));
+        let state = &mut host.view.state;
+        assert_eq!(state.active_page_id(), picker.0);
+        assert_eq!(state.pages.browser.picker, Some(picker));
+        assert!(state.pages.browser.commands.is_empty());
+        state.confirm_picker();
+        assert_eq!(state.active_screen(), ShellScreen::Browser);
+        assert_eq!(
+            state.pages.browser.commands,
+            [Command::Upload {
+                id: 42,
+                paths: vec![selected],
+            }]
+        );
+    });
+}
+
+#[test]
 fn closing_an_installing_browser_requires_confirmation_but_a_version_check_does_not() {
     with_browser_host(|host| {
         while host

@@ -624,7 +624,7 @@ impl TemplateDriver for AppHost<Pages> {
 
     fn begin_close(&mut self) {
         if self.view.state.active_screen() == ShellScreen::Explorer
-            && self.view.state.pages.explorer.explorer_purpose.is_picker()
+            && self.view.state.pages.explorer.editor_picker_owner.is_some()
         {
             self.view.state.close_explorer();
         }
