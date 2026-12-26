@@ -77,6 +77,7 @@ The Shell and app hosts request larger Unix socket buffers for window frames. Gu
 Shell control servers created in one process use different endpoints even when started within the same clock tick.
 
 Managed window and service traffic can use `AsyncLocalListener` and `AsyncLocalConnection`. They preserve those credential checks and use Tokio readiness notifications, including overlapped named pipes on Windows.
+On Linux, both connection types obtain a process descriptor from the socket with `SO_PEERPIDFD`. Older kernels use `pidfd_open` with the socket's peer PID.
 
 Their asynchronous stream cancels Windows pipe lingering when it closes, including when split reader and writer tasks are aborted, matching the synchronous connection's cleanup behavior.
 

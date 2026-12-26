@@ -6,6 +6,33 @@ use workspace_protocol::{ProcessGeneration, RunId, SessionId};
 const FIXTURE: &str = "TUNDRA_DELEGATED_RESOURCE_TEST";
 
 #[test]
+fn delegated_connections_wake_an_idle_guardian_on_accept_and_disconnect() {
+    use crate::process_host::event_loop;
+
+    let root = tempfile::tempdir().unwrap();
+    let mut guardian = DelegatedResources::bind(root.path()).unwrap();
+    let mut supervisor = Supervisor::new(RunId(8));
+    let endpoint = root.path().join(ENDPOINT);
+    let mut generation = event_loop::generation();
+    let mut wait_for_peers = |expected| {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while guardian.peers.len() != expected {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(!remaining.is_zero(), "expected {expected} peers");
+            event_loop::wait_since(generation, remaining);
+            let next = event_loop::generation();
+            assert_ne!(next, generation, "idle guardian did not wake");
+            generation = next;
+            guardian.poll(&mut supervisor);
+        }
+    };
+    let client = LocalConnection::connect(endpoint.to_str().unwrap(), std::process::id()).unwrap();
+    wait_for_peers(1);
+    drop(client);
+    wait_for_peers(0);
+}
+
+#[test]
 fn delegated_resource_ack_allows_only_the_embedded_workers_own_process_tree() {
     if std::env::var_os(FIXTURE).is_some() {
         install_from_address(&std::env::var(RESOURCE_ENV).unwrap()).unwrap();

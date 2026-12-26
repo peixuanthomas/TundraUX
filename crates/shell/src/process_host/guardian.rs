@@ -22,6 +22,46 @@ const SERVICES_STARTUP_TIMEOUT: Duration = Duration::from_secs(4);
 const APPLICATION_NAME_LIMIT: usize = 256;
 const RESPONSE_DRAIN_TIMEOUT: Duration = Duration::from_millis(200);
 
+pub(super) const MAX_PENDING: usize = 16;
+
+pub(super) struct Incoming {
+    sockets: tokio::sync::mpsc::Receiver<AsyncLocalConnection>,
+    _accept_task: watchdog::OwnedTask<()>,
+}
+
+impl Incoming {
+    pub(super) fn bind(endpoint: &str) -> io::Result<Self> {
+        let listener = {
+            let _runtime = event_loop::runtime().enter();
+            AsyncLocalListener::bind(endpoint)?
+        };
+        let (accepted, sockets) = tokio::sync::mpsc::channel(MAX_PENDING);
+        let accept_task =
+            watchdog::OwnedTask::spawn_on(event_loop::runtime().handle(), async move {
+                loop {
+                    match listener.accept().await {
+                        Ok(stream) => {
+                            if accepted.send(stream).await.is_err() {
+                                break;
+                            }
+                            event_loop::wake();
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => continue,
+                        Err(_) => break,
+                    }
+                }
+            });
+        Ok(Self {
+            sockets,
+            _accept_task: accept_task,
+        })
+    }
+
+    pub(super) fn accept(&mut self) -> Option<AsyncLocalConnection> {
+        self.sockets.try_recv().ok()
+    }
+}
+
 pub struct GuardianExit {
     pub code: i32,
     pub completion: Option<ShellCompletion>,
@@ -31,8 +71,7 @@ struct Guardian<'a> {
     supervisor: Supervisor,
     terminal: Option<TerminalState>,
     workers: BTreeMap<WorkerId, Worker>,
-    worker_control: tokio::sync::mpsc::Receiver<AsyncLocalConnection>,
-    accept_task: watchdog::OwnedTask<()>,
+    worker_control: Incoming,
     #[cfg(target_os = "linux")]
     delegated_resources: super::delegated::DelegatedResources,
     watchdog_control: Server,
@@ -89,25 +128,7 @@ pub(super) fn run(executable: &Path) -> io::Result<GuardianExit> {
         .app_paths()
         .map_err(io::Error::other)?;
     let addresses = Addresses::new(run)?;
-    let listener = {
-        let _runtime = event_loop::runtime().enter();
-        AsyncLocalListener::bind(&addresses.endpoint("control"))?
-    };
-    let (accepted, worker_control) = tokio::sync::mpsc::channel(16);
-    let accept_task = watchdog::OwnedTask::spawn_on(event_loop::runtime().handle(), async move {
-        loop {
-            match listener.accept().await {
-                Ok(stream) => {
-                    if accepted.send(stream).await.is_err() {
-                        break;
-                    }
-                    event_loop::wake();
-                }
-                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => continue,
-                Err(_) => break,
-            }
-        }
-    });
+    let worker_control = Incoming::bind(&addresses.endpoint("control"))?;
     let watchdog_control = Server::start_watchdog(
         &watchdog_directory(&paths),
         run.to_string(),
@@ -125,7 +146,6 @@ pub(super) fn run(executable: &Path) -> io::Result<GuardianExit> {
         terminal,
         workers: BTreeMap::new(),
         worker_control,
-        accept_task,
         #[cfg(target_os = "linux")]
         delegated_resources: super::delegated::DelegatedResources::bind(
             addresses.private_directory(),
@@ -234,7 +254,6 @@ pub(super) fn run(executable: &Path) -> io::Result<GuardianExit> {
             RESPONSE_DRAIN_TIMEOUT.saturating_sub(drain.elapsed()),
         );
     }
-    guardian.accept_task.abort();
     if signals.shutdown_requested() {
         guardian.exit.completion = None;
     }
@@ -317,10 +336,9 @@ impl Guardian<'_> {
     }
 
     fn poll_workers(&mut self) {
-        for _ in 0..16 {
-            let stream = match self.worker_control.try_recv() {
-                Ok(stream) => stream,
-                Err(_) => break,
+        for _ in 0..MAX_PENDING {
+            let Some(stream) = self.worker_control.accept() else {
+                break;
             };
             let Ok(pid) = stream.peer_pid() else { continue };
             if let Some(metadata) = self.workers.values_mut().find(|worker| worker.pid == pid)

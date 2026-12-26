@@ -139,6 +139,13 @@ impl AsyncLocalConnection {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    pub fn peer_process(&self) -> io::Result<std::os::fd::OwnedFd> {
+        use std::os::fd::AsRawFd;
+        let Stream::UdSocket(stream) = &self.0.0;
+        super::peer_process(stream.inner().as_raw_fd(), || self.peer_pid())
+    }
+
     pub fn split(self) -> (ReadHalf<AsyncLocalStream>, WriteHalf<AsyncLocalStream>) {
         tokio::io::split(self.0)
     }

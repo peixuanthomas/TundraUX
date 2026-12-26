@@ -105,35 +105,9 @@ impl LocalConnection {
 
     #[cfg(target_os = "linux")]
     pub fn peer_process(&self) -> io::Result<std::os::fd::OwnedFd> {
-        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        use std::os::fd::AsRawFd;
         let Stream::UdSocket(stream) = &self.0;
-        let mut fd: libc::c_int = -1;
-        let mut size = size_of::<libc::c_int>() as libc::socklen_t;
-        // SAFETY: for SO_PEERPIDFD, getsockopt returns an owned process descriptor.
-        if unsafe {
-            libc::getsockopt(
-                stream.inner().as_raw_fd(),
-                libc::SOL_SOCKET,
-                libc::SO_PEERPIDFD,
-                (&mut fd as *mut libc::c_int).cast(),
-                &mut size,
-            )
-        } == 0
-        {
-            return Ok(unsafe { OwnedFd::from_raw_fd(fd) });
-        }
-        let error = io::Error::last_os_error();
-        if error.raw_os_error() != Some(libc::ENOPROTOOPT) {
-            return Err(error);
-        }
-        let pid = self.peer_pid()?;
-        // Older Linux kernels can open a pidfd for the peer PID from SO_PEERCRED.
-        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
-        if fd < 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) })
-        }
+        peer_process(stream.inner().as_raw_fd(), || self.peer_pid())
     }
 
     /// Gives larger payloads room to move between polls. Kernel limits may cap the requested size.
@@ -161,6 +135,41 @@ impl LocalConnection {
         let Stream::UdSocket(stream) = self.0;
         let fd: std::os::fd::OwnedFd = stream.into();
         fd.into()
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn peer_process(
+    socket: std::os::fd::RawFd,
+    peer_pid: impl FnOnce() -> io::Result<u32>,
+) -> io::Result<std::os::fd::OwnedFd> {
+    use std::os::fd::{FromRawFd, OwnedFd};
+    let mut fd: libc::c_int = -1;
+    let mut size = size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: for SO_PEERPIDFD, getsockopt returns an owned process descriptor.
+    if unsafe {
+        libc::getsockopt(
+            socket,
+            libc::SOL_SOCKET,
+            libc::SO_PEERPIDFD,
+            (&mut fd as *mut libc::c_int).cast(),
+            &mut size,
+        )
+    } == 0
+    {
+        return Ok(unsafe { OwnedFd::from_raw_fd(fd) });
+    }
+    let error = io::Error::last_os_error();
+    if error.raw_os_error() != Some(libc::ENOPROTOOPT) {
+        return Err(error);
+    }
+    let pid = peer_pid()?;
+    // Older Linux kernels can open a pidfd for the peer PID from SO_PEERCRED.
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+    if fd < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(unsafe { OwnedFd::from_raw_fd(fd as i32) })
     }
 }
 

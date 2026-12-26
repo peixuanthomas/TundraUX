@@ -1,5 +1,7 @@
+use super::guardian::{Incoming, MAX_PENDING};
+use super::transport::{Connection, Message};
 use super::{HANDSHAKE_TIMEOUT, POLL_INTERVAL};
-use platform::shell_control::{LocalConnection, LocalListener};
+use platform::shell_control::{AsyncLocalConnection, LocalConnection};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::io;
@@ -16,7 +18,9 @@ use workspace_protocol::{
 
 const RESOURCE_ENV: &str = "TUNDRA_EMBEDDED_RESOURCE_OWNER";
 const ENDPOINT: &str = "resources";
-const MAX_PENDING: usize = 16;
+
+impl Message for GuardianToResource {}
+impl Message for ResourceToGuardian {}
 
 #[derive(Serialize, Deserialize)]
 struct Address {
@@ -117,7 +121,7 @@ fn wait_for_reply(
 }
 
 pub(super) struct DelegatedResources {
-    listener: LocalListener,
+    listener: Incoming,
     peers: Vec<Peer>,
 }
 
@@ -126,7 +130,7 @@ struct Peer {
     pidfd: OwnedFd,
     connected: Instant,
     owner: Option<WorkerId>,
-    channel: Framed<LocalConnection>,
+    channel: Connection<GuardianToResource, ResourceToGuardian>,
 }
 
 impl DelegatedResources {
@@ -134,7 +138,7 @@ impl DelegatedResources {
         let endpoint = directory.join(ENDPOINT);
         let path = endpoint.to_str().ok_or(io::ErrorKind::InvalidInput)?;
         Ok(Self {
-            listener: LocalListener::bind(path)?,
+            listener: Incoming::bind(path)?,
             peers: Vec::new(),
         })
     }
@@ -148,23 +152,20 @@ impl DelegatedResources {
             .filter(|peer| peer.owner.is_none())
             .count();
         for _ in pending..MAX_PENDING {
-            match self.listener.accept() {
-                Ok(connection) => {
-                    if let Ok(peer) = Peer::new(connection)
-                        && !self.peers.iter().any(|existing| existing.pid == peer.pid)
-                    {
-                        self.peers.push(peer);
-                    }
-                }
-                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => continue,
-                Err(_) => break,
+            let Some(connection) = self.listener.accept() else {
+                break;
+            };
+            if let Ok(peer) = Peer::new(connection)
+                && !self.peers.iter().any(|existing| existing.pid == peer.pid)
+            {
+                self.peers.push(peer);
             }
         }
     }
 }
 
 impl Peer {
-    fn new(connection: LocalConnection) -> io::Result<Self> {
+    fn new(connection: AsyncLocalConnection) -> io::Result<Self> {
         let pid = connection.peer_pid()?;
         let pidfd = connection.peer_process()?;
         Ok(Self {
@@ -172,7 +173,7 @@ impl Peer {
             pidfd,
             connected: Instant::now(),
             owner: None,
-            channel: Framed::new(connection, MAX_RESOURCE_FRAME_BYTES),
+            channel: Connection::new(connection, MAX_RESOURCE_FRAME_BYTES),
         })
     }
 
