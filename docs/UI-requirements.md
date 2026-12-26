@@ -173,6 +173,11 @@ Packages, services, processes, scheduled tasks, and files share multi-selection 
 - Ctrl+F6 changes sort columns; Ctrl+Shift+F6 reverses direction. Files and Launcher keep their own shortcuts.
 - Manually sorting logs pauses following. Returning to the latest records restores reverse chronological order.
 
+## SDK examples
+
+- Keep [Example App](../apps/example/README.md) hidden by default. **Settings → Reset → Debug → Show Example App** controls Launcher, pinned Home shortcuts and new split-window choices. Preserve the two reset actions and their separate confirmations.
+- Whenever an SDK capability changes or is added, update its interactive example, English and Chinese strings, tests and README in the same change. Show the input, result and SDK API in the app. Simulate operations with side effects using sample data.
+
 ## Acceptance checks
 
 Run the matrix at 108 × 20, 120 × 36, and 180 × 50, in Chinese and English, with truecolor and ANSI color. Include wide and combining characters in text, paths, fields, and labels. Complete each workflow separately with keyboard, mouse, and touch events; touch checks use presses, releases, and drags without hover.

@@ -1,6 +1,6 @@
 # Template and AppHost migration
 
-This historical record describes the original application split and its measurements. The [current architecture](README-TECHNICAL.md#process-architecture) moves nine core entries into Shell and keeps 15 independent SDK applications. Source links point to their current locations.
+This historical record describes the original application split and its measurements. The [current architecture](README-TECHNICAL.md#process-architecture) moves nine core entries into Shell and keeps 15 regular SDK applications plus the opt-in [Example App](../apps/example/README.md). Source links point to their current locations.
 
 The working tree was clean at `278eeb7b9e384a5fc99e1532962ca15bf7b90987` on Linux x86-64. Work started from that commit on `refactor/template-driven-app-host`. The table records the original hosts, bindings at migration time and service responsibilities, including services reached through window controllers. The registration keys omit the common `builtin.` prefix.
 

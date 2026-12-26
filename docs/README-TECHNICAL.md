@@ -69,7 +69,7 @@ The OS account that launches the app owns the run. Startup resolves its identity
 
 Shell contains nine [core components](../crates/shell/src/components/). Home, Launcher and Setup are layers outside the split tree. Clock and Settings are lightweight views. Explorer, Editor, Script Editor and Browser run their full sessions in isolated processes to contain document processing, filesystem work and browser failures. These components call their shared rules directly. They supply metadata for shortcuts, help, translations and supported platforms.
 
-The [application registry](../crates/shell/src/process_host/registry.rs) registers the [15 independent SDK apps](../apps/), including Music, Packages, SSH, Network and Disks. Both sets of entries share a launch catalog, the UI Kit, focus rules and Fluent resources. Hiding a view stops drawing and keeps delivery of background results tied to the originating instance.
+The [application registry](../crates/shell/src/process_host/registry.rs) registers the [16 independent SDK apps](../apps/), including the opt-in [Example App](../apps/example/README.md). Both sets of entries share a launch catalog, the UI Kit, focus rules and Fluent resources. Hiding a view stops drawing and keeps delivery of background results tied to the originating instance.
 
 An App receives a launch and typed events. It returns page data, operations and service requests through [the SDK](../crates/sdk/README.md). The host validates requests and gives the template the available space, language and theme. The renderer chooses control placement and computes hit areas, focus, masks and accessibility controls. An App has no terminal handle or drawing callback. See the [entry inventory and migration checks](template-migration.md).
 
