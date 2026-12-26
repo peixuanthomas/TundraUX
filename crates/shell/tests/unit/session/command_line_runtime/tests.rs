@@ -956,23 +956,20 @@ fn closing_during_startup_reaps_the_child_before_finishing_its_history() {
     };
     assert!(matches!(host.state, CommandLineHostState::Starting(_)));
     assert!(process_is_running(pid));
+    let page = store.list(&Default::default()).unwrap();
+    let [task] = page.records.as_slice() else {
+        panic!("expected one task before cancelling startup, got {page:?}");
+    };
+    assert_eq!(task.status, TaskStatus::Running);
     host.try_terminate().unwrap();
-    loop {
-        let page = store.list(&Default::default()).unwrap();
-        if page
-            .records
-            .iter()
-            .any(|record| record.status == TaskStatus::Cancelled)
-        {
-            assert!(!process_is_running(pid));
-            break;
-        }
+    while store.read(&task.id).unwrap().status != TaskStatus::Cancelled {
         assert!(
             std::time::Instant::now() < deadline,
             "startup was not cancelled"
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+    assert!(!process_is_running(pid));
 }
 
 #[cfg(unix)]
@@ -1184,7 +1181,8 @@ struct PtyFixture {
 impl PtyFixture {
     fn new(name: &str) -> Self {
         use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};
-        let root = std::env::temp_dir().join(format!(
+        // Task history rejects symlink ancestors, including /var on macOS.
+        let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
             "tundra-command-line-{name}-{}-{}",
             std::process::id(),
             NEXT_PTY_READER_TASK_ID.fetch_add(1, Ordering::Relaxed)
