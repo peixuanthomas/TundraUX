@@ -37,14 +37,21 @@ pub(super) fn current_time_state(
             error: error.to_string(),
         };
     }
-    match anchor {
-        Some(anchor) => TimeState::Synced {
+    match (&config.time_sync_mode, anchor) {
+        // The system clock is already usable while the first weather request is pending.
+        (TimeSyncMode::OperatingSystem, _) => TimeState::Synced {
+            utc,
+            local_time: local,
+            source: TimeSource::OperatingSystem,
+            sampled_at: utc,
+        },
+        (TimeSyncMode::Network, Some(anchor)) => TimeState::Synced {
             utc,
             local_time: local,
             source: anchor.source.clone(),
             sampled_at: anchor.sampled_at,
         },
-        None => TimeState::Local { local_time: local },
+        (TimeSyncMode::Network, None) => TimeState::Local { local_time: local },
     }
 }
 

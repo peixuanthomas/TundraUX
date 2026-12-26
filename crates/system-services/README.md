@@ -33,7 +33,7 @@ System Status displays data according to the current process's OS permissions. O
 
 The application and startup prefetch use Open-Meteo. Weather memory and disk caches last 300 seconds; location, address, and geocoding caches last 24 hours. Explicit refresh bypasses the cache.
 
-System-time mode reads system time for every snapshot and also uses the system's local timezone on Linux. Network-time mode advances from the most recent successful synchronization using a monotonic clock. See [time](../time/README.md) for details.
+System-time mode publishes a usable clock in the first snapshot, even while the weather provider is busy. Each snapshot reads system time and uses the system's local timezone on Linux. Network-time mode reports local time until its first synchronization attempt and advances from a successful synchronization using a monotonic clock. See [time](../time/README.md) for details.
 
 ## Validation
 

@@ -831,6 +831,13 @@ async fn active_metrics_progress_while_weather_provider_is_pending() {
     let first_invocation = started_rx
         .recv_timeout(Duration::from_secs(1))
         .expect("weather provider must enter its initial pending operation");
+    assert!(matches!(
+        receiver.borrow().time,
+        TimeState::Synced {
+            source: TimeSource::OperatingSystem,
+            ..
+        }
+    ));
     handle.set_system_status_active(true).unwrap();
     handle.refresh_system_status().unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(1);
@@ -1257,8 +1264,13 @@ fn operating_system_time_ignores_old_anchor() {
 #[test]
 fn monotonic_anchor_advances_and_error_remains_degraded() {
     let root = tempfile::tempdir().unwrap();
-    let config = config(root.path());
+    let mut config = config(root.path());
+    config.time_sync_mode = TimeSyncMode::Network;
     let instant = Instant::now();
+    assert!(matches!(
+        current_time_state(&config, None, None, instant),
+        TimeState::Local { .. }
+    ));
     let utc = DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
         .unwrap()
         .with_timezone(&Utc);
