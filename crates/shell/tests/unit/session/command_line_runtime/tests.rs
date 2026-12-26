@@ -979,11 +979,17 @@ fn closing_during_startup_reaps_the_child_before_finishing_its_history() {
 #[test]
 #[cfg_attr(not(feature = "native-tests"), ignore = "requires a native PTY")]
 fn command_line_app_host_launches_a_live_pty_at_the_minimum_window_size() {
+    assert_app_host_pty_width(106);
+    assert_app_host_pty_width(46);
+}
+
+#[cfg(unix)]
+fn assert_app_host_pty_width(width: u16) {
     use crate::session::window_launch::{WindowApplication, WindowOwner};
     use std::time::Instant;
 
     let fixture = PtyFixture::new("minimum-window");
-    let mut state = crate::ShellSession::new(crate::ShellLaunchConfig::default(), (106, 18));
+    let mut state = crate::ShellSession::new(crate::ShellLaunchConfig::default(), (width, 18));
     state.window_owner = WindowOwner::View(WindowApplication::CommandLine);
     state.app.dispatch_at(
         crate::host_state::SessionCommand::SetAuthSession(Some(identity::AuthSession {
@@ -1017,7 +1023,7 @@ fn command_line_app_host_launches_a_live_pty_at_the_minimum_window_size() {
     );
     assert_eq!(state.content_screen(), crate::ShellScreen::CommandLine);
     let viewport = state.command_line_input_area().unwrap();
-    assert_eq!(viewport, Rect::new(0, 1, 106, 16));
+    assert_eq!(viewport, Rect::new(0, 1, width, 16));
 
     let platform: Arc<dyn Platform> = Arc::from(platform::native_platform());
     let mut hosts = CommandLineHosts::new(fixture.app.clone());
@@ -1035,7 +1041,7 @@ fn command_line_app_host_launches_a_live_pty_at_the_minimum_window_size() {
     }
     assert_snapshot_contains(
         running_pty(hosts.visible_host(&state)),
-        "16 106",
+        &format!("16 {width}"),
         Duration::from_secs(5),
         "child terminal geometry",
     );

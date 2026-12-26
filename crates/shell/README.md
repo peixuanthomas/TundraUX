@@ -483,7 +483,7 @@ cargo test --locked -p shell
 cargo test --locked -p shell --features native-tests
 ```
 
-Enable `native-tests` on a host that permits real PTYs or ConPTYs and local sockets. This includes managed-service IPC, external UI control, and embedded terminal checks.
+Enable `native-tests` on a host that permits real PTYs or ConPTYs and local sockets. This includes managed-service IPC, external UI control, and embedded terminal checks. On Unix the Command Line test checks the child terminal's reported size and keyboard input in both 106×16 and 46×16 content areas.
 
 The desktop, standalone commands, and embedded Command Line all use `tundra-shell`. Shell also handles update checks and recovery and records command crashes under its own executable name.
 
