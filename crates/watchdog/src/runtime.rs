@@ -1087,6 +1087,21 @@ impl AppWatchdog {
         ManagedTaskGroup::new(self.clone(), name)
     }
 
+    /// Release completed groups under this component once all group handles are gone.
+    pub fn reap_finished_groups(&self) {
+        let prefix = format!("{}/", self.component_path());
+        self.process
+            .shared
+            .groups
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .retain(|key, group| {
+                !key.starts_with(&prefix)
+                    || Arc::strong_count(group) > 1
+                    || group.counts().still_running != 0
+            });
+    }
+
     pub fn run_boundary<T, F>(&self, spec: BoundarySpec, operation: F) -> Result<T, CaughtPanic>
     where
         F: FnOnce() -> T + UnwindSafe,

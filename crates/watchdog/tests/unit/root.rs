@@ -54,6 +54,34 @@ fn cleanup(runtime: WatchdogRuntime, root: &std::path::Path) {
 }
 
 #[test]
+fn reaping_views_preserves_live_workers_open_handles_and_other_components() {
+    let (runtime, process, root) = test_runtime("view-groups");
+    let app = test_app(&process);
+    let views = app.child_component(ComponentId::from_static("views"));
+    let window = views.child_component(ComponentId::from_static("settings-1"));
+    let open = window.task_group("open");
+    drop(app.task_group("other"));
+    let (stop, wait) = std::sync::mpsc::channel();
+    let worker = window
+        .task_group("render")
+        .spawn_thread(TaskSpec::one_shot(TaskId::from_static("loop")), move || {
+            wait.recv().unwrap();
+        })
+        .unwrap();
+    drop(window.task_group("finished"));
+    let count = || process.shared.groups.lock().unwrap().len();
+    assert_eq!(count(), 4);
+    views.reap_finished_groups();
+    assert_eq!(count(), 3);
+    drop(open);
+    stop.send(()).unwrap();
+    worker.join().unwrap();
+    views.reap_finished_groups();
+    assert_eq!(count(), 1);
+    cleanup(runtime, &root);
+}
+
+#[test]
 fn resources_stop_before_waiting_for_workers_and_reject_late_registration() {
     let (runtime, process, root) = test_runtime("resource-shutdown");
     let app = test_app(&process);
