@@ -5,9 +5,12 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import resource
 import signal
+import socket
 import sys
 import tempfile
+import time
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location(
@@ -39,6 +42,27 @@ def stopped(pid):
             pass  # Force Close already removed this worker.
         finally:
             os.close(descriptor)
+
+
+def command_after_descriptor_pressure(session):
+    record, = Path(session.env["XDG_CACHE_HOME"]).rglob("shell-watchdog/*.json")
+    guardian = json.loads(record.read_text())
+    pid = session.child.pid
+    assert guardian["pid"] == pid
+    endpoint = Path(guardian["endpoint"]).with_name("resources")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as pending:
+        limit = resource.prlimit(pid, resource.RLIMIT_NOFILE)
+        try:
+            # Only this test's guardian runs out of descriptors while accepting the connection.
+            resource.prlimit(pid, resource.RLIMIT_NOFILE, (3, limit[1]))
+            pending.connect(str(endpoint))
+            time.sleep(0.15)
+        finally:
+            resource.prlimit(pid, resource.RLIMIT_NOFILE, limit)
+    current, _ = session.open_app("CommandLine", timed=False, terminal_marker=">>")
+    session.send(b"exit\r")
+    session.wait_for_home(performance.smoke.selected_window(current))
+    print("PASS: Command Line registered after the guardian recovered its file descriptors", flush=True)
 
 
 def browser_preferences(session):
@@ -145,6 +169,7 @@ def main():
         root = Path(temp)
         session = performance.Session(binary, root, "isolation", 217, 39, motion="reduced")
         try:
+            command_after_descriptor_pressure(session)
             browser_preferences(session)
             force_close(session)
             blocked_document(session, root)

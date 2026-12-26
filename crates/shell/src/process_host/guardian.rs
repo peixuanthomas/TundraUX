@@ -46,8 +46,21 @@ impl Incoming {
                             }
                             event_loop::wake();
                         }
-                        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => continue,
-                        Err(_) => break,
+                        Err(error) => match error.kind() {
+                            io::ErrorKind::PermissionDenied
+                            | io::ErrorKind::Interrupted
+                            | io::ErrorKind::ConnectionAborted => continue,
+                            #[cfg(unix)]
+                            _ if matches!(
+                                error.raw_os_error(),
+                                Some(libc::EMFILE | libc::ENFILE)
+                            ) =>
+                            {
+                                // A queued connection keeps the listener readable until a descriptor is free.
+                                tokio::time::sleep(super::POLL_INTERVAL).await;
+                            }
+                            _ => break,
+                        },
                     }
                 }
             });

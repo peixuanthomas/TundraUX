@@ -428,7 +428,7 @@ Managed IPC shares an event wake with the UI loop. A small Tokio I/O runtime rec
 
 Guardian listeners and connection readers and writers retain watchdog-owned cancellation handles, including on early startup errors. The shared service listener owns its peer task set; closing it cancels every accepted peer without joining on a UI thread.
 
-The Linux guardian uses the same readiness notifications for worker connections and the embedded Command Line's child registrations. A connection or registration message wakes the guardian even when the launcher and all other views are idle.
+The Linux guardian uses the same readiness notifications for worker connections and the embedded Command Line's child registrations. A connection or registration message wakes the guardian even when the launcher and all other views are idle. If the guardian temporarily runs out of file descriptors, it pauses acceptance briefly and retries on the same sockets. Existing windows can stay open.
 
 Shell moves queued messages into background writers without cloning their payloads; rejected enqueue attempts return the original message for an ordered retry.
 
