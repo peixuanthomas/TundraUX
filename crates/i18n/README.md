@@ -27,9 +27,13 @@ native_name = "简体中文"
 
 Keep message IDs and argument names in sync between the bundled Chinese and English packs. Translate labels and diagnostics through Fluent; keep CLI flags and JSON status values stable across languages.
 
-## Application resources
+## Shell component and application resources
 
-SDK Apps compile their own Fluent sources from `apps/<name>/locales/{en-US,zh-CN}/`. Each App tests `ApplicationResources::validate` for matching keys, arguments and self-contained references. The [host registry](../shell/src/process_host/registry.rs) attaches the selected sources for all registered Apps with `LanguageSnapshot::add_application` before sharing the snapshot. The exported snapshot includes these messages. Tests can use `ApplicationResources::with_language` to load one App alongside the built-in shared commands in the same language. Chinese aliases select the Chinese catalog. Other languages use the English fallback when no translation is available. The base language pack and its repair process remain independent of App files.
+[Shell components](../shell/src/components/) compile Fluent sources from `crates/shell/src/components/<module>/locales/{en-US,zh-CN}/`. Independent SDK applications use `apps/<name>/locales/{en-US,zh-CN}/`. Both use `ApplicationResources::validate` to check keys, arguments and self-contained references.
+
+The [Shell catalog](../shell/src/process_host/registry.rs) adds both sets of messages to the same language snapshot at startup and on a [language change](../shell/src/session/localization.rs). Local views share that snapshot. Isolated workers receive an exported copy, so an embedded file picker has its translations even when no Explorer window is open.
+
+Tests can use `ApplicationResources::with_language` to load one set of messages alongside the shared commands. Chinese aliases select the Chinese catalog. Other languages use the English fallback when no translation is available. Base language pack repair runs independently of these resources.
 
 ## Snapshots and messages
 
