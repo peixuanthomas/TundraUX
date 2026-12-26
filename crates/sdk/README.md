@@ -6,6 +6,8 @@ All 15 independent application crates depend only on the SDK. The SDK uses local
 
 The [Shell components](../shell/src/components/) share these page and interaction contracts. Shell constructs the components directly and supplies their metadata alongside independent applications in the launcher, settings and help. A window can use a Shell capability while the corresponding component is closed.
 
+Code that used the old component registration callbacks needs updating. The SDK no longer exports those rule tables, including `document::pdf::Policy` and `web::BrowserRules`. Shell calls the owning component directly. Independent applications request operations through their template. For example, [Music](../../apps/music/src/lib.rs) sends `media::Effect::Pick` and matches `media::Event::Picked` by request ID, even when Explorer has no open window.
+
 [Instance::launch](src/instance.rs) creates a model, calls `start` once and returns the instance and its initial effects. Use the same instance for updates, page snapshots and close requests.
 
 Use [Instance](src/instance.rs) to keep the selected App and its state with one window. The host sends typed events to the App. It executes the effects and feeds the results back to that instance. A resize changes the space given to the renderer. There is no resize or drawing callback in the App interface.
