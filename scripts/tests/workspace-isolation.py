@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check shared browser settings and a blocked document in a real Linux desktop."""
+"""Check shared reminders, browser settings and a blocked document in a real Linux desktop."""
 from contextlib import contextmanager
 import importlib.util
 import json
@@ -42,6 +42,40 @@ def stopped(pid):
             pass  # Force Close already removed this worker.
         finally:
             os.close(descriptor)
+
+
+def countdown_after_close(session):
+    current, _ = session.open_app("Clock", timed=False)
+    owner = performance.smoke.selected_window(current)
+    session.tap(current, "clock.new")
+    seconds = "management.field.clock.create.2"
+    current = session.until(lambda f: ready(f, seconds))
+    session.tap(current, seconds)
+    session.send(b"06")
+    current = session.until(lambda f: performance.node(f, seconds)["text"].strip().startswith("06"))
+    started = time.monotonic()
+    session.tap(current, "management.countdown.clock.create")
+    current = session.until(lambda f: ready(f, "clock.manage") and any(
+        "clock.entry." in n["id"] for n in f["nodes"]))
+    session.tap(current, "clock.manage")
+    current = session.until(lambda f: ready(f, ".action.toggle-strong"))
+    session.tap(current, ".action.toggle-strong")
+    current = session.until(lambda f: ready(f, "clock.new") and not session.has_modal(f))
+    session.tap(current, f"workspace.close.{owner}")
+    session.wait_for_home(owner)
+    assert not workers(session) and time.monotonic() - started < 5
+    current = session.until(lambda f: ready(f, ".action.dismiss") and
+                            "Countdown reminder" in "\n".join(f["lines"]), timeout=8)
+    elapsed = time.monotonic() - started
+    assert 5.5 <= elapsed < 8, f"Six-second reminder arrived after {elapsed:.3f} seconds"
+    session.tap(current, ".action.dismiss")
+    session.until(lambda f: performance.home_ready(f) and not session.has_modal(f))
+    current, _ = session.open_app("Clock", timed=False)
+    assert not any("clock.entry." in n["id"] for n in current["nodes"])
+    owner = performance.smoke.selected_window(current)
+    session.tap(current, f"workspace.close.{owner}")
+    session.wait_for_home(owner)
+    print(f"PASS: Shell delivered the six-second reminder after {elapsed:.3f}s with Clock closed", flush=True)
 
 
 def command_after_descriptor_pressure(session):
@@ -169,6 +203,7 @@ def main():
         root = Path(temp)
         session = performance.Session(binary, root, "isolation", 217, 39, motion="reduced")
         try:
+            countdown_after_close(session)
             command_after_descriptor_pressure(session)
             browser_preferences(session)
             force_close(session)

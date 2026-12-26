@@ -697,6 +697,7 @@ fn relogin_does_not_reauthorize_a_previous_window() {
 
 #[test]
 fn clock_profile_rejects_stale_revisions_and_saves_by_username() {
+    use crate::session_services::clock::SharedClockProfile;
     let fixture = Fixture::new();
     let auth = test_session("clock-admin");
     let mut state = fixture.state();
@@ -751,6 +752,22 @@ fn clock_profile_rejects_stale_revisions_and_saves_by_username() {
     let stored = fixture.storage.load_clock().unwrap();
     assert_eq!(stored.profiles.get(&auth.username), Some(&profile));
     assert!(!stored.profiles.contains_key(&auth.user_id));
+    let live = read::<SharedClockProfile>(&mut state, shell, ServiceOperation::ReadClockProfile).1;
+    assert!(!live.restore_after_sync);
+    let mut next = auth;
+    next.session_id.push_str("-next");
+    let _ = read::<Option<AuthSession>>(
+        &mut state,
+        shell,
+        ServiceOperation::WriteAuthorization {
+            revision: 1,
+            policy: json!(next),
+        },
+    );
+    let restored =
+        read::<SharedClockProfile>(&mut state, shell, ServiceOperation::ReadClockProfile).1;
+    assert!(restored.restore_after_sync);
+    assert_eq!(live.profile, restored.profile);
 }
 
 #[test]

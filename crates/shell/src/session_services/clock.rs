@@ -27,11 +27,14 @@ pub(crate) struct SharedClockProfile {
     pub profile: ClockProfile,
     #[serde(default)]
     pub alarm_dates: BTreeMap<u64, NaiveDate>,
+    #[serde(default)]
+    pub restore_after_sync: bool,
 }
 
 #[derive(Default)]
 pub(super) struct ServerClockState {
     profile_revision: u64,
+    profile_session: Option<String>,
     alarm_dates: HashMap<String, BTreeMap<u64, NaiveDate>>,
     anchor: Option<ClockAnchor>,
     anchor_revision: u64,
@@ -54,22 +57,28 @@ impl ServerClockState {
                 versioned(self.anchor_revision, self.anchor)
             }
             ServiceOperation::ReadClockProfile => {
-                let username = authorized_clock_user(authorization)?;
+                let auth = authorized_clock_user(authorization)?;
+                let username = auth.username.as_str();
                 let mut document = storage.load_clock().map_err(storage_error)?;
-                let profile = SharedClockProfile {
-                    profile: document.profiles.remove(username).unwrap_or_default(),
+                let profile = document.profiles.remove(username).unwrap_or_default();
+                let shared = SharedClockProfile {
+                    restore_after_sync: !profile.entries.is_empty()
+                        && self.profile_session.as_ref() != Some(&auth.session_id),
+                    profile,
                     alarm_dates: self.alarm_dates.get(username).cloned().unwrap_or_default(),
                 };
-                versioned(self.profile_revision, profile)
+                versioned(self.profile_revision, shared)
             }
             ServiceOperation::WriteClockProfile { revision, profile } => {
-                let username = authorized_clock_user(authorization)?;
+                let auth = authorized_clock_user(authorization)?;
+                let username = auth.username.as_str();
                 if revision != self.profile_revision {
                     return Err(ServiceError::Conflict);
                 }
                 let SharedClockProfile {
                     profile,
                     alarm_dates,
+                    ..
                 } = serde_json::from_value(profile).map_err(|_| ServiceError::InvalidRequest)?;
                 let mut document = storage.load_clock().map_err(storage_error)?;
                 let saved = document.profiles.get(username);
@@ -95,6 +104,7 @@ impl ServerClockState {
                     } else {
                         self.alarm_dates.insert(username.to_owned(), next_dates);
                     }
+                    self.profile_session = Some(auth.session_id.clone());
                     self.profile_revision += 1;
                 }
                 Ok(ServiceValue::Versioned {
@@ -114,10 +124,11 @@ fn daily_alarm_ids(profile: &ClockProfile) -> impl Iterator<Item = u64> + '_ {
     })
 }
 
-fn authorized_clock_user(authorization: Option<&AuthSession>) -> Result<&str, ServiceError> {
+fn authorized_clock_user(
+    authorization: Option<&AuthSession>,
+) -> Result<&AuthSession, ServiceError> {
     authorization
         .filter(|auth| auth.role != UserRole::Guest)
-        .map(|auth| auth.username.as_str())
         .ok_or(ServiceError::Forbidden)
 }
 

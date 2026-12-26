@@ -64,6 +64,7 @@ impl ShellSession {
             };
             let updated = SharedClockProfile {
                 profile,
+                restore_after_sync: false,
                 alarm_dates: previous
                     .as_ref()
                     .map(|previous| scheduler.changed_alarm_dates(previous))
@@ -267,6 +268,7 @@ pub(super) fn sync_clock_workspace(
         SharedClockProfile {
             profile,
             alarm_dates,
+            restore_after_sync,
         },
     ): (_, SharedClockProfile) = client.read(ServiceOperation::ReadClockProfile)?;
     if state
@@ -283,7 +285,7 @@ pub(super) fn sync_clock_workspace(
                 .map(|(session, revision, _)| (session.clone(), *revision))
             || previous_time != state.workspace_clock.time);
     }
-    if !state.time_sync_attempted && !profile.entries.is_empty() {
+    if !state.time_sync_attempted && restore_after_sync {
         state.clock_profile_pending_sync = Some(profile);
         return Ok(previous_profile
             != state
