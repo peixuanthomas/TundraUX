@@ -158,6 +158,7 @@ settings-field-name =
     { $field ->
         [Theme] { settings-theme }
         [ReopenLastDirectory] { settings-explorer-reopen-last-directory }
+        [ShowExample] 示例应用显示设置
         [ShowHidden] { settings-show-hidden }
         [ShowSystem] { settings-show-system }
         [ShowExtensions] { settings-show-extensions }

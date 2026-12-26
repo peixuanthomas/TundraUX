@@ -10,6 +10,8 @@ Shell uses the Settings form, time and update rules directly. Settings decides w
 
 Browser actions use a settings snapshot. The search engine picker and its settings row share one localized label. Changes carry explicit values. Each confirmation can be accepted only once, and Settings rechecks engine availability before sending a request. A closed browser can still change ordinary preferences without launching Chromium.
 
+The Debug group on Reset exposes the **Show Example App** switch. It uses the global settings permission and saves `launcher.show_example` independently of the two reset confirmations. The default is off.
+
 Switches supply a checked state for the shared `[x]` and `[ ]` controls. A pending or unavailable system setting retains its status text until the system reports a value.
 
 The [update page](update.rs) supplies the history and tracks the selected SHA. The UI Kit handles navigation and scrolling. Settings validates the SHA against the latest check, compares versions and handles confirmation, progress, failures and cancellation. It keeps the latest 200 lines of output and waits for an explicit completion event before displaying 100%.

@@ -145,3 +145,8 @@ lines = ['  ____ ', ' |   | ', ' |  (o)', '(o)    ']
 label = "Browser"
 image = "app_icons/browser.png"
 lines = [' .---. ', '(  |  )', '(--+--)', ' ----- ']
+
+[items."builtin.example"]
+label = "Example App"
+image = "app_icons/command_line.png"
+lines = [' _____ ', '| </> |', '| SDK |', '|_____|']

@@ -174,6 +174,7 @@ pub enum Field {
     RestoreDefaults,
     ResetAllSettings,
     ResetUserData,
+    ShowExample,
     InstalledVersion,
     RemoteVersion,
     CheckUpdates,
@@ -438,7 +439,9 @@ pub enum Section {
         device: Device,
         linux: bool,
     },
-    Reset,
+    Reset {
+        show_example: bool,
+    },
     Appearance {
         custom_theme: Option<String>,
         image_icons: bool,

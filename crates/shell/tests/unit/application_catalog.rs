@@ -21,10 +21,10 @@ fn every_entry_has_a_unique_stable_id_and_bilingual_title_and_description() {
         add_resources(snapshot).unwrap();
     }
     let mut ids = std::collections::HashSet::new();
-    assert_eq!(APPLICATIONS.len(), 15);
+    assert_eq!(APPLICATIONS.len(), 16);
     assert_eq!(COMPONENTS.len(), 9);
-    assert_eq!(catalog().count(), 24);
-    assert_eq!(ordinary_apps().count(), 21);
+    assert_eq!(catalog().count(), 25);
+    assert_eq!(ordinary_apps().count(), 22);
     for app in catalog() {
         let d = app.descriptor;
         assert!(ids.insert(d.id));
@@ -417,8 +417,27 @@ fn an_additional_table_cannot_expand_a_service_beyond_its_supported_platforms() 
 }
 
 #[test]
+fn debug_switch_only_adds_example_to_the_available_applications() {
+    let mut launcher = storage::LauncherConfig::default();
+    let entries = |config: &storage::LauncherConfig| {
+        available(PlatformKind::Macos, false, config)
+            .map(|item| item.entry)
+            .collect::<Vec<_>>()
+    };
+    let original = entries(&launcher);
+    assert!(!original.contains(&Entry::Example));
+    launcher.show_example = true;
+    let mut enabled = entries(&launcher);
+    assert_eq!(enabled.pop(), Some(Entry::Example));
+    assert_eq!(enabled, original);
+    assert!(Entry::Example.registered().metadata.services.is_empty());
+    launcher.show_example = false;
+    assert_eq!(entries(&launcher), original);
+}
+
+#[test]
 fn default_launcher_order_interleaves_components_and_independent_apps() {
-    let first = available(PlatformKind::Linux, true)
+    let first = available(PlatformKind::Linux, true, &Default::default())
         .take(9)
         .map(Metadata::key)
         .collect::<Vec<_>>();
@@ -437,7 +456,10 @@ fn default_launcher_order_interleaves_components_and_independent_apps() {
         ]
     );
     assert_eq!(
-        available(PlatformKind::Macos, false).next().unwrap().entry,
+        available(PlatformKind::Macos, false, &Default::default())
+            .next()
+            .unwrap()
+            .entry,
         Entry::Editor
     );
 }

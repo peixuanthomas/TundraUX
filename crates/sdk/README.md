@@ -2,7 +2,7 @@
 
 An application owns its state and operation rules. It supplies data, actions and service requests through the SDK. UI renders the selected template and translates input into events. AppHost checks requests and delivers results. Shell composes the final screen.
 
-All 15 independent application crates depend only on the SDK. The SDK uses localization, URL parsing and optional Serde support. [Packages](../../apps/packages/README.md) uses the default list template and [Music](../../apps/music/README.md) uses the player template.
+All 16 independent application crates depend only on the SDK. The SDK uses localization, URL parsing and optional Serde support. [Packages](../../apps/packages/README.md) uses the default list template and [Music](../../apps/music/README.md) uses the player template.
 
 The [Shell components](../shell/src/components/) share these page and interaction contracts. Shell constructs the components directly and supplies their metadata alongside independent applications in the launcher, settings and help. A window can use a Shell capability while the corresponding component is closed.
 
@@ -11,6 +11,12 @@ Code that used the old component registration callbacks needs updating. The SDK 
 [Instance::launch](src/instance.rs) creates a model, calls `start` once and returns the instance and its initial effects. Use the same instance for updates, page snapshots and close requests.
 
 Use [Instance](src/instance.rs) to keep the selected App and its state with one window. The host sends typed events to the App. It executes the effects and feeds the results back to that instance. A resize changes the space given to the renderer. There is no resize or drawing callback in the App interface.
+
+## Interactive examples
+
+Enable **Settings → Reset → Debug → Show Example App** and open [Example App](../../apps/example/README.md) in Launcher. Try two inputs per demo or run several defaults together. The list uses real SDK events and typed replies. System operations use in-memory samples.
+
+When adding or changing an SDK capability, update the corresponding interactive example, both translations, tests and README in the same change. Run `cargo test --locked -p app-example` to exercise each input in both languages.
 
 ## First application
 

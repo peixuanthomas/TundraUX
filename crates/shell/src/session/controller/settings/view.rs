@@ -365,7 +365,9 @@ pub(in crate::session) fn settings_cards(
 ) -> Vec<ui::SettingsCardViewModel> {
     use tundra_sdk::settings::{Section, TimeSync};
     let section = match state.category {
-        ui::SettingsCategory::Reset => Section::Reset,
+        ui::SettingsCategory::Reset => Section::Reset {
+            show_example: config.launcher.show_example,
+        },
         ui::SettingsCategory::Appearance => {
             let supports_full_color = terminal.color == ui::ColorCapability::TrueColor;
             let full_color =

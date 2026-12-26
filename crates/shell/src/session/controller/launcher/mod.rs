@@ -89,6 +89,7 @@ impl ShellSession {
         crate::process_host::registry::available(
             self.platform_kind,
             self.can_execute_command_line(),
+            &self.app.storage_config().launcher,
         )
         .map(|app| app.descriptor)
         .collect()

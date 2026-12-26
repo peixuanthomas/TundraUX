@@ -299,6 +299,28 @@ fn home_first_frame_after_focus_shows_the_shortcut_added_by_a_separate_launcher(
 }
 
 #[test]
+fn disabling_example_hides_its_home_shortcut_without_forgetting_it() {
+    let mut fixture = Fixture::new();
+    let state = &mut fixture.state;
+    state.close_launcher();
+    let mut config = state.app.storage_config().clone();
+    config.launcher.show_example = true;
+    state.replace_storage_config(config.clone());
+    state.set_home_shortcut("example".into(), true);
+    for enabled in [true, false, true] {
+        config.launcher.show_example = enabled;
+        state.replace_storage_config(config.clone());
+        assert_eq!(
+            state
+                .user_home_entries()
+                .iter()
+                .any(|entry| entry.icon_identity() == "example"),
+            enabled
+        );
+    }
+}
+
+#[test]
 fn custom_icon_open_reuses_its_entry_and_new_session_launches_independently() {
     use crate::session::window_launch::WindowOwner;
     let mut fixture = Fixture::new();

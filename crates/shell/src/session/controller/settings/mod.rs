@@ -822,6 +822,7 @@ impl ShellSession {
         let sections = app.sections;
         let flag = match field {
             ui::SettingsField::AutomationEnabled => Some(&mut config.automation.enabled),
+            ui::SettingsField::ShowExample => Some(&mut config.launcher.show_example),
             ui::SettingsField::TopBarHelp => Some(&mut config.top_bar.show_help),
             ui::SettingsField::TopBarTime => Some(&mut config.top_bar.show_time),
             ui::SettingsField::TopBarEsc => Some(&mut config.top_bar.show_esc),

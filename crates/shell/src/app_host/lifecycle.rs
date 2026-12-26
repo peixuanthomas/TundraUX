@@ -28,6 +28,10 @@ impl HostLaunch {
         }
         let user = auth.as_ref().filter(|actor| actor.role != UserRole::Guest);
         let entry = init.launch.application();
+        let config = SessionServicesClient::decode_config(&snapshot)?;
+        if !entry.enabled(&config.1.launcher) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         if let Some(app) = entry.registration() {
             let terminal = command_line_authorization(DebugPolicy::current_build(), user);
             if !app.available_on(platform.kind(), terminal.allowed)
@@ -41,7 +45,6 @@ impl HostLaunch {
         {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
-        let config = SessionServicesClient::decode_config(&snapshot)?;
         let profile = user
             .map(|_| SessionServicesClient::decode(&snapshot.profile))
             .transpose()?;

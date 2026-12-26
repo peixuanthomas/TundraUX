@@ -80,6 +80,7 @@ fn resetting_settings_preserves_user_content_and_other_profiles() {
         path: "/my/app".into(),
         ..Default::default()
     };
+    config.launcher.show_example = true;
     config.launcher.entries = vec![entry.clone()];
     config.launcher.order = vec![entry.id.clone()];
     manager.save_config(&config).unwrap();

@@ -57,6 +57,7 @@ Browser preferences are created only on the first save. Searches default to Goog
 
 ## Configuration notes
 
+- `[launcher].show_example` controls Example App visibility. It defaults to `false` for new and existing configurations and returns to `false` when settings are reset.
 - `[automation].enabled` stores Shell UI commands, defaulting to `false`.
 - `[top_bar]` stores `status_alignment` (`left`, `center`, or `right`) and the `show_help`, `show_time`, and `show_esc` preferences. The defaults center the status and show Help, time, and Back when available. Older configurations with `show_tasks` still load. Tasks is available from the title's power menu.
 - `[appearance].icon_display_mode` defaults to `ascii` on Linux and `image` on other platforms. User profiles use the same default when the field is missing.

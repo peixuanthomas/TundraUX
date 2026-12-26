@@ -86,6 +86,29 @@ fn settings_arrows_do_not_change_saved_values() {
 }
 
 #[test]
+fn example_switch_persists_without_resetting_other_settings() {
+    let fixture = FixtureRoot::new("settings-example");
+    let platform = mock_platform(fixture.path());
+    let manager = initialize_profiles(&platform);
+    let mut expected = manager.load_config().unwrap();
+    assert!(!expected.launcher.show_example);
+    for enabled in [true, false] {
+        let mut state = start_as_system_user(&platform, "AdminUser");
+        open_settings_from_home(&mut state, &platform);
+        select_category(&mut state, &platform, SettingsCategory::Reset);
+        select_field(&mut state, &platform, SettingsField::ShowExample);
+        let checked = |state: &ShellSession| {
+            state.to_settings_view_model().unwrap().cards[1].items[0].checked
+        };
+        assert_eq!(checked(&state), Some(!enabled));
+        press(&mut state, &platform, "Enter");
+        assert_eq!(checked(&state), Some(enabled));
+        expected.launcher.show_example = enabled;
+        assert_eq!(manager.load_config().unwrap(), expected);
+    }
+}
+
+#[test]
 fn both_reset_buttons_open_separate_confirmations_with_cancel_selected() {
     let fixture = FixtureRoot::new("settings-reset");
     let platform = mock_platform(fixture.path());

@@ -145,7 +145,7 @@ Explorer uses the file count to locate rows and the scrollbar. After manual scro
 
 ## Core components and SDK application windows
 
-[The catalog](src/process_host/registry.rs) combines nine Shell components with 15 independent SDK applications. Components expose their own operations directly and supply metadata for launchers, help, platform support and translations. Only the independent apps have application factories. Stable IDs preserve shortcuts, including old music-next and packages-next pins.
+[The catalog](src/process_host/registry.rs) combines nine Shell components with 16 independent SDK applications. Components expose their own operations directly and supply metadata for launchers, help, platform support and translations. Only the independent apps have application factories. Stable IDs preserve shortcuts, including old music-next and packages-next pins.
 
 Independent apps supply typed factories for list, player, terminal, dashboard, logs and management templates. Terminal authorization applies to each terminal factory. PTY restart keeps the selected factory. Additional tables declare a single service scope such as `[Management(Services)]`. The host checks the platform and the current session’s permissions for the requested service.
 
@@ -356,7 +356,9 @@ Selection dialogs share a top search field, case-insensitive filtering, stable o
 
 **Settings → Applications → Command Line** selects the system command interpreter for newly opened Command Line sessions. Each session reads the choice at launch and continues to offer Tundra commands such as `/help`. **Third-party app shell** defaults to **Follow Command Line**. Choose a separate interpreter here to run custom Launcher commands independently on Windows, Linux, or macOS. Existing windows keep their interpreter.
 
-**Settings → Reset** offers two actions. **Reset all settings** restores the workspace and current user's preferences while preserving saved content. **Reset user data** clears all TundraUX data and settings, just like `tundra-shell reset`. After confirmation, Shell requests a normal close for each window. Cancelling a window's close cancels the reset. Once the windows and workers have closed, the guardian applies the chosen reset and restarts TundraUX.
+**Settings → Reset → Debug → Show Example App** enables [Example App](../../apps/example/README.md) in Launcher, pinned Home shortcuts and the split chooser. The default is off. New launches recheck the saved setting. The example uses a per-window sample service without native privileges.
+
+**Settings → Reset** also offers two reset actions. **Reset all settings** restores the workspace and current user's preferences while preserving saved content. **Reset user data** clears all TundraUX data and settings, just like `tundra-shell reset`. After confirmation, Shell requests a normal close for each window. Cancelling a window's close cancels the reset. Once the windows and workers have closed, the guardian applies the chosen reset and restarts TundraUX.
 
 Drag over Command Line, script output, or a Launcher terminal to select text. Ctrl+C copies the selection and Ctrl+V pastes. With no selection in the built-in Command Line, Ctrl+C interrupts the current command. Ctrl+\ still interrupts the foreground program in all three views. Right-click or Shift+F10 opens the same actions in a menu. Hold Shift to select text or open the menu in a child application with mouse reporting enabled. Vim retains its native shortcuts and registers.
 

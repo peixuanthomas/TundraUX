@@ -98,7 +98,8 @@ impl Sections for super::Settings {
                 }))
             }
             (
-                AutomationEnabled | TopBarHelp | TopBarTime | TopBarEsc | CursorAcceleration,
+                AutomationEnabled | ShowExample | TopBarHelp | TopBarTime | TopBarEsc
+                | CursorAcceleration,
                 Value::Flag(value),
             ) => Some(Value::Flag(!value)),
             (field, Value::Explorer(mut explorer)) => {
@@ -180,27 +181,39 @@ impl Sections for super::Settings {
         };
         let groups = match section {
             Section::Device { device, linux } => super::devices::groups(device, linux),
-            Section::Reset => vec![Card::new(
-                msg!("app-settings-reset").render_current(),
-                vec![
-                    Item::new(
-                        Field::ResetAllSettings,
-                        msg!("app-settings-reset-all").render_current(),
-                        msg!("app-settings-reset").render_current(),
-                        msg!("app-settings-reset-all-description").render_current(),
-                        Kind::Action,
-                    )
-                    .enabled(global_enabled),
-                    Item::new(
-                        Field::ResetUserData,
-                        msg!("app-settings-reset-data").render_current(),
-                        msg!("app-settings-reset").render_current(),
-                        msg!("app-settings-reset-data-description").render_current(),
-                        Kind::Action,
-                    )
-                    .enabled(global_enabled),
-                ],
-            )],
+            Section::Reset { show_example } => vec![
+                Card::new(
+                    msg!("app-settings-reset").render_current(),
+                    vec![
+                        Item::new(
+                            Field::ResetAllSettings,
+                            msg!("app-settings-reset-all").render_current(),
+                            msg!("app-settings-reset").render_current(),
+                            msg!("app-settings-reset-all-description").render_current(),
+                            Kind::Action,
+                        )
+                        .enabled(global_enabled),
+                        Item::new(
+                            Field::ResetUserData,
+                            msg!("app-settings-reset-data").render_current(),
+                            msg!("app-settings-reset").render_current(),
+                            msg!("app-settings-reset-data-description").render_current(),
+                            Kind::Action,
+                        )
+                        .enabled(global_enabled),
+                    ],
+                ),
+                Card::new(
+                    msg!("app-settings-debug").render_current(),
+                    vec![toggle(
+                        Field::ShowExample,
+                        msg!("app-settings-show-example").render_current(),
+                        show_example,
+                        msg!("app-settings-show-example-help").render_current(),
+                        global_enabled,
+                    )],
+                ),
+            ],
             Section::Appearance {
                 custom_theme,
                 image_icons,

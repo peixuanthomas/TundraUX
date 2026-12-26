@@ -263,9 +263,16 @@ fn read_only_settings_explain_which_actions_are_blocked() {
                     .flat_map(|g| &g.items)
                     .all(|item| !item.enabled)
             );
-            let groups = sections.groups(Section::Reset, false);
+            let groups = sections.groups(Section::Reset { show_example: true }, false);
             assert_eq!(groups[0].items.len(), 2);
-            assert!(groups[0].items.iter().all(|item| !item.enabled));
+            assert_eq!(groups[1].items[0].field, Field::ShowExample);
+            assert_eq!(groups[1].items[0].checked, Some(true));
+            assert!(
+                groups
+                    .iter()
+                    .flat_map(|g| &g.items)
+                    .all(|item| !item.enabled)
+            );
         })
         .unwrap();
 }

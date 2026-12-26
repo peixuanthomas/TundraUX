@@ -222,6 +222,7 @@ pub fn storage_key(field: Field) -> Option<&'static str> {
         LauncherShell => "command_line.launcher_shell",
         AutoAdmin => "auto_admin",
         AutomationEnabled => "automation.enabled",
+        ShowExample => "launcher.show_example",
         ScreenTimeout => "screen_timeout_seconds",
         TopBarStatusAlignment => "top_bar.status_alignment",
         TopBarHelp => "top_bar.show_help",

@@ -94,6 +94,7 @@ pub(crate) enum Entry {
     Music,
     Logs,
     Packages,
+    Example,
     #[serde(skip)]
     Browser,
     #[serde(skip)]
@@ -122,7 +123,12 @@ impl Entry {
                 | Self::Music
                 | Self::Logs
                 | Self::Packages
+                | Self::Example
         )
+    }
+
+    pub fn enabled(self, launcher: &storage::LauncherConfig) -> bool {
+        self != Self::Example || launcher.show_example
     }
 
     pub fn registration(self) -> Option<&'static Application> {
@@ -389,6 +395,29 @@ macro_rules! applications {
     (@help $app:ident $kind:ident) => { Some($app::help) };
 }
 
+#[derive(Default)]
+struct ExampleService(Option<(std::time::Instant, tundra_sdk::RequestId, app_example::Run)>);
+
+impl super::list::ListService for ExampleService {
+    type Request = app_example::Run;
+    type Reply = app_example::Report;
+
+    fn submit(&mut self, id: tundra_sdk::RequestId, request: Self::Request) {
+        self.0 = Some((std::time::Instant::now() + request.delay(), id, request));
+    }
+
+    fn cancel(&mut self, id: tundra_sdk::RequestId) {
+        self.0.take_if(|(_, pending, _)| *pending == id);
+    }
+
+    fn poll(&mut self) -> Vec<(tundra_sdk::RequestId, Self::Reply)> {
+        self.0
+            .take_if(|(ready, _, _)| std::time::Instant::now() >= *ready)
+            .map(|(_, id, request)| vec![(id, request.finish())])
+            .unwrap_or_default()
+    }
+}
+
 applications! {
     "command-line", app_command_line, Terminal => Entry::CommandLine, ALL + Preferences [Terminal];
     "system-status", app_system_status, Dashboard => Entry::SystemStatus, ALL, 14 [Diagnostics];
@@ -405,6 +434,7 @@ applications! {
     "backups", app_backups, Table => Entry::Management(ManagementKind::Backups), LINUX, 12;
     "scheduled-tasks", app_scheduled_tasks, Table => Entry::Management(ManagementKind::ScheduledTasks), LINUX, 9;
     "tasks", app_tasks, Table => Entry::Management(ManagementKind::Tasks), DESKTOP, 10;
+    "example", app_example, List(ExampleService::default) => Entry::Example, ALL;
 }
 
 pub(crate) fn catalog() -> impl Iterator<Item = &'static Metadata> {
@@ -435,9 +465,11 @@ pub(crate) fn catalog() -> impl Iterator<Item = &'static Metadata> {
 pub(crate) fn available(
     platform: PlatformKind,
     can_execute_command_line: bool,
+    launcher: &storage::LauncherConfig,
 ) -> impl Iterator<Item = &'static Metadata> {
     catalog().filter(move |item| {
         !item.entry.is_layer()
+            && item.entry.enabled(launcher)
             && match item.entry.registration() {
                 Some(app) => app.available_on(platform, can_execute_command_line),
                 None => item.available_on(platform, can_execute_command_line),

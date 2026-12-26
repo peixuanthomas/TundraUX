@@ -194,6 +194,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-example"
+version = "3.2.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
 name = "app-firewall"
 version = "3.2.0"
 dependencies = [
@@ -6531,6 +6538,7 @@ dependencies = [
  "app-backups",
  "app-command-line",
  "app-disks",
+ "app-example",
  "app-firewall",
  "app-logs",
  "app-music",

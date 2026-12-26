@@ -70,6 +70,7 @@ impl Workspace {
         let mut apps = crate::process_host::registry::available(
             state.platform_kind,
             state.can_execute_command_line(),
+            &state.app.storage_config().launcher,
         )
         .collect::<Vec<_>>();
         apps.sort_by_key(|app| app.split_order.unwrap_or(u8::MAX));

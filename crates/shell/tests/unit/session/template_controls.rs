@@ -154,6 +154,15 @@ fn launch_input(entry: Entry, role: UserRole) -> (WindowInit, Arc<SessionService
 }
 
 #[test]
+fn a_stale_example_launch_is_rejected_after_debug_is_disabled() {
+    let (init, services) = launch_input(Entry::Example, UserRole::Admin);
+    assert!(matches!(
+        HostLaunch::authorize(init, &services),
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied
+    ));
+}
+
+#[test]
 fn terminal_start_rechecks_the_same_permission_as_the_launcher() {
     let app = WindowApplication::CommandLine;
     for role in [UserRole::Guest, UserRole::User, UserRole::Admin] {

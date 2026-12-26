@@ -40,6 +40,7 @@ tundra-sdk = { path = "../sdk" }
 app-backups = { path = "../../apps/backups" }
 app-command-line = { path = "../../apps/command-line" }
 app-disks = { path = "../../apps/disks" }
+app-example = { path = "../../apps/example" }
 app-firewall = { path = "../../apps/firewall" }
 app-logs = { path = "../../apps/logs" }
 app-music = { path = "../../apps/music" }

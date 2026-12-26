@@ -228,8 +228,8 @@ pub(crate) fn load_app_icons(
             Err(error) => return Err(error),
         };
 
-    // v2.2 catalogs predate Music and Browser. Keep the user's other icon definitions.
-    let new_apps = ["builtin.music", "builtin.browser"];
+    // Supply later additions without replacing the user's other icon definitions.
+    let new_apps = ["builtin.music", "builtin.browser", "builtin.example"];
     if theme_id == DEFAULT_THEME_ID
         && (split_catalog || new_apps.iter().any(|key| !icons.contains_key(*key)))
     {
@@ -265,6 +265,7 @@ pub(crate) fn load_app_icons(
         &[
             "builtin.music",
             "builtin.browser",
+            "builtin.example",
             "builtin.clock",
             "builtin.logs",
             "builtin.services",

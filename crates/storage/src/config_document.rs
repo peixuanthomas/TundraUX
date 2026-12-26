@@ -618,6 +618,7 @@ impl EditorConfig {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct LauncherConfig {
+    pub show_example: bool,
     pub order: Vec<String>,
     pub entries: Vec<LauncherEntryRecord>,
 }
