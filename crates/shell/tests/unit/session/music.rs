@@ -316,7 +316,7 @@ fn music_controls_match_visible_targets_in_both_languages_and_palettes() {
                     ..Default::default()
                 },
             );
-            for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+            for (width, height) in [(108, 20), (120, 36), (180, 50), (48, 20), (48, 48)] {
                 let screen = Rect::new(0, 0, width, height);
                 let area = Rect::new(1, 2, width - 2, height - 4);
                 for (devices_open, page_id) in [
@@ -386,6 +386,20 @@ fn music_controls_match_visible_targets_in_both_languages_and_palettes() {
                                 "{control:?} {}\n{text}",
                                 node.name
                             );
+                        }
+                        if *control == Control::MoveDown {
+                            let point = (node.rect.x, node.rect.y);
+                            let mut send = |event| view.controls.handle_event(&model, event, area);
+                            assert_eq!(
+                                send(InputEvent::mouse_down(PointerButton::Left, point)),
+                                None
+                            );
+                            let expected = Some(Event::Activate(Control::MoveDown));
+                            assert_eq!(
+                                send(InputEvent::mouse_up(PointerButton::Left, point)),
+                                expected
+                            );
+                            assert_eq!(send(InputEvent::key(InputKey::Enter)), expected);
                         }
                     }
                 }

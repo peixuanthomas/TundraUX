@@ -24,7 +24,14 @@ fn visible_queue_tracks_and_scrolling_share_the_current_viewport() {
     });
     player.selected = 94;
     let mut view = PlayerController::default();
-    for (width, height) in [(106, 16), (118, 32), (178, 46), (106, 16)] {
+    for (width, height) in [
+        (106, 16),
+        (118, 32),
+        (178, 46),
+        (46, 16),
+        (46, 44),
+        (106, 16),
+    ] {
         let area = Rect::new(1, 2, width, height);
         view.sync(&player, area);
         let controls = layout(area, &player, &view);

@@ -18,7 +18,7 @@ In page-only mode the web view gives the whole window content area to the docume
 
 Native key and snapshot types come from [terminal-types](../terminal-types/README.md). The editor renderer maps syntax categories to text roles before resolving theme colors. Shared input intents carry control actions. The host translates them to domain commands.
 
-The [player template](src/player/mod.rs) handles focus, keyboard and media keys, scrolling, slider previews and release inside a control for the SDK player page. The template has no audio runtime dependency. Rendering, input and automation use the same layout. Changing tracks, editing the queue and refreshing output devices cancel stale gestures. Music and the notification panel use the same timeline and seek calculation.
+The [player template](src/player/mod.rs) handles focus, keyboard and media keys, scrolling, slider previews and release inside a control for the SDK player page. Below 106 content columns the toolbar wraps to two rows and playback controls sit below the queue. At 46×16, four queue rows remain visible. The template has no audio runtime dependency. Rendering, input and automation use the same layout. Changing tracks, editing the queue and refreshing output devices cancel stale gestures. Music and the notification panel use the same timeline and seek calculation.
 
 Command Line keeps the process exit code and restart controls visible. The workspace header displays terminal failures.
 

@@ -1,4 +1,4 @@
-use super::layout::{columns, line};
+use super::layout::regions;
 use super::{PlayerController, capacity, layout};
 use crate::RenderContext;
 use crate::components::{
@@ -10,7 +10,7 @@ use ratatui::{
     Frame,
     layout::{HorizontalAlignment, Rect},
     style::Style,
-    widgets::Paragraph,
+    widgets::{Paragraph, Wrap},
 };
 use tundra_sdk::media::{Control, Page, Player};
 
@@ -48,8 +48,8 @@ impl PlayerController {
             .render_frame(frame, area, context);
         let theme = context.compatibility_theme();
         let state = &model.snapshot;
-        let (left, right) = columns(area);
-        let start = right.height.saturating_sub(16) / 2;
+        let regions = regions(area);
+        let [status, track, artist, _, _, _, output] = regions.playback_rows();
         let title = if !state.title.is_empty() {
             state.title.clone()
         } else if let Some(index) = state.current {
@@ -70,33 +70,38 @@ impl PlayerController {
             );
         };
         text(
-            line(left, 3),
+            regions.heading,
             labels.heading.render_current(),
             theme.title_style(),
         );
-        if model.list_len() == 0 && !state.scanning {
-            text(
-                line(left, 5),
-                labels.empty.render_current(),
-                theme.muted_style(),
-            );
-        }
         text(
-            line(right, start + 3),
+            status,
             labels.status.render_current(),
             theme.body_style().fg(context.theme.accent),
         );
-        text(line(right, start + 5), title, theme.title_style());
-        text(line(right, start + 6), by, theme.muted_style());
+        text(track, title, theme.title_style());
+        text(artist, by, theme.muted_style());
         let device = state
             .device
             .and_then(|index| state.devices.get(index).cloned())
             .unwrap_or_else(|| labels.default_device.render_current());
         text(
-            line(right, area.height.saturating_sub(2)),
+            output,
             format!("{} · {device}", labels.output.render_current()),
             theme.muted_style(),
         );
+        if model.list_len() == 0 && !state.scanning {
+            let queue = regions.queue;
+            frame.render_widget(
+                Paragraph::new(labels.empty.render_current())
+                    .wrap(Wrap { trim: true })
+                    .style(theme.muted_style()),
+                queue.inner(ratatui::layout::Margin::new(
+                    0,
+                    u16::from(queue.height >= 4),
+                )),
+            );
+        }
 
         let controls = layout(area, model, self);
         for &(control, rect) in &controls {
