@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open the Linux App catalog in one real, isolated terminal session."""
+"""Check Shell components and isolated applications in one real Linux terminal session."""
 import fcntl
 import importlib.util
 import os
@@ -156,7 +156,7 @@ def main():
             for step, action in [("language.0", "continue"), ("border.square", "continue"), ("icons.ascii", "finish")]:
                 frame = until(step, lambda f: f["page"] == "FirstRunSetup" and control(f, f"setup.{step}"))
                 if step == "language.0":
-                    setup_pid, = hosts(child.pid).values()
+                    assert not hosts(child.pid), "Setup must run inside Shell"
                     x, y = smoke.control_position(frame, control(frame, "setup.continue")["id"])
                     send(f"\x1b[<0;{x};{y}M".encode())
                     until("pressed Next", lambda f: f["number"] > frame["number"] and control(f, "setup.language.0"))
@@ -180,7 +180,7 @@ def main():
                     frame = until("closed keyboard", lambda f: control(f, "input.keyboard")
                                   and not control(f, "screen-keyboard.toggle"))
                     assert control(frame, "setup.language.0")
-                assert list(hosts(child.pid).values()) == [setup_pid]
+                assert not hosts(child.pid), "Setup created an extra worker"
                 if image_icons and step == "icons.ascii":
                     tap(frame, "setup.icons.image")
                     require_image("Setup")
@@ -190,7 +190,8 @@ def main():
             frame = until("first-run guide", lambda f: control(f, "first-run-guide.close") or home_ready(f))
             if control(frame, "first-run-guide.close"):
                 tap(frame, "first-run-guide.close")
-            frame = until("Home", lambda f: home_ready(f) and not Path(f"/proc/{setup_pid}").exists())
+            frame = until("Home", home_ready)
+            assert not hosts(child.pid), "Home must run inside Shell"
             if image_icons:
                 require_image("Home")
                 launcher = next(n["id"] for n in frame["nodes"] if "home.entry." in n["id"] and n["name"] == "Launcher")
@@ -205,26 +206,23 @@ def main():
                 require_image("Launcher details")
                 return
             frame = check_help("home", home_ready)
-            home = hosts(child.pid)
-            home_pid, = home.values()
-            print(f"PASS: Setup PID {setup_pid} exited, Home PID {home_pid} ready", flush=True)
+            print("PASS: Setup and Home run inside Shell", flush=True)
             launcher = next(n["id"] for n in frame["nodes"] if "home.entry." in n["id"] and n["name"] == "Launcher")
             for app, (page, identifier) in APPS.items():
                 tap(frame, launcher)
                 target = f"page/launcher.item.builtin.{app}"
                 frame = until(target, lambda f: f["page"] == "Launcher" and control(f, target))
-                active = hosts(child.pid)
-                assert home.items() < active.items(), active
-                launcher_pid, = set(active.values()) - {home_pid}
+                assert not hosts(child.pid), "Launcher must run inside Shell"
                 if app == "command-line":
                     frame = check_help("launcher", lambda f: control(f, target))
                 tap(frame, target)
-                frame = until(app, lambda f: window_ready(f, page, identifier)
-                              and not Path(f"/proc/{launcher_pid}").exists())
+                frame = until(app, lambda f: window_ready(f, page, identifier))
                 window = smoke.selected_window(frame)
                 active = hosts(child.pid)
-                pid = active[window]
-                assert pid not in (launcher_pid, home_pid) and active == {**home, window: pid}, active
+                if app in ("settings", "clock"):
+                    assert not active, (app, active)
+                else:
+                    assert set(active) == {window}, (app, active)
                 assert "Background tasks are not ready" not in "\n".join(frame["lines"]), app
                 if app != "command-line":
                     frame = check_help(app, lambda f: window_ready(f, page, identifier))
@@ -236,9 +234,10 @@ def main():
                 frame = until("close window", lambda f: f["page"] == "Home" or control(f, confirm))
                 if control(frame, confirm):
                     tap(frame, confirm)
-                frame = until(f"close {app}", lambda f: home_ready(f) and hosts(child.pid) == home
-                              and not Path(f"/proc/{pid}").exists())
-                print(f"PASS: Launcher PID {launcher_pid}, {app} PID {pid}, back to Home PID {home_pid}", flush=True)
+                frame = until(f"close {app}", lambda f: home_ready(f) and not hosts(child.pid)
+                              and not any(n["id"].endswith(f"workspace.taskbar.{window}") for n in f["nodes"]))
+                owner = f"worker {active[window]}" if active else "Shell"
+                print(f"PASS: {app} in {owner}, back to Home", flush=True)
         finally:
             if child.poll() is None:
                 child.terminate()

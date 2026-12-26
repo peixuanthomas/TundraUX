@@ -436,7 +436,7 @@ class NewAppSourceTests(CaptureFixture):
             return 0
         self.session.tap = activate
         points = iter([{"processes": [{"pid": 1}]},
-                       {"processes": [{"pid": 1}, {"pid": 2, "app_session": "2"}, {"pid": 3}]}])
+                       {"processes": [{"pid": 1}, {"pid": 3}]}])
 
         def resources():
             self.assertFalse(self.session.capture_active)
@@ -450,8 +450,9 @@ class NewAppSourceTests(CaptureFixture):
         self.assertEqual(timing["activation_context"]["page_before_action"], "Home")
         self.assertFalse(timing["activation_context"]["known_business_signature_visible_before_action"])
         self.assertEqual(timing["activation_context"]["previous_measured_window_ids_absent"], ["1"])
-        self.assertEqual(timing["process_identity"]["new_process_pids"], [2])
-        self.assertEqual(timing["process_identity"]["session"], "2")
+        self.assertEqual(timing["process_identity"]["new_process_pids"], [])
+        self.assertEqual(timing["process_identity"]["owner"], "shell")
+        self.assertEqual(timing["process_identity"]["session"], "launcher-frame-20")
 
 
 class MouseFocusPreparationTests(unittest.TestCase):
@@ -516,6 +517,14 @@ class MouseFocusPreparationTests(unittest.TestCase):
 
 
 class ReportConditionTests(unittest.TestCase):
+    def test_shell_launch_and_restore_keep_separate_latency_samples(self):
+        samples = [dict(kind="launch", application="Clock", mode=mode, latency_ms=duration)
+                   for mode, duration in [("first_open_in_shell", 15), ("repeat_shell_view", 12),
+                                          ("restore_existing_view", 4)]]
+        stats = performance.report(samples, {})["summaries"]
+        self.assertEqual(stats["launch/Clock/all_new_views"]["count"], 2)
+        self.assertEqual(stats["launch/Clock/restore_existing_view"]["p95_ms"], 4)
+
     def test_incompatible_comparisons_are_rejected_before_any_process_starts(self):
         with tempfile.TemporaryDirectory(prefix="tundra-report-condition-") as folder:
             root = Path(folder)
@@ -550,8 +559,15 @@ class ReportConditionTests(unittest.TestCase):
             binary = root / "tundra-shell"
             binary.touch()
             output = root / "output"
+            baseline = root / "before.json"
+            baseline.write_text(json.dumps({"trace_enabled": False, "acceptance_eligible": True,
+                "observation_condition": "zero-rpc-sealed-pty-capture-v1",
+                "native_vim_endpoint": performance.NATIVE_VIM_ENDPOINT,
+                "input_focus_endpoint": performance.FOCUS_ENDPOINT,
+                "summaries": {"launch/Launcher/all_new_processes": {"p95_ms": 10}}}))
             argv = ["workspace-performance.py", str(binary), "--output", str(output),
-                    "--phase", "launch", "--application", "Launcher", "--launch-samples", "1"]
+                    "--phase", "launch", "--application", "Launcher", "--launch-samples", "1",
+                    "--compare", str(baseline)]
 
             def launch(*args, **kwargs):
                 self.assertFalse(kwargs["detailed_trace"])
@@ -578,7 +594,8 @@ class ReportConditionTests(unittest.TestCase):
             self.assertTrue(report["completed"])
             self.assertFalse(report["trace_enabled"])
             self.assertEqual(report["observation_condition"], "zero-rpc-sealed-pty-capture-v1")
-            self.assertFalse(report["acceptance"]["launch/Launcher/all_new_processes"]["enough_samples"])
+            self.assertFalse(report["acceptance"]["launch/Launcher/all_new_views"]["enough_samples"])
+            self.assertIn("| launch/Launcher/all_new_views | 10 | 1 | -9.000 |", (output / "report.md").read_text())
             self.assertEqual(report["failed_attempts"], [])
 
 

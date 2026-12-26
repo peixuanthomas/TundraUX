@@ -131,6 +131,7 @@ def run_case(binary, language, color, motion, sizes, samples):
             saw_color_warning = False
             language_label = "简体中文" if language == "zh-CN" else "English"
             startup_deadline = time.monotonic() + 20
+            submitted_step = None
             while time.monotonic() < startup_deadline:
                 saw_color_warning |= any(
                     title in line for title in ("Full color unavailable", "当前终端不支持全彩")
@@ -147,13 +148,23 @@ def run_case(binary, language, color, motion, sizes, samples):
                     current = snapshot()
                     continue
                 if current["page"] == "FirstRunSetup" and not has_modal(current):
+                    step = next((item["id"] for item in current["nodes"] if item["actionable"]
+                                 and item["id"].endswith(("setup.language.0", "setup.border.square",
+                                                           "setup.icons.ascii"))), None)
+                    if step is None or step == submitted_step:
+                        smoke.read_available(master, output, 0.02)
+                        current = snapshot()
+                        continue
                     choice = next((item for item in current["nodes"]
                                    if "/setup.language." in item["id"]
                                    and item["name"] == language_label), None)
-                    if choice is not None:
+                    if step.endswith("setup.language.0"):
+                        assert choice is not None, language_label
                         if not choice["selected"]:
                             tap(current, choice["id"])
-                        until(lambda frame: node(frame, choice["id"])["selected"])
+                            until(lambda frame: any(item["id"] == choice["id"] and item["selected"]
+                                                    for item in frame["nodes"]))
+                    submitted_step = step
                     send(b"\x1b[21~")
                 else:
                     send(b"\r")

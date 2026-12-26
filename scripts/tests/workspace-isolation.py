@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Check shared browser settings and a blocked document in a real Linux desktop."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import signal
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location(
+    "workspace_performance", Path(__file__).with_name("workspace-performance.py")
+)
+performance = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(performance)
+
+
+def ready(frame, suffix):
+    return any(n["id"].endswith(suffix) and n["actionable"] for n in frame["nodes"])
+
+
+def workers(session):
+    return {p["app_session"]: p["pid"] for p in session.resources()["processes"] if "app_session" in p}
+
+
+def browser_preferences(session):
+    current, _ = session.open_app("Settings", timed=False)
+    owner = performance.smoke.selected_window(current)
+    for target in ["settings.category.applications", "settings.application.browser"]:
+        current = session.until(lambda f: ready(f, target))
+        session.tap(current, target)
+    toggle = "settings.field.browser(restoretabs)"
+    current = session.until(lambda f: ready(f, toggle))
+    expected = not performance.node(current, toggle)["selected"]
+    session.tap(current, toggle)
+    saved = session.until(lambda f: ready(f, toggle) and performance.node(f, toggle)["selected"] == expected)
+    records = list(Path(session.env["XDG_DATA_HOME"]).rglob("browser-*.v1.json"))
+    assert len(records) == 1 and json.loads(records[0].read_text())["data"]["restore_tabs"] == expected
+    assert not workers(session) and len(performance.titles(saved)) == 1
+    session.tap(saved, f"workspace.close.{owner}")
+    session.wait_for_home(owner)
+    print("PASS: Settings saved browser preferences without a browser window or worker", flush=True)
+
+
+def blocked_document(session, root):
+    folder = root / "大文件"
+    folder.mkdir()
+    document = folder / "blocked.txt"
+    with document.open("wb") as stream:
+        stream.write(b"isolated document\n")
+        block = (b"0123456789abcdef" * 7 + b"\n") * 8192
+        for _ in range(20):
+            stream.write(block)
+
+    assert not workers(session), "Home started an application"
+    explorer, _ = session.open_app("Explorer", timed=False)
+    files = performance.smoke.selected_window(explorer)
+    session.send(b"\x0c")
+    session.until(lambda f: "Absolute path" in "\n".join(f["lines"]))
+    session.send(b"\x01\x1b[200~" + os.fsencode(folder) + b"\x1b[201~\r")
+    session.until(lambda f: document.name in "\n".join(f["lines"]))
+    session.send(b"\r")
+    editor = session.until(lambda f: f["page"] == "Editor" and "isolated document" in "\n".join(f["lines"])
+                           and ready(f, "editor.menu.File"))
+    editing = performance.smoke.selected_window(editor)
+    processes = workers(session)
+    assert set(processes) == {files, editing} and files != editing, processes
+    assert len(performance.titles(editor)) == 2
+    print("PASS: Explorer and a large document have isolated workers", flush=True)
+
+    # A pidfd pins exactly the worker created above, including if the session exits early.
+    descriptor = os.pidfd_open(processes[editing])
+    try:
+        signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
+        session.tap(editor, f"workspace.minimize.{editing}")
+        neighbor = session.until(lambda f: f["page"] == "Explorer" and ready(f, "explorer.address.edit"))
+        session.send(b"\x0c")
+        session.until(lambda f: "Absolute path" in "\n".join(f["lines"]))
+        session.send(b"\x1b")
+        neighbor = session.until(lambda f: ready(f, f"workspace.minimize.{files}")
+                                 and "Absolute path" not in "\n".join(f["lines"]))
+        session.tap(neighbor, f"workspace.minimize.{files}")
+        session.until(performance.home_ready)
+        clock, _ = session.open_app("Clock", timed=False)
+        clock_id = performance.smoke.selected_window(clock)
+        assert workers(session) == processes
+        session.tap(clock, f"workspace.close.{clock_id}")
+        session.wait_for_home(clock_id)
+        assert workers(session) == processes
+        print("PASS: Explorer, Home and Clock work while the editor is stopped", flush=True)
+    finally:
+        try:
+            signal.pidfd_send_signal(descriptor, signal.SIGCONT)
+        finally:
+            os.close(descriptor)
+
+    session.tap(session.snapshot(), f"workspace.taskbar.{editing}")
+    restored = session.until(lambda f: f["page"] == "Editor" and ready(f, "editor.menu.File")
+                             and "isolated document" in "\n".join(f["lines"]))
+    assert performance.smoke.selected_window(restored) == editing
+    session.tap(restored, f"workspace.close.{editing}")
+    session.until(lambda f: editing not in workers(session))
+    assert set(workers(session)) == {files}
+    print("PASS: the same document resumes and closes independently")
+
+
+def main():
+    if sys.platform != "linux":
+        raise SystemExit("This test requires Linux pidfds.")
+    binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/tundra-shell").resolve()
+    with tempfile.TemporaryDirectory(prefix="tundra-isolation-") as temp:
+        root = Path(temp)
+        session = performance.Session(binary, root, "isolation", 217, 39, motion="reduced")
+        try:
+            browser_preferences(session)
+            blocked_document(session, root)
+        except BaseException:
+            if session.child.poll() is None:
+                print("\n".join(session.snapshot()["lines"]), file=sys.stderr)
+            raise
+        finally:
+            session.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -39,6 +39,7 @@ assert spec.loader is not None
 spec.loader.exec_module(smoke)
 
 APPLICATIONS = ("Launcher", "Settings", "Explorer", "Clock", "Editor", "SystemStatus")
+LOCAL_VIEWS = {"Launcher", "Settings", "Clock"}
 LABELS = {"SystemStatus": "System Status", "CommandLine": "Command Line"}
 CSI = re.compile(r"\x1b\[([0-?]*)([ -/]*)([@-~])")
 CAPTURE_TIMEOUT_SECONDS = 20.0
@@ -649,12 +650,16 @@ class Session:
         self.business_templates[key] = (capture["frames"][-1]["cells"], rects)
         new_hosts = [item for item in self.resources()["processes"]
                      if "app_session" in item and item["pid"] not in before_pids]
-        if len(new_hosts) != 1 or (app != "Launcher" and new_hosts[0]["app_session"] != smoke.selected_window(result)):
-            self.failed_attempt(capture, "Expected one new AppHost for the requested application")
-            raise AssertionError(f"Unexpected new AppHosts: {new_hosts}")
-        identifier = new_hosts[0]["app_session"]
-        new_pids = [new_hosts[0]["pid"]]
-        timing["process_identity"] = {"new_process_pids": new_pids, "session": identifier}
+        # Launcher is a layer without a title or taskbar entry. Its first visible frame
+        # identifies each opening after verifying the preceding return to Home.
+        identifier = f"launcher-frame-{result['number']}" if app == "Launcher" else smoke.selected_window(result)
+        expected = [] if app in LOCAL_VIEWS else [identifier]
+        if [item["app_session"] for item in new_hosts] != expected:
+            self.failed_attempt(capture, "Unexpected process ownership for the requested view")
+            raise AssertionError(f"{app}: expected {expected}, got {new_hosts}")
+        new_pids = [item["pid"] for item in new_hosts]
+        timing["process_identity"] = {"new_process_pids": new_pids, "session": identifier,
+                                      "owner": "shell" if app in LOCAL_VIEWS else "worker"}
         timing["activation_context"] = activation_context
         self.new_process_pids[identifier] = new_pids
         return result, timing
@@ -732,10 +737,11 @@ def launches(binary, output, samples, motion, write, applications=APPLICATIONS, 
             for index in range(samples):
                 current, timing = session.open_app(app)
                 identifier = timing["process_identity"]["session"]
-                assert identifier not in seen, "Reused window cannot count as a new AppHost"
+                assert identifier not in seen, "Reused window cannot count as a new view"
                 seen.add(identifier)
                 write(dict(kind="launch", application=app, index=index, session=identifier,
-                           mode="first_open_in_shell" if index == 0 else "repeat_new_process",
+                           mode="first_open_in_shell" if index == 0 else (
+                               "repeat_shell_view" if app in LOCAL_VIEWS else "repeat_new_process"),
                            layout="single", size="120x36", **timing, resources=session.resources()))
                 if app == "Launcher":
                     session.send(b"\x1b")
@@ -763,8 +769,9 @@ def launches(binary, output, samples, motion, write, applications=APPLICATIONS, 
                 try:
                     if not ready(current):
                         current = session.until(ready)
-                    restored_pids = {item["pid"] for item in session.resources()["processes"]}
-                    assert expected_pids <= restored_pids, "Restore did not retain the same process"
+                    restored_pids = {item["pid"] for item in session.resources()["processes"]
+                                     if item.get("app_session") == identifier}
+                    assert expected_pids == restored_pids, "Restore changed view ownership"
                 except BaseException as error:
                     session.failed_attempt(capture, f"Post-seal auxiliary restore validation failed: {error}")
                     raise
@@ -774,13 +781,13 @@ def launches(binary, output, samples, motion, write, applications=APPLICATIONS, 
                     "current_viewport_actionable": True, "same_process_pids": sorted(expected_pids),
                     "elapsed_ms": (time.monotonic_ns() - verification_started) / 1e6,
                     "snapshot_requests": session.rpc_count - before_rpc,
-                    "note": "Post-seal observation only; not an exact AppHost ready time or part of visible latency.",
+                    "note": "Post-seal observation only; not an exact view ready time or part of visible latency.",
                 }
                 write(dict(kind="launch", application=app, index=index, session=identifier,
-                           mode="restore_existing_process", layout="single", size="120x36", **timing))
+                           mode="restore_existing_view", layout="single", size="120x36", **timing))
                 session.tap(current, f"workspace.close.{identifier}")
                 session.wait_for_home(identifier)
-            print(f"PASS: {app}: {samples} independent AppHosts", flush=True)
+            print(f"PASS: {app}: {samples} new views", flush=True)
         finally:
             session.close()
 
@@ -915,8 +922,8 @@ def report(samples, metadata):
     for sample in samples:
         if sample["kind"] == "launch":
             key = f"launch/{sample['application']}/{sample['mode']}"
-            if sample["mode"] != "restore_existing_process":
-                groups[f"launch/{sample['application']}/all_new_processes"].append(sample["latency_ms"])
+            if sample["mode"] != "restore_existing_view":
+                groups[f"launch/{sample['application']}/all_new_views"].append(sample["latency_ms"])
         elif sample["kind"] == "interaction":
             key = f"interaction/{sample['layout']}/{sample['action']}"
         elif sample["kind"] == "child-ready":
@@ -1059,16 +1066,16 @@ def main():
             result["failed_attempts"] = [json.loads(line) for line in failures.read_text().splitlines()] if failures.exists() else []
             result["acceptance"] = {}
             for key, stats in result["summaries"].items():
-                if key.startswith("interaction/") or key.endswith("restore_existing_process"):
+                if key.startswith("interaction/") or key.endswith("restore_existing_view"):
                     budget = 50
-                elif key.endswith("all_new_processes"):
+                elif key.endswith("all_new_views"):
                     budget = 100
                 else:
                     continue
                 result["acceptance"][key] = {"budget_ms": budget,
                     "passed": stats["p95_ms"] <= budget,
                     "enough_samples": stats["count"] >= (50 if key.startswith("launch/") else 100)}
-                if key.endswith("restore_existing_process"):
+                if key.endswith("restore_existing_view"):
                     result["acceptance"][key]["endpoint_kind"] = "restored_business_content_visible"
                     result["acceptance"][key]["exact_interactive_readiness_measured"] = False
             (args.output / "report.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
@@ -1077,7 +1084,7 @@ def main():
                      f"trace_enabled: {result['trace_enabled']}; normal product logs are retained.", "",
                      f"Build/trace acceptance_eligible: {result['acceptance_eligible']} (sample-size and budget checks remain separate).", "",
                      f"Observation condition: {result['observation_condition']}. Failed attempts retained: {len(result['failed_attempts'])}.", "",
-                     "Restore measures business content becoming visible again. Current viewport/fence readiness and same-process checks occur after sealing; their duration is auxiliary.", "",
+                     "Restore measures business content becoming visible again. Current viewport/fence readiness and window ownership checks occur after sealing; their duration is auxiliary.", "",
                      "Vim uses the first changed empty buffer with complete EOB rows and the Scratch status line, ignoring intro variants. Keyboard focus uses only the Explorer search-field style and verifies the logical target afterward.", "",
                      f"Measured budget groups: {len(result['acceptance'])}; "
                      f"enough samples: {sum(item['enough_samples'] for item in checks)}; "
@@ -1088,11 +1095,15 @@ def main():
             for key, stats in result["summaries"].items():
                 lines.append(f"| {key} | {stats['count']} | {stats['p50_ms']} | {stats['p95_ms']} | {stats['p99_ms']} |")
             if args.compare:
-                baseline = json.loads(args.compare.read_text())
+                old_modes = {"all_new_views": "all_new_processes", "restore_existing_view": "restore_existing_process",
+                             "repeat_shell_view": "repeat_new_process"}
                 lines.extend(["", "| Case | Baseline P95 ms | Candidate P95 ms | Change ms |",
                               "| --- | ---: | ---: | ---: |"])
                 for key, stats in result["summaries"].items():
-                    old = baseline["summaries"].get(key)
+                    old = comparison["summaries"].get(key)
+                    prefix, _, mode = key.rpartition("/")
+                    if old is None and key.startswith("launch/") and mode in old_modes:
+                        old = comparison["summaries"].get(f"{prefix}/{old_modes[mode]}")
                     if old:
                         lines.append(f"| {key} | {old['p95_ms']} | {stats['p95_ms']} | {stats['p95_ms'] - old['p95_ms']:.3f} |")
             lines.extend(["", metadata["measurement"] + ".", "", metadata["limitation"] + "."])

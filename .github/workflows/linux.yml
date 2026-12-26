@@ -17,12 +17,16 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Locked build
         run: cargo build --workspace --locked
-      - name: Verify independent Apps and terminal image output
+      - name: Verify Shell components, independent Apps and terminal image output
         run: |
           bash scripts/check-sdk-dependency-boundary.sh
           cargo test --locked -p 'app-*'
+          cargo test --locked -p shell --lib -- components:: process_host::registry::
           cargo test --locked -p shell --test template_backend --test explorer_service
+          python3 -B scripts/tests/app-hosts.py target/debug/tundra-shell
           python3 -B scripts/tests/app-hosts.py target/debug/tundra-shell --image-icons
+          python3 -B scripts/tests/workspace-pickers.py target/debug/tundra-shell
+          python3 -B scripts/tests/workspace-isolation.py target/debug/tundra-shell
       - name: Build bundled Vim for editor tests
         run: |
           sudo apt-get update
