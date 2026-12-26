@@ -101,7 +101,7 @@ python3 scripts/tests/daily-apps.py target/release/tundra-shell "$TUNDRA_TEST_BR
 python3 scripts/tests/daily-apps.py target/release/tundra-shell "$TUNDRA_TEST_BROWSER_ENGINE" --size 180x50 --protocol sixel --measure
 ```
 
-For these four commands set `TUNDRA_TEST_BROWSER_ENGINE` in your shell to the absolute verified engine directory. The PTY checks the emitted color codes, the negotiated image protocol, the page response to a click and the exit of all observed UX processes. Only the 180 × 50 case has room for two full-height panes in this set. Also check physical terminals, speakers, hot-unplug and touch hardware on each release platform.
+For these four commands set `TUNDRA_TEST_BROWSER_ENGINE` in your shell to the absolute verified engine directory. The PTY checks the emitted color codes, the negotiated image protocol, the page response to a click and the exit of all observed UX processes. The 180 × 50 case also exercises a top/bottom split. Also check physical terminals, speakers, hot-unplug and touch hardware on each release platform.
 
 The script reports diagnostic workspace traces. **frame-presented** measures accepted frame to terminal presentation and reports terminal output time separately. **input-presented** measures dispatched input until the originating pane presents a frame with that serial, which can include time spent with a picker covering the page. The summary counts inputs acknowledged after a newer serial from another window and retains them in the totals. These values include trace overhead and cannot certify the separate drawing and PTY budgets below. **--measure** adds three-second samples of the process tree, including Chromium descendants. CPU is per logical core and excludes exited processes. Summed RSS counts shared mappings in each process. The updating fixture changes its heading four times per second.
 
@@ -115,9 +115,12 @@ Build Shell, then run the real-terminal checks on macOS or Linux.
 cargo build --locked -p shell
 python3 scripts/tests/command-line-input.py target/debug/tundra-shell
 python3 scripts/tests/shell-watchdog.py target/debug/tundra-shell
+python3 scripts/tests/workspace-splits.py target/debug/tundra-shell
 ```
 
-On Linux, the embedded command test checks `HOME` against the launching account's home directory, which Shell resolves at startup. On macOS, both scripts give their child processes a temporary home with a readable `.Trash`. Shell uses this directory for its startup check.
+The workspace split test opens a pair at 108×20, checks three equal columns at 146×48 and 146×20, and builds a T and a 2×2 grid at 108×39. It checks focus, cancellation, disabled actions, resize recovery, full screen, minimized-window reuse and native terminal Ctrl+W.
+
+On Linux, the embedded command test checks `HOME` against the launching account's home directory, which Shell resolves at startup. On macOS, these scripts give their child processes a temporary home with a readable `.Trash`. Shell uses this directory for its startup check.
 
 ## Linux PTY and system operations
 
@@ -130,10 +133,7 @@ python3 scripts/linux-shell-smoke.py target/debug/tundra-shell
 TUNDRA_PTY_CHECK_CRASH=1 python3 scripts/linux-shell-smoke.py target/debug/tundra-shell
 python3 scripts/tests/shell-control.py target/debug/tundra-shell
 python3 scripts/tests/ui-script-smoke.py target/debug/tundra-shell
-python3 scripts/tests/workspace-splits.py target/debug/tundra-shell
 ```
-
-The workspace split script checks two-stage Ctrl+W input, cancellation, T layouts, four-pane limits, disabled actions, resize recovery, full screen, minimized-instance reuse, and native terminal Ctrl+W.
 
 The Python UI script test drives Shell, compares the mouse bytes a child terminal receives from ID and coordinate clicks, and selects and edits two real Vim splits.
 

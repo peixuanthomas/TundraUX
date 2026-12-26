@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise incremental splits and app selection in an isolated Linux PTY."""
+"""Exercise incremental splits and app selection in an isolated Linux or macOS PTY."""
 import fcntl
 import importlib.util
 import json
@@ -23,12 +23,18 @@ spec.loader.exec_module(smoke)
 
 
 def main():
-    if sys.platform != "linux":
-        raise SystemExit("This workspace split test requires Linux.")
+    if sys.platform not in ("linux", "darwin"):
+        raise SystemExit("This workspace split test requires Linux or macOS.")
     binary = Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/tundra-shell").resolve()
     cli = binary
-    with tempfile.TemporaryDirectory(prefix="tundra-splits-") as temporary:
+    # Keep the macOS home short enough for the Command Line prompt and test input.
+    parent = "/private/tmp" if sys.platform == "darwin" else None
+    with tempfile.TemporaryDirectory(prefix="tundra-splits-", dir=parent) as temporary:
         env = dict(os.environ, TERM="xterm-256color", LC_ALL="C.UTF-8")
+        if sys.platform == "darwin":
+            home = Path(temporary)
+            (home / ".Trash").mkdir()
+            env.update(HOME=str(home), TMPDIR=str(home))
         for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
             folder = Path(temporary) / key.lower()
             folder.mkdir(mode=0o700)
@@ -36,6 +42,11 @@ def main():
         for key, value in [("automation.enabled", "true"), ("language", "en-US"), ("motion", "reduced"), ("icon-mode", "ascii")]:
             result = subprocess.run([str(cli), "config", "set", key, value], env=env, capture_output=True, timeout=15)
             assert result.returncode == 0, result.stderr
+        if sys.platform == "darwin":
+            # The smaller macOS catalog needs extra rows to exercise chooser scrolling.
+            for path in ("/bin/echo", "/bin/pwd", "/bin/date", "/bin/ls"):
+                result = subprocess.run([str(cli), "launcher", "pin", path], env=env, capture_output=True, timeout=15)
+                assert result.returncode == 0, result.stderr
         master, slave = pty.openpty()
         before = termios.tcgetattr(slave)
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 39, 217, 0, 0))
@@ -168,22 +179,42 @@ def main():
             assert chooser_scrollbar(current, "thumb")["rect"] == thumb["rect"]
             send(b"\x1b")
             until(lambda frame: not chooser(frame))
-            resize(217, 39, 1)
+            resize(108, 20, 1)
             print("PASS: wheel scrolls the compact app picker and preserves its selection")
 
             send(b"\x17v")
             current = choose("Settings", "application.settings")
             current = until(lambda frame: len(titles(frame)) == 2 and frame["page"] == "Settings")
             print("PASS: a searched application starts as an independent second pane")
-            settings = next(node["id"].rsplit(".", 1)[1] for node in titles(current) if node["id"] != f"workspace.title.{source}" and not node["id"].endswith(f"workspace.title.{source}"))
-            left = find(current, f"workspace.title.{source}")["rect"]
+            settings = smoke.selected_window(current)
+            current = resize(146, 48, 2)
             tap(current, f"workspace.split.{settings}")
             current = until(lambda frame: any(node["id"].endswith("workspace.left-right") for node in frame["nodes"]))
-            assert not find(current, "workspace.left-right")["enabled"]
+            assert find(current, "workspace.left-right")["enabled"]
             assert find(current, "workspace.top-bottom")["enabled"]
-            print("PASS: the split menu disables the repeated axis")
-            send(b"\x1b")
-            until(lambda frame: not any(node["id"].endswith("workspace.top-bottom") for node in frame["nodes"]))
+            tap(current, "workspace.left-right")
+            choose("Explorer", "application.explorer")
+            current = until(lambda frame: len(titles(frame)) == 3 and frame["page"] == "Explorer")
+            windows = [node["id"] for node in titles(current)]
+            assert [node["rect"]["x"] for node in titles(current)] == [1, 50, 99]
+            send(b"\x17h")
+            until(lambda frame: smoke.selected_window(frame) == settings)
+            resize(145, 20, 2)
+            current = resize(146, 20, 3)
+            assert [node["id"] for node in titles(current)] == windows
+            assert smoke.selected_window(current) == settings
+            tap(current, f"workspace.minimize.{settings}")
+            current = until(lambda frame: len(titles(frame)) == 2)
+            tap(current, f"workspace.taskbar.{settings}")
+            current = until(lambda frame: len(titles(frame)) == 3)
+            assert [node["id"] for node in titles(current)] == windows
+            tap(current, "workspace.close." + windows[-1].rsplit(".", 1)[1])
+            until(lambda frame: len(titles(frame)) == 2)
+            print("PASS: three portrait panes preserve order and focus across resize and restore")
+
+            current = resize(108, 39, 2)
+            left = find(current, f"workspace.title.{source}")["rect"]
+            tap(current, f"workspace.title.{settings}")
             send(b"\x17s")
             current = choose("Explorer", "application.explorer")
             current = until(lambda frame: len(titles(frame)) == 3)
@@ -202,7 +233,7 @@ def main():
             assert not find(current, "workspace.top-bottom")["enabled"]
             send(b"\x1b")
             until(lambda frame: not any(node["id"].endswith("workspace.top-bottom") for node in frame["nodes"]))
-            resize(108, 20, 1)
+            resize(108, 20, 2)
             current = resize(217, 39, 4)
             assert any(node["id"].endswith(f"workspace.title.{focused_id}") and node["selected"] for node in titles(current))
             print("PASS: T layout, four independent panes, disabled actions, and resize restoration")

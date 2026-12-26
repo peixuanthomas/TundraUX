@@ -98,7 +98,9 @@ Each app window has a complete frame with **Minimize**, **Split**, and **Close**
 
 The window bar uses the full bottom row except for the width of the screen-keyboard button when it is visible. Click an entry's title to restore its window or its × button to close it. Right-click opens the window menu. Arrows scroll the bar when its titles cannot all fit.
 
-`WorkspaceTree` stores incremental splits, allowing each axis once per path and at most four panes in a 2×2 grid. T layouts preserve the untouched pane. Size-driven hiding projects this topology without discarding it; growing the terminal restores the hidden panes. At the 108×20 minimum, a single app has 106×16 content cells. Complete frames and one-cell gaps require 217×20 for left/right, 108×39 for top/bottom, and 217×39 for four panes.
+`WorkspaceTree` stores up to three panes in a row or four in a 2×2 grid. A second left/right split divides the whole row evenly, inserting the new pane to the right of the source. A perpendicular split preserves the untouched pane in a T layout. A resize keeps the focused pane visible and restores hidden panes when space returns.
+
+The default minimum is 46×16 content cells per pane. Including frames, one-cell gaps and global bars, 108×20 fits a pair side by side, 146×20 fits three columns, and 108×39 fits two rows or a 2×2 grid. At 146×48 each pane occupies 48×46 cells with 46×44 for the app.
 
 All live windows contribute to the minimum content size, including those in the background. If the workspace cannot fit, the focused window keeps its controls and shows a resize notice. The advanced window panel opens with Ctrl+W then W and can close or force-kill windows while the workspace is too small. F1 help lists the keyboard controls, including Ctrl+Q to close the focused window.
 

@@ -7,7 +7,7 @@ pub const MIN_SHELL_TERMINAL_WIDTH: u16 = 108;
 pub const MIN_SHELL_TERMINAL_HEIGHT: u16 = 20;
 
 // Compact chrome is a rendering fallback; Shell enforces the terminal minimum.
-const COMPACT_CHROME_WIDTH: u16 = 50;
+const COMPACT_CHROME_WIDTH: u16 = workspace_protocol::MIN_CONTENT_SIZE.width;
 const COMPACT_CHROME_HEIGHT: u16 = 12;
 const MIN_STATUS_MESSAGE_WIDTH: u16 = 12;
 

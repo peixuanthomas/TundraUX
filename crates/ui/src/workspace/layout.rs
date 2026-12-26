@@ -132,20 +132,30 @@ impl WorkspaceLayout {
 
     pub fn fits(&self, tree: &WorkspaceTree) -> bool {
         let (columns, rows) = tree.dimensions();
-        !self.blocked && columns <= self.columns && rows <= self.rows && tree.ids().len() <= 4
+        !self.blocked && columns <= self.columns && rows <= self.rows && columns * rows <= 4
     }
 
     pub fn can_split(&self, tree: &WorkspaceTree, id: SessionId, axis: WorkspaceSplitMode) -> bool {
-        let mut next = tree.clone();
         self.panes.iter().any(|pane| pane.id == id)
-            && next.split(id, SessionId(0), axis)
-            && self.fits(&next)
+            && tree
+                .with_split(id, SessionId(0), axis)
+                .is_some_and(|next| self.fits(&next))
     }
 }
 
 fn place(tree: &WorkspaceTree, area: Rect, panes: &mut Vec<WorkspacePaneLayout>) {
     match tree {
         WorkspaceTree::Window(id) => panes.push(WorkspacePaneLayout::new(*id, area)),
+        // Splitting either side of a pair redistributes the entire row.
+        WorkspaceTree::Split { .. } if tree.dimensions() == (3, 1) => {
+            for (index, id) in tree.ids().into_iter().enumerate() {
+                let (x, width) = split_span(area.x, area.width, 3, index);
+                panes.push(WorkspacePaneLayout::new(
+                    id,
+                    Rect::new(x, area.y, width, area.height),
+                ));
+            }
+        }
         WorkspaceTree::Split {
             axis,
             first,
@@ -206,7 +216,7 @@ impl Limits {
         let frame_height = usize::from(minimum.height) + usize::from(PANE_FRAME);
         let rows = (usize::from(available.height) + PANE_GAP) / (frame_height + PANE_GAP);
         let columns = (usize::from(available.width) + PANE_GAP) / (frame_width + PANE_GAP);
-        let (rows, columns) = (rows.min(2), columns.min(2));
+        let (rows, columns) = (rows.min(2), columns.min(3));
         Self {
             size_needed,
             single_fits: terminal.width >= MIN_SHELL_TERMINAL_WIDTH
@@ -220,7 +230,7 @@ impl Limits {
 
     fn capacity(&self) -> usize {
         if self.single_fits {
-            (self.rows * self.columns).max(1)
+            (self.rows * self.columns).min(4)
         } else {
             0
         }

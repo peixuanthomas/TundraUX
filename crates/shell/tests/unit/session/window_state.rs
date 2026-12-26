@@ -52,10 +52,23 @@ fn browser_settings_open_only_below_or_temporarily_fullscreen() {
 #[test]
 fn related_windows_try_right_then_below_then_replace_and_return_to_the_opener() {
     let (opener, child) = (SessionId(1), SessionId(2));
-    for (width, height, columns, rows) in [(217, 39, 2, 1), (108, 39, 1, 2), (108, 20, 1, 1)] {
+    for (width, height, minimum_width, columns, rows) in [
+        (217, 39, 106, 2, 1),
+        (108, 20, 46, 2, 1),
+        (108, 39, 80, 1, 2),
+        (108, 20, 80, 1, 1),
+    ] {
         let mut windows = WindowSelection::default();
         windows.open(opener);
-        windows.open_from(opener, child, &layout(&windows, width, height));
+        let layout = WorkspaceLayout::new(
+            ratatui::layout::Rect::new(0, 0, width, height),
+            ratatui::layout::Rect::new(0, 1, width, height - 2),
+            &[(opener, workspace_protocol::Size::new(minimum_width, 16))],
+            &windows.visible(),
+            windows.focused(),
+            windows.tree.as_ref(),
+        );
+        windows.open_from(opener, child, &layout);
         assert_eq!(windows.focused(), Some(child));
         assert_eq!(windows.tree.as_ref().unwrap().dimensions(), (columns, rows));
         assert_eq!(

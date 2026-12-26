@@ -21,7 +21,7 @@ Use `cargo build --locked -p shell` to build without launching. The desktop and 
 
 ### Terminal and optional features
 
-Use an interactive terminal of at least **108 columns × 20 rows**. The bars and frame leave 106 × 16 cells for one app. The [four-window layout](user-guide.md#navigate-and-arrange-windows) needs at least 217 × 39 cells. A child terminal can require more space. Mouse and touch input depend on the host terminal forwarding those events.
+Use an interactive terminal of at least **108 columns × 20 rows**. The bars and frame leave 106 × 16 cells for one app. Two windows fit side by side at this size. [Three columns](user-guide.md#navigate-and-arrange-windows) need 146 × 20 cells and a four-window grid needs 108 × 39. A child terminal can require more space. Mouse and touch input depend on the host terminal forwarding those events.
 
 | Feature | What you need |
 | --- | --- |

@@ -2,7 +2,7 @@ use workspace_protocol::SessionId;
 
 use super::WorkspaceSplitMode;
 
-/// The requested topology survives size-driven hiding; each axis occurs once per path.
+/// The requested grid or row of up to three windows survives size-driven hiding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkspaceTree {
     Window(SessionId),
@@ -44,38 +44,20 @@ impl WorkspaceTree {
     }
 
     pub fn split(&mut self, id: SessionId, next: SessionId, axis: WorkspaceSplitMode) -> bool {
-        if self.ids().len() >= 4 || self.ids().contains(&next) {
+        let Some(tree) = self.with_split(id, next, axis) else {
             return false;
-        }
-        self.split_at(id, next, axis, false)
+        };
+        *self = tree;
+        true
     }
 
-    fn split_at(
-        &mut self,
+    pub(super) fn with_split(
+        &self,
         id: SessionId,
         next: SessionId,
         axis: WorkspaceSplitMode,
-        used: bool,
-    ) -> bool {
-        match self {
-            Self::Window(current) if *current == id && !used => {
-                *self = Self::Split {
-                    axis,
-                    first: Box::new(Self::Window(id)),
-                    second: Box::new(Self::Window(next)),
-                };
-                true
-            }
-            Self::Split {
-                axis: parent,
-                first,
-                second,
-            } => {
-                let used = used || *parent == axis;
-                first.split_at(id, next, axis, used) || second.split_at(id, next, axis, used)
-            }
-            _ => false,
-        }
+    ) -> Option<Self> {
+        self.with_neighbor(&Self::Window(id), next, axis, false)
     }
 
     pub fn replace(&mut self, id: SessionId, next: SessionId) {
@@ -119,14 +101,23 @@ impl WorkspaceTree {
 
     pub fn restore(&self, previous: &Self, id: SessionId) -> Option<Self> {
         let (axis, before, sibling) = previous.placement(id)?;
-        let mut result = self.clone();
-        if result.insert_beside(&sibling, id, axis, before) {
-            let (columns, rows) = result.dimensions();
-            if columns <= 2 && rows <= 2 && result.ids().len() <= 4 {
-                return Some(result);
-            }
+        self.with_neighbor(&sibling, id, axis, before)
+    }
+
+    fn with_neighbor(
+        &self,
+        sibling: &Self,
+        id: SessionId,
+        axis: WorkspaceSplitMode,
+        before: bool,
+    ) -> Option<Self> {
+        if self.ids().contains(&id) {
+            return None;
         }
-        None
+        let mut result = self.clone();
+        (result.insert_beside(sibling, id, axis, before)
+            && matches!(result.dimensions(), (1..=2, 1..=2) | (3, 1)))
+        .then_some(result)
     }
 
     fn placement(&self, id: SessionId) -> Option<(WorkspaceSplitMode, bool, Self)> {

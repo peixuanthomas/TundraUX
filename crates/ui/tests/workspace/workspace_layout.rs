@@ -14,13 +14,15 @@ fn layout(width: u16, height: u16, tree: &WorkspaceTree, focused: SessionId) -> 
 }
 
 #[test]
-fn capacity_is_bounded_by_two_rows_and_two_columns_and_includes_all_edges() {
+fn capacity_respects_the_terminal_floor_window_frames_and_gaps() {
     for (width, height, capacity) in [
-        (108, 20, 1),
-        (216, 20, 1),
-        (217, 20, 2),
-        (108, 38, 1),
-        (108, 39, 2),
+        (107, 20, 0),
+        (108, 19, 0),
+        (108, 20, 2),
+        (145, 20, 2),
+        (146, 20, 3),
+        (108, 38, 2),
+        (108, 39, 4),
         (217, 39, 4),
         (1000, 500, 4),
     ] {
@@ -45,9 +47,10 @@ fn incremental_split_keeps_the_other_pane_and_stops_at_four() {
     ] {
         let mut tree = WorkspaceTree::Window(a);
         assert!(tree.split(a, b, first));
-        assert!(!tree.split(a, SessionId(5), first));
         let before = layout(217, 39, &tree, a);
         assert!(tree.split(a, c, second));
+        assert!(!tree.split(a, SessionId(5), first));
+        assert!(!tree.split(b, SessionId(5), first));
         let after = layout(217, 39, &tree, c);
         assert_eq!(
             before.panes.iter().find(|pane| pane.id == b),
@@ -66,6 +69,12 @@ fn incremental_split_keeps_the_other_pane_and_stops_at_four() {
                 assert!(pane.area.intersection(other.area).is_empty());
             }
         }
+        let small = layout(108, 39, &tree, d);
+        assert_eq!(small.panes.len(), 4);
+        for pane in &small.panes {
+            assert!(pane.content.width >= 46);
+            assert_eq!(pane.content.height, 16);
+        }
     }
 }
 
@@ -82,7 +91,7 @@ fn cancel_removes_only_the_pending_leaf_and_minimize_can_restore_its_position() 
 }
 
 #[test]
-fn resize_hides_panes_without_discarding_topology_and_keeps_the_focused_window() {
+fn resizing_a_grid_to_one_row_keeps_the_focused_window() {
     let (a, b, c, d) = (SessionId(1), SessionId(2), SessionId(3), SessionId(4));
     let mut tree = WorkspaceTree::Window(a);
     tree.split(a, b, Axis::LeftRight);
@@ -90,12 +99,78 @@ fn resize_hides_panes_without_discarding_topology_and_keeps_the_focused_window()
     tree.split(b, d, Axis::TopBottom);
     let full = layout(217, 39, &tree, d);
     let small = layout(108, 20, &tree, d);
-    assert_eq!(small.panes.len(), 1);
-    assert_eq!(small.panes[0].id, d);
+    assert_eq!(small.panes.len(), 2);
+    assert!(small.panes.iter().any(|pane| pane.id == d));
     assert_eq!(layout(217, 39, &tree, d), full);
     let wide = layout(217, 20, &tree, d);
     assert_eq!(wide.panes.len(), 2);
     assert!(wide.panes.iter().any(|pane| pane.id == d));
+}
+
+#[test]
+fn repeated_left_right_splits_make_three_even_columns_from_either_side() {
+    let [a, b, c, d] = [1, 2, 3, 4].map(SessionId);
+    for (source, order) in [(a, [a, c, b]), (b, [a, b, c])] {
+        let mut tree = WorkspaceTree::Window(a);
+        assert!(tree.split(a, b, Axis::LeftRight));
+        let pair = tree.clone();
+        assert!(!layout(145, 48, &tree, source).can_split(&tree, source, Axis::LeftRight));
+        assert!(layout(146, 20, &tree, source).can_split(&tree, source, Axis::LeftRight));
+        assert!(tree.split(source, c, Axis::LeftRight));
+        assert_eq!(tree.ids(), order);
+        assert_eq!(tree.without(c), Some(pair));
+        for id in order {
+            assert_eq!(
+                tree.without(id).unwrap().restore(&tree, id),
+                Some(tree.clone())
+            );
+            assert!(!tree.split(id, d, Axis::LeftRight));
+            assert!(!tree.split(id, d, Axis::TopBottom));
+            let small = layout(145, 48, &tree, id);
+            assert_eq!(small.panes.len(), 2);
+            assert!(small.panes.iter().any(|pane| pane.id == id));
+        }
+        for (width, height) in [(146, 20), (146, 48), (147, 48), (148, 48), (180, 50)] {
+            let result = layout(width, height, &tree, c);
+            assert_eq!(result.panes.len(), 3);
+            let mut x = 0;
+            for (pane, id) in result.panes.iter().zip(order) {
+                assert_eq!(pane.id, id);
+                assert_eq!((pane.area.x, pane.area.y), (x, 1));
+                assert!(((width - 2) / 3..=(width - 2).div_ceil(3)).contains(&pane.area.width));
+                assert_eq!(
+                    pane.content,
+                    Rect::new(x + 1, 2, pane.area.width - 2, height - 4)
+                );
+                x = pane.area.right() + 1;
+            }
+            assert_eq!(x - 1, width);
+        }
+    }
+}
+
+#[test]
+fn larger_background_minimum_still_limits_splits_and_resize() {
+    let [a, b, c] = [1, 2, 3].map(SessionId);
+    let mut tree = WorkspaceTree::Window(a);
+    tree.split(a, b, Axis::LeftRight);
+    tree.split(b, c, Axis::LeftRight);
+    let layout = |width| {
+        WorkspaceLayout::new(
+            Rect::new(0, 0, width, 48),
+            Rect::new(0, 1, width, 46),
+            &[(SessionId(4), Size::new(80, 24))],
+            &tree.ids(),
+            Some(c),
+            Some(&tree),
+        )
+    };
+    assert_eq!(
+        layout(146).panes.iter().map(|p| p.id).collect::<Vec<_>>(),
+        [c]
+    );
+    assert_eq!(layout(165).panes.len(), 2);
+    assert_eq!(layout(248).panes.len(), 3);
 }
 
 #[test]

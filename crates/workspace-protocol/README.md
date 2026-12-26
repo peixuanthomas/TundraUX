@@ -37,7 +37,7 @@ Music sends `MusicPlayback` with the current track index, title, pause state, po
 | Worker and shared services | Request IDs, configuration, profile, authorization policy, file operations, text clipboard, and system status |
 | Embedded Linux CLI and guardian | Ancestry-checked resource registration and retirement |
 
-`RunId` identifies one guardian invocation. `SessionId` identifies one app opening and is never reused within that run. `WorkerId` includes the process generation so that delayed close and kill requests cannot affect another worker. Window coordinates count terminal cells from the content area's top left. `LayoutGeneration` binds viewport-dependent input and frames to one layout. App minimums are content dimensions, with a baseline of 106 × 16 cells. Shell reserves the outer window frame and global bars separately, preserving the 108 × 20 terminal minimum. Custom-program minimum reports are not reduced by this baseline.
+`RunId` identifies one guardian invocation. `SessionId` identifies one app opening and is never reused within that run. `WorkerId` includes the process generation so that delayed close and kill requests cannot affect another worker. Window coordinates count terminal cells from the content area's top left. `LayoutGeneration` binds viewport-dependent input and frames to one layout. App minimums are content dimensions, with a baseline of 46 × 16 cells. Shell reserves the outer window frame and global bars separately, preserving the 108 × 20 terminal minimum. Custom-program minimum reports are not reduced by this baseline.
 
 ## Encoding and backpressure
 

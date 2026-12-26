@@ -46,7 +46,9 @@ Press **Ctrl+Q** to close the focused window. Unsaved edits and running commands
 
 Outside the editor canvas and native terminal areas, press **Ctrl+W**, release it, then press a second key: **v** / **s** split, **arrows** or **h/j/k/l** change focus, **o** makes the pane full screen, **b** minimizes, **w** lists windows, **n** opens notifications, and **q** closes normally. **Ctrl+W** followed by **Shift+X** force stops the window and can lose unsaved work. Use the frame buttons when the app itself handles Ctrl+W.
 
-With the default minimum, left/right needs 217 × 20 cells, top/bottom needs 108 × 39, and a full grid needs 217 × 39. A child application can ask for more space. Enlarge the terminal to show panes hidden by a resize or to bring back a pending save confirmation. See [all window controls](../crates/shell/README.md#windows) and the [on-screen keyboard](../crates/shell/docs/session.md#on-screen-keyboard-for-aa-and-command-line).
+For three portrait windows, choose **Split → Left/right** or press **Ctrl+W** then **v**, pick an app, then repeat from either pane. The new pane opens immediately to its right. At 146 × 48, each window is 48 columns wide with 46 × 44 cells for its app.
+
+With the default 46 × 16 content minimum per pane, left/right needs 108 × 20 cells and three columns need 146 × 20. At 108 × 39 you can split a pair top/bottom on one side for a T layout or on both sides for a 2×2 grid. A child application can ask for more space. Enlarge the terminal to show panes hidden by a resize or to bring back a pending save confirmation. See [all window controls](../crates/shell/README.md#windows) and the [on-screen keyboard](../crates/shell/docs/session.md#on-screen-keyboard-for-aa-and-command-line).
 
 ## Browse and edit files
 

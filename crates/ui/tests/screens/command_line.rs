@@ -296,15 +296,15 @@ fn short_history_scrollbar_layout_matches_the_painted_thumb() {
 }
 
 #[test]
-fn undersized_command_line_is_blocked() {
+fn command_line_with_fewer_than_sixteen_content_rows_is_blocked() {
     let model = CommandLineViewModel::new(CommandLineTerminalSnapshot::blank(108, 20));
-    let mut screen = Terminal::new(TestBackend::new(80, 20)).unwrap();
+    let mut screen = Terminal::new(TestBackend::new(80, 17)).unwrap();
     screen
         .draw(|frame| {
             render_command_line(
                 frame,
                 frame.area(),
-                &chrome((80, 20)),
+                &chrome((80, 17)),
                 &model,
                 &TundraTheme::default_dark(),
             );

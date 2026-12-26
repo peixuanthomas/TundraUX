@@ -651,7 +651,7 @@ fn closing_window_keeps_reported_minimum_until_guardian_removal() {
         WorkspaceLayout::capacity(bounds, content, &[(id, window.status.minimum)]),
         0,
     );
-    assert_eq!(WorkspaceLayout::capacity(bounds, content, &[]), 1,);
+    assert_eq!(WorkspaceLayout::capacity(bounds, content, &[]), 2);
 }
 
 #[test]

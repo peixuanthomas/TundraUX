@@ -73,9 +73,9 @@ fn render(
 #[test]
 fn compact_threshold_keeps_escape_above_the_content() {
     for (width, height, compact) in [
-        (49, 12, true),
-        (50, 11, true),
-        (50, 12, false),
+        (45, 12, true),
+        (46, 11, true),
+        (46, 12, false),
         (80, 24, false),
     ] {
         let (terminal, layout) = render(&chrome(width, height), &RenderContext::default());
