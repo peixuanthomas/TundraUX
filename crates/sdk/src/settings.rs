@@ -166,6 +166,7 @@ pub enum Field {
     ConfirmDelete,
     ConfirmNameConflicts,
     FileAssociations,
+    OpenConfigFile,
     CursorAcceleration,
     CursorDelay,
     CursorRamp,

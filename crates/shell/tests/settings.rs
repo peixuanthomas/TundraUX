@@ -1505,6 +1505,123 @@ fn malformed_time_server_shows_error_and_does_not_save() {
     );
 }
 
+#[test]
+fn settings_opens_the_active_config_and_keeps_bad_edits_out_of_the_file() {
+    use tundra_sdk::associations::FileHandler;
+
+    let fixture = FixtureRoot::new("edit-active-configuration");
+    let platform = mock_platform(fixture.path());
+    let manager = initialize_profiles(&platform);
+    let mut initial = manager.load_config().unwrap();
+    initial
+        .file_associations
+        .insert("toml".into(), FileHandler::SystemDefault);
+    manager.save_config(&initial).unwrap();
+    let path = &manager.layout().config_path;
+    let original = fs::read_to_string(path).unwrap();
+    let mut state = start_as_system_user(&platform, "AdminUser");
+    open_settings_from_home(&mut state, &platform);
+    select_category(&mut state, &platform, SettingsCategory::System);
+    select_field(&mut state, &platform, SettingsField::OpenConfigFile);
+    press(&mut state, &platform, "Enter");
+    let wait = |state: &mut ShellSession| {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            state.apply_input_with_platform(InputEvent::Tick, &platform);
+            let model = state.to_editor_view_model();
+            if !model
+                .status_message
+                .as_deref()
+                .is_some_and(|s| s.starts_with("Loading") || s.starts_with("Saving"))
+            {
+                return;
+            }
+            assert!(Instant::now() < deadline, "Editor did not finish file I/O");
+            std::thread::yield_now();
+        }
+    };
+    wait(&mut state);
+    assert_eq!(state.active_screen(), ShellScreen::Editor);
+    assert!(!state.to_editor_view_model().read_only);
+    let save = |state: &mut ShellSession, text: &str| {
+        press(state, &platform, "Ctrl+A");
+        state.apply_input_with_platform(InputEvent::Paste(text.into()), &platform);
+        state.apply_input_with_platform(
+            InputEvent::Key(KeyInput::with_modifiers(
+                InputKey::Char('s'),
+                InputModifiers::ctrl(),
+            )),
+            &platform,
+        );
+        wait(state);
+    };
+    let header = format!("schema_version = {}\n", storage::SCHEMA_VERSION);
+    for (invalid, location) in [
+        ("[editor", "line 2"),
+        ("timeznoe = 'UTC'", "timeznoe"),
+        (
+            "editor.cursor_acceleration_delay_ms = 0",
+            "editor.cursor_acceleration_delay_ms",
+        ),
+        (
+            "editor.cursor_vertical_max_step = 50",
+            "editor.cursor_vertical_max_step",
+        ),
+        ("timezone = 'Bad/Zone'", "timezone"),
+        ("weather_location = '@'", "weather_location"),
+        (
+            "appearance.color_scheme = 'unknown-scheme'",
+            "appearance.color_scheme",
+        ),
+        ("time_sync.server_url = 'not a URL'", "time_sync.server_url"),
+        ("language = 'xx-YY'", "language"),
+        (
+            "[file_associations]\nmp3 = {command='player --file={file}'}",
+            "file_associations.mp3.command",
+        ),
+    ] {
+        save(&mut state, &format!("{header}{invalid}"));
+        let message = state.to_shell_chrome_view_model().status.full_message();
+        assert!(
+            message.contains("ignored") && message.contains(location),
+            "{message}"
+        );
+        let warning = state
+            .to_notification_view_model()
+            .expect("configuration warning");
+        assert!(warning.message.contains(location), "{}", warning.message);
+        press(&mut state, &platform, "Enter");
+        assert!(state.to_editor_view_model().dirty);
+        assert_eq!(fs::read_to_string(path).unwrap(), original);
+        assert_eq!(manager.load_config().unwrap(), initial);
+        state.clear_notification_alert();
+    }
+    let valid = format!("{header}# keep my note\n[file_associations]\nmp3 = {{command='player'}}");
+    save(&mut state, &valid);
+    assert!(!state.to_editor_view_model().dirty, "{}", state.status());
+    assert_eq!(fs::read_to_string(path).unwrap(), valid);
+    let config = manager.load_config().unwrap();
+    assert_eq!(
+        config.file_associations["mp3"],
+        FileHandler::Command("player".into())
+    );
+    state.apply_input_with_platform(
+        InputEvent::Key(KeyInput::with_modifiers(
+            InputKey::Char('w'),
+            InputModifiers::ctrl(),
+        )),
+        &platform,
+    );
+    assert_eq!(state.active_screen(), ShellScreen::Settings);
+    select_category(&mut state, &platform, SettingsCategory::DefaultApps);
+    let row = default_apps(&state)
+        .rows
+        .into_iter()
+        .find(|r| r.suffix == "mp3")
+        .unwrap();
+    assert_eq!(row.handler, "player");
+}
+
 fn default_apps(state: &ShellSession) -> ui::DefaultAppsViewModel {
     state
         .to_settings_view_model()

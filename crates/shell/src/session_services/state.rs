@@ -340,6 +340,50 @@ impl ServiceState {
                 self.config = (self.config.0 + 1, saved);
                 value(self.config.0, &self.config.1)
             }
+            ServiceOperation::WriteConfigDocument {
+                revision,
+                text,
+                expected,
+            } => {
+                let permissions = PermissionService::default();
+                if ![
+                    PermissionAction::ChangeSettings,
+                    PermissionAction::WriteFile,
+                ]
+                .into_iter()
+                .all(|action| permissions.authorize(authorization, action, None).allowed)
+                {
+                    return Err(ServiceError::Forbidden);
+                }
+                if revision != self.config.0 {
+                    return Err(ServiceError::Conflict);
+                }
+                let path = &self.storage.layout().config_path;
+                let expected: platform::DocumentFingerprint =
+                    serde_json::from_value(expected).map_err(|_| ServiceError::InvalidRequest)?;
+                let config = storage::validate_config_edit(path, &text).map_err(|error| {
+                    ServiceError::OperationFailed {
+                        message: serde_json::to_value(i18n::msg!(
+                            "settings-invalid-config-ignored",
+                            reason = error.to_string()
+                        ))
+                        .expect("localized error serializes"),
+                    }
+                })?;
+                let fingerprint = platform::atomic_write_document_if_unchanged(
+                    path,
+                    text.as_bytes(),
+                    Some(expected),
+                )
+                .map_err(|error| match error {
+                    platform::DocumentWriteError::ExternalModification { .. } => {
+                        ServiceError::Conflict
+                    }
+                    _ => ServiceError::Unavailable,
+                })?;
+                self.config = (revision + 1, config);
+                value(self.config.0, fingerprint)
+            }
             ServiceOperation::ReadAuthorization => {
                 value(self.authorization.0, &self.authorization.1)
             }

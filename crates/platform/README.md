@@ -22,6 +22,8 @@ Linux management operations launch the current Shell executable in helper mode. 
 
 Explorer and browser uploads share [PickerFilter](src/picker.rs) so both check the same file extensions and MIME types before passing a selection to the page.
 
+The editor and session services share a serializable document fingerprint so conditional saves of the active configuration check the same file version across processes.
+
 Document reads reject FIFOs, devices, symbolic links, and other non-regular files, and recheck file identity after opening.
 
 SessionServices provides the workspace text clipboard on every platform, including headless terminals.

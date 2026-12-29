@@ -317,6 +317,7 @@ impl ShellEditorTaskRuntime {
         snapshot: document_engine::SaveSnapshot,
         expected: Option<DocumentFingerprint>,
         owner_id: Option<String>,
+        config_edit: Option<super::config_file::ConfigEdit>,
     ) -> Result<(), String> {
         let task_group = self
             .shared
@@ -371,6 +372,9 @@ impl ShellEditorTaskRuntime {
                     total_bytes: None,
                 });
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if let Some(edit) = &config_edit {
+                        return edit.save(&request);
+                    }
                     platform::atomic_write_document_if_unchanged_with(
                         &request.path,
                         request.expected,
@@ -956,7 +960,14 @@ mod instance_tests {
         std::fs::create_dir_all(&root).unwrap();
         let first = next_editor_task_id();
         runtime
-            .submit_save_with_owner(first, root.join("first.txt"), snapshot("first"), None, None)
+            .submit_save_with_owner(
+                first,
+                root.join("first.txt"),
+                snapshot("first"),
+                None,
+                None,
+                None,
+            )
             .unwrap();
         assert_eq!(
             runtime.shared.save_slots.lock().unwrap().get(&1),
@@ -972,6 +983,7 @@ mod instance_tests {
                 second,
                 root.join("second.txt"),
                 snapshot("second"),
+                None,
                 None,
                 None,
             )

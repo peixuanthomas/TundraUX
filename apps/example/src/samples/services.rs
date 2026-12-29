@@ -30,6 +30,22 @@ pub(super) fn form(missing: bool) -> Outcome {
     Ok(msg!("app-example-form-result", zone = value).into())
 }
 
+pub(super) fn open_config(personal: bool) -> Outcome {
+    use settings::{Field, Item, Kind};
+    let action = Item::new(
+        Field::OpenConfigFile,
+        msg!("app-example-open-config").render_current(),
+        "config.toml",
+        msg!("app-example-open-config-help").render_current(),
+        Kind::Action,
+    )
+    .enabled(!personal);
+    if !action.enabled {
+        return Err(msg!("app-example-open-config-locked").into());
+    }
+    Ok(msg!("app-example-open-config-preview", file = action.value).into())
+}
+
 pub(super) fn access(personal: bool) -> Outcome {
     use settings::{forms::PickerAccess, system_time::Change};
     let access = if personal {

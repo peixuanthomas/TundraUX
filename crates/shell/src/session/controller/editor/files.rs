@@ -459,6 +459,7 @@ impl ShellSession {
         };
         match result {
             Ok(_) => {
+                self.refresh_edited_config(&completion.path);
                 self.refresh_explorers_containing(&completion.path, platform);
                 if completion.clear_recovery_on_success
                     && let Some(lease) = completion.recovery
@@ -486,6 +487,9 @@ impl ShellSession {
         result: Result<DocumentFingerprint, EditorSaveTaskError>,
         platform: &dyn Platform,
     ) {
+        if result.is_ok() {
+            self.refresh_edited_config(&save.path);
+        }
         if save.document_generation != self.pages.editor.editor_document_generation {
             return;
         }
@@ -561,6 +565,22 @@ impl ShellSession {
             }
             Err(error) => {
                 self.pages.editor.cancel_document_save();
+                if self.is_config_document(&path)
+                    && self.pages.editor.selected_id() == Some(self.active_page_id())
+                {
+                    self.notify_modal(
+                        i18n::msg!("settings-config-not-saved"),
+                        editor::files::reason(&error),
+                        ui::NotificationTone::Warning,
+                        vec![
+                            ShellNotificationAction::new(
+                                "dismiss",
+                                i18n::LocalizedText::from(i18n::msg!("shell-dismiss")),
+                            )
+                            .cancel(),
+                        ],
+                    );
+                }
                 self.report_editor_error(editor::files::save_error(&error, &path, false));
             }
         }
@@ -922,6 +942,14 @@ impl ShellSession {
                     .then_some(self.pages.editor.editor_fingerprint)
                     .flatten()
             });
+        let config_edit = match self.config_edit(&path) {
+            Ok(edit) => edit,
+            Err(error) => {
+                self.pages.editor.cancel_document_save();
+                self.report_editor_error(error);
+                return false;
+            }
+        };
         let id = next_editor_task_id();
         let revision = snapshot.revision;
         if let Err(error) = self.editor_task_runtime.submit_save_with_owner(
@@ -930,6 +958,7 @@ impl ShellSession {
             snapshot,
             expected,
             self.app.auth_session().map(|s| s.user_id.clone()),
+            config_edit,
         ) {
             self.pages.editor.cancel_document_save();
             self.report_editor_error(editor::files::save_error(

@@ -140,9 +140,17 @@ fn temporary_associations_are_locked_and_never_persisted() {
     );
     config.editor.vim_mode_enabled = true;
     store.save_config(&config).unwrap();
-    let saved: StorageConfig =
+    let mut saved: StorageConfig =
         toml::from_str(&std::fs::read_to_string(&store.layout().config_path).unwrap()).unwrap();
     assert!(saved.editor.vim_mode_enabled);
     assert_eq!(saved.file_associations["mp3"], FileHandler::SystemDefault);
+    let path = &store.layout().config_path;
+    saved.editor.vim_mode_enabled = false;
+    let preview = storage::validate_config_edit(path, &toml::to_string(&saved).unwrap()).unwrap();
+    assert_eq!(preview.file_associations, config.file_associations);
+    saved.file_associations.clear();
+    let error = storage::validate_config_edit(path, &toml::to_string(&saved).unwrap()).unwrap_err();
+    assert!(error.to_string().contains("file_associations"));
+    assert!(error.to_string().contains("--set"));
     platform::cleanup_temp_path(&base).unwrap();
 }

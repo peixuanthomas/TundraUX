@@ -585,6 +585,19 @@ impl Sections for super::Settings {
                     ]
                 }),
                 Card::new(
+                    msg!("app-settings-config-file").render_current(),
+                    vec![
+                        Item::new(
+                            Field::OpenConfigFile,
+                            msg!("app-settings-open-config").render_current(),
+                            msg!("app-settings-handler-editor").render_current(),
+                            msg!("app-settings-open-config-help").render_current(),
+                            Kind::Action,
+                        )
+                        .enabled(global_enabled),
+                    ],
+                ),
+                Card::new(
                     msg!("app-settings-reset").render_current(),
                     vec![reset(global_enabled)],
                 ),

@@ -29,7 +29,7 @@ pub fn values(config: &StorageConfig) -> Value {
     tree
 }
 
-fn parts(path: &str) -> Vec<&str> {
+pub(crate) fn parts(path: &str) -> Vec<&str> {
     if let Some(key) = path.strip_prefix("shortcuts.") {
         vec!["shortcuts", key]
     } else {
@@ -197,22 +197,27 @@ pub fn set(config: &mut StorageConfig, name: &str, input: Option<&str>) -> Resul
     {
         return Err(i18n::tr!("launch-invalid-setting", field = key));
     }
+    validate_choice(&changed, key)?;
+    changed.session_revision = config.session_revision;
+    changed.session_authorization_revision = config.session_authorization_revision;
+    *config = changed;
+    Ok(())
+}
+
+pub(crate) fn validate_choice(config: &StorageConfig, key: &str) -> Result<(), String> {
     let shell = match key {
-        "command_line.shell" => Some(changed.command_line.shell),
-        "command_line.launcher_shell" => Some(changed.command_line.launcher_shell),
+        "command_line.shell" => Some(config.command_line.shell),
+        "command_line.launcher_shell" => Some(config.command_line.launcher_shell),
         _ => None,
     };
     if shell.is_some_and(|shell| !platform::SystemCommandShell::choices().contains(&shell)) {
         return Err(i18n::tr!("launch-invalid-setting", field = key));
     }
     if key == "appearance.animation_speed_percent"
-        && changed.appearance.animation_speed_percent % crate::ANIMATION_SPEED_STEP_PERCENT != 0
+        && config.appearance.animation_speed_percent % crate::ANIMATION_SPEED_STEP_PERCENT != 0
     {
         return Err(i18n::tr!("launch-invalid-setting", field = key));
     }
-    changed.session_revision = config.session_revision;
-    changed.session_authorization_revision = config.session_authorization_revision;
-    *config = changed;
     Ok(())
 }
 

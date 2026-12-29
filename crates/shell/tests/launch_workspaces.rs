@@ -242,6 +242,66 @@ impl Drop for User {
     }
 }
 
+#[test]
+fn settings_edits_the_selected_toml_and_rejects_an_invalid_draft() {
+    let user = User::new("config-editor");
+    fs::create_dir_all(&user.root).unwrap();
+    let config = user.root.join("selected settings.toml");
+    let original =
+        "schema_version = 3\n# selected file\n[file_associations]\ntoml = 'system_default'\n";
+    fs::write(&config, original).unwrap();
+    let _terminal = user.start(Some(&config));
+    user.home();
+    user.open("Settings", false);
+    user.open("System", false);
+    let settings = user.snapshot()["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|node| {
+            let id = node["id"].as_str()?;
+            (id.contains("workspace.taskbar.") && !id.ends_with(".close")).then(|| id.to_string())
+        })
+        .expect("Settings taskbar button");
+    for key in ["Enter", "End", "Up", "Enter"] {
+        assert_eq!(user.ui(&["key", key])["ok"], true, "{key}");
+    }
+    user.until("selected file in Editor", |frame| {
+        frame["page"] == "Editor" && frame["lines"].to_string().contains("selected file")
+    });
+    let save = |text: &str| {
+        assert_eq!(user.ui(&["key", "a", "--modifiers", "ctrl"])["ok"], true);
+        assert_eq!(user.ui(&["text", text])["ok"], true);
+        assert_eq!(user.ui(&["key", "s", "--modifiers", "ctrl"])["ok"], true);
+    };
+    save("schema_version = 3\n[editor");
+    user.until("warning with TOML position", |frame| {
+        let lines = frame["lines"].to_string();
+        lines.contains("ignored") && lines.contains("line 2")
+    });
+    assert_eq!(fs::read_to_string(&config).unwrap(), original);
+    user.ui(&["key", "Enter"]);
+    let valid = "schema_version = 3\n# changed\n[file_associations]\nmp3 = 'editor'";
+    save(valid);
+    user.until("saved Editor revision", |frame| {
+        frame["lines"].to_string().contains("Saved ")
+            && fs::read_to_string(&config).unwrap() == valid
+    });
+    assert_eq!(user.ui(&["click", "--id", &settings])["ok"], true);
+    user.until("Settings again", |frame| frame["page"] == "Settings");
+    user.open("Default apps", false);
+    user.ui(&["key", "Enter"]);
+    user.ui(&["text", ".mp3"]);
+    user.until("updated MP3 handler", |frame| {
+        frame["lines"].as_array().is_some_and(|lines| {
+            lines.iter().any(|line| {
+                let text = line.as_str().unwrap();
+                text.contains(".mp3") && text.contains("Built-in editor")
+            })
+        })
+    });
+}
+
 #[cfg(unix)]
 #[test]
 fn default_apps_updates_a_running_explorer_and_launches_one_terminal_per_selection() {

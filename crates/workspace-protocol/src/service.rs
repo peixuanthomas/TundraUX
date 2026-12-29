@@ -39,6 +39,12 @@ pub enum ServiceOperation {
         revision: u64,
         config: Value,
     },
+    /// Replace only the active configuration. The server supplies the path.
+    WriteConfigDocument {
+        revision: u64,
+        text: String,
+        expected: Value,
+    },
     ReadAuthorization,
     WriteAuthorization {
         revision: u64,

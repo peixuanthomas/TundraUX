@@ -100,6 +100,8 @@ Script tools expose whether the current document is ready to run. The host obtai
 
 ### Settings, Clock and Dashboard
 
+Use `Field::OpenConfigFile` with `Kind::Action` for the active configuration. The [example](../../apps/example/src/samples/services.rs) models how global settings permission controls this action. Shell supplies the actual path and validates edits before saving.
+
 The Settings form, system time and update contracts carry typed values and service facts. Settings supplies validation, picker labels and update decisions. Hosts keep the window state and connect accepted actions to storage or system services.
 
 The Settings template's update history declares revision rows, the selected SHA and whether selection is available. Settings rechecks the SHA when it receives a selection and again before installation.

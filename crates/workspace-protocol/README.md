@@ -6,6 +6,8 @@ Private protocol version 15 carries typed launch parameters, open requests and n
 
 Command Line can request a session shutdown or reboot through the SDK’s [SessionLifecycle](../sdk/src/terminal.rs), re-exported with the same wire format. The workspace uses normal window closing and carries explicit replacement arguments to the guardian in `RestartWithArguments` when the request completes.
 
+`WriteConfigDocument` submits the exact TOML text from Editor, the current configuration revision and the document fingerprint. SessionServices chooses the active path, checks permissions, validates the draft and writes it only if the file is unchanged. A successful reply carries the new fingerprint and revision. The regular configuration snapshot publishes the parsed settings to all windows.
+
 ReadHome and WriteHome refer to the authenticated profile. A write includes the expected revision. SessionServices checks authorization and conflicts, saves the settings and only then publishes an updated revision.
 
 File selection stays inside the requesting window. The Shell component or SDK host returns native paths locally and cancels the request when the picker closes without a selection.

@@ -4,6 +4,7 @@ mod atomic_write;
 mod browser_document;
 mod clock_document;
 mod config_document;
+mod config_edit;
 mod descriptors;
 mod document_health;
 mod document_io;
@@ -40,6 +41,7 @@ pub use config_document::{
     TimeSyncConfig, TimeSyncSource, TopBarConfig, normalize_editor_explorer_open_extension,
     uses_default_editor_explorer_extensions,
 };
+pub use config_edit::validate_config_edit;
 pub use descriptors::{
     CLOCK_DESCRIPTOR, CONFIG_DESCRIPTOR, StorageDescriptor, VERSIONED_JSON_DESCRIPTORS,
 };

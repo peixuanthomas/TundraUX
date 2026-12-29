@@ -12,6 +12,8 @@ Both document workspaces call the same file checks, dialog definitions and searc
 
 Use Editor's Open command to edit HTML source. Selecting **Built-in editor** for `.html` or `.htm` in **Settings → Default apps** also opens that suffix as source from Explorer.
 
+**Settings → System → Open configuration file** opens the active TundraUX TOML file in Editor. The [save worker](../../session/controller/editor/config_file.rs) validates the draft, checks the original file fingerprint and preserves the current document on errors.
+
 Editor declares the [cursor settings form](cursor.rs), including its fields, units and local shortcuts. The [SDK preferences](../../../../sdk/src/document/cursor.rs) define the ranges shared by Editor and Settings. UI calculates movement for held keys. The delay, ramp and horizontal and vertical limits travel together. The host supplies timestamps and preserves unrelated file associations and Vim preferences when saving.
 
 The [recovery schedule](recovery.rs) tells the host when to write, retry or clear a draft. Undoing a saved draft back to the original document clears the stale copy. If edits arrive during a save, Editor requests an immediate write of the newer draft. The host keeps the file lease and can flush on exit.

@@ -62,7 +62,7 @@ Manage system services, accounts, packages, network settings, SSH and other devi
 
 ## Configuration
 
-`config set file_associations` replaces the whole [file association table](../../storage/README.md). Use **Settings → Default apps** to edit individual extensions.
+`config set file_associations` replaces the whole [file association table](../../storage/README.md). Use **Settings → Default apps** to edit individual extensions or **Settings → System → Open configuration file** to edit the selected TOML directly.
 
 All user settings support `config get/set/reset/options` by TOML field name. Strings can be passed directly; pass arrays and inline tables as a single quoted argument. For example, `tundra-shell --user demo config set launcher.order '["builtin.clock"]'`. Use `--config <file>` before the command to select an existing configuration. The Shell also accepts repeated `--set field=value` options for this run.
 

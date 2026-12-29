@@ -28,6 +28,71 @@ fn component(id: u64, revision: u64, operation: ServiceOperation) -> ServiceOper
 }
 
 #[test]
+fn editing_the_selected_config_publishes_one_revision_and_rejects_stale_or_invalid_writes() {
+    let fixture = Fixture::new();
+    let path = &fixture.storage.layout().config_path;
+    let original = platform::read_document_bytes(path).unwrap();
+    let mut state = fixture.state();
+    let shell = worker(WorkerRole::Shell, 1);
+    state.register(shell);
+    let request = |revision, text: &str| ServiceOperation::WriteConfigDocument {
+        revision,
+        text: text.into(),
+        expected: json!(original.fingerprint),
+    };
+    let text = format!(
+        "# keep this comment\nschema_version = {}\n[file_associations]\nmp3 = {{ command = 'player' }}\n",
+        storage::SCHEMA_VERSION
+    );
+    assert_eq!(
+        state.execute(shell, request(0, &text), &UnsupportedPlatform),
+        Err(ServiceError::Forbidden)
+    );
+    login(&mut state, shell, 0, "writer");
+    let reader = worker(WorkerRole::App(SessionId(2)), 2);
+    state.register(reader);
+    for invalid in [
+        "schema_version = ",
+        "schema_version = 3\n[file_associations]\nmp3 = 'html'",
+    ] {
+        assert!(matches!(
+            state.execute(
+                shell,
+                component(1, 1, request(0, invalid)),
+                &UnsupportedPlatform
+            ),
+            Err(ServiceError::OperationFailed { .. })
+        ));
+        assert_eq!(state.config.0, 0);
+        assert_eq!(platform::read_document_bytes(path).unwrap(), original);
+    }
+    let (revision, fingerprint): (_, platform::DocumentFingerprint) =
+        read(&mut state, shell, component(1, 1, request(0, &text)));
+    assert_eq!(revision, 1);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), text);
+    assert_eq!(platform::document_fingerprint(path).unwrap(), fingerprint);
+    let (published, config): (_, StorageConfig) =
+        read(&mut state, reader, ServiceOperation::ReadConfig);
+    assert_eq!(published, revision);
+    assert_eq!(
+        config.file_associations["mp3"],
+        tundra_sdk::associations::FileHandler::Command("player".into())
+    );
+    for revision in [0, 1] {
+        assert_eq!(
+            state.execute(
+                shell,
+                component(1, 1, request(revision, &text)),
+                &UnsupportedPlatform
+            ),
+            Err(ServiceError::Conflict)
+        );
+    }
+    assert_eq!(state.config.0, 1);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), text);
+}
+
+#[test]
 fn component_requests_keep_window_permissions_and_the_original_login() {
     let fixture = Fixture::new();
     let mut state = fixture.state();

@@ -20,6 +20,8 @@ The built-in `/shutdown` and `/reboot` commands request a normal workspace close
 
 [Settings → Default apps](../../docs/user-guide.md#choose-default-apps) lists extensions with their current handlers. Explorer resolves the longest custom suffix first and uses its built-in rules for unconfigured files. A user command runs directly in a separate terminal. The host inserts native paths in list order after parsing arguments and checks access to every target. A shared command runs once for a selection.
 
+**Settings → System → Open configuration file** sends the active TOML directly to Editor. The editor validates the draft and submits a conditional write to SessionServices. Successful edits retain the original TOML formatting and propagate through the shared configuration snapshot. Rejected edits leave the document dirty with an explanation.
+
 By default, opening an `.html` or `.htm` file in Explorer launches a separate window with the filename as its title. The page fills the window without a tab strip, address bar or browser footer. It uses the installed browser engine and offers installation if needed. Terminals with image support show Chromium's rendered page. Other terminals show interactive text. Each window uses a temporary profile and leaves Browser history and saved tabs unchanged.
 
 An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination.

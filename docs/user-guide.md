@@ -84,6 +84,10 @@ Use a program installed on your computer. Quote arguments containing spaces and 
 
 **Restore defaults** applies to the selected rows. By default, HTML pages open in Browser, supported audio in Music, archives in the extraction dialog and supported documents in Editor. Other files open with the system default. These choices apply inside TundraUX. Existing custom editor associations remain in effect until changed.
 
+### Edit the configuration file
+
+Choose **Settings → System → Open configuration file** to edit the active TOML in the built-in editor. If you started with `--config`, this opens the selected file. Press **Ctrl+S** to save. If the draft contains a mistake, the warning identifies the field or TOML line and column. The attempted change is ignored, the saved file stays intact and your draft remains open for correction. See [file association examples](../crates/storage/README.md).
+
 ## Listen to music and browse the web
 
 Open **Browser** from Home and **Music** from Launcher. If either shortcut is missing from Home, use **Add to Home** in Launcher.

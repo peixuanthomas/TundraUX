@@ -759,6 +759,16 @@ impl ShellSession {
             ui::SettingsField::Browser(field) => {
                 self.handle_settings_event(tundra_sdk::settings::Event::Activate(field))
             }
+            ui::SettingsField::OpenConfigFile => {
+                if !self.can_change_global_settings() {
+                    self.set_settings_error(i18n::msg!("settings-admin-required"));
+                } else if let Some(storage) = &self.storage_manager {
+                    let path = storage.layout().config_path.clone();
+                    self.open_editor_path(path);
+                } else {
+                    self.set_settings_error(i18n::msg!("settings-storage-unavailable"));
+                }
+            }
             ui::SettingsField::RefreshSystemTime => self.refresh_system_time_settings(),
             ui::SettingsField::AnimationAdvanced => self.open_settings_animation(),
             ui::SettingsField::TimeSyncServer => self.open_settings_time_sync_server(),

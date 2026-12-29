@@ -14,6 +14,7 @@ Shell checks its selected configuration on disk before accepting UI commands, in
 | [`descriptors`](src/descriptors.rs), [`schema`](src/schema.rs) | Define filenames, formats, and schema versions and check that documents use a supported schema. |
 | [`document_io`](src/document_io.rs), [`atomic_write`](src/atomic_write.rs) | Parse and validate JSON/TOML; create private directories and save through the platform's atomic writing path. |
 | [`config_document`](src/config_document.rs), [`animation`](src/animation.rs) | Define settings, defaults, validation and normalization, including appearance and transition timings. |
+| [`config_edit`](src/config_edit.rs) | Validate a configuration draft from the built-in editor and identify the first invalid field or TOML location. |
 | [`associations`](src/associations.rs) | Normalize file association overrides and validate command templates. |
 | [`profile_document`](src/profile_document.rs), [dashboard layout](../sdk/src/dashboard/layout.rs), [`clock_document`](src/clock_document.rs) | Store per-user appearance, dashboard widgets and placements, and alarms/timers. |
 | [`browser_document`](src/browser_document.rs) | Saves each user's bookmarks, browsing history, saved download paths, preferred search engine and optional list of tabs to reopen. |
@@ -41,6 +42,8 @@ Session configuration reads reuse the worker's latest successful shared snapshot
 ## Selected configuration files
 
 An explicit configuration must exist and have a supported schema. Saving updates changed settings and preserves omitted appearance fields and directory permissions. Explicit appearance fields override profile preferences. Temporary launch settings apply to reads; saving other changes preserves the original values on disk. The CLI and Shell use the same public field names, types and defaults.
+
+When a user opens the active configuration from Settings, the host calls `validate_config_edit(path, text)` before saving. It checks the draft’s schema, TOML types, keys, numeric limits and association rules. Syntax and type errors include the TOML location. Invalid values and newly added unknown fields report their field paths. The validator compares with the bounded on-disk document so an unchanged extension field can survive unrelated edits. Adding, changing or deleting a field locked by `--set` reports the locked field’s path. Validation leaves both the file and the running session untouched. The returned preview includes defaults, legacy normalization and the current run’s `--set` values.
 
 ## Safe saving and recovery
 

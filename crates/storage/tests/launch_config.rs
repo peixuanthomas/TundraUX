@@ -51,7 +51,7 @@ fn sparse_file_and_temporary_settings_preserve_each_others_values() {
     let parent = base.join("custom directory");
     fs::create_dir(&parent).unwrap();
     let path = parent.join("sparse.toml");
-    let original = "schema_version = 3\n[appearance]\ncolor_scheme = 'tundra'\n";
+    let original = "schema_version = 3\n[appearance]\ncolor_scheme = 'tundra'\n[shortcuts]\n'editor.save' = 'Ctrl+U'\n";
     fs::write(&path, original).unwrap();
     #[cfg(unix)]
     let mode = {
@@ -63,6 +63,7 @@ fn sparse_file_and_temporary_settings_preserve_each_others_values() {
         settings: vec![
             ("language".into(), "zh-CN".into()),
             ("appearance.animation_speed_percent".into(), "150".into()),
+            ("shortcuts.editor.save".into(), "Ctrl+S".into()),
         ],
         user: None,
     }
@@ -101,6 +102,17 @@ fn sparse_file_and_temporary_settings_preserve_each_others_values() {
     assert!(raw.contains("vim_mode_enabled"));
     let persisted: StorageConfig = toml::from_str(&raw).unwrap();
     assert_eq!(persisted.file_associations, config.file_associations);
+    let preview = storage::validate_config_edit(&path, &raw).unwrap();
+    assert_eq!(preview.language, "zh-CN");
+    assert_eq!(preview.appearance.animation_speed_percent, 150);
+    assert_eq!(preview.shortcuts["editor.save"], "Ctrl+S");
+    for (draft, field) in [
+        (format!("language = 'en-US'\n{raw}"), "language"),
+        (raw.replace("Ctrl+U", "Ctrl+X"), "shortcuts.editor.save"),
+    ] {
+        let error = storage::validate_config_edit(&path, &draft).unwrap_err();
+        assert!(error.to_string().contains(field), "{error}");
+    }
     for omitted in ["language", "border_shape", "animation_speed_percent"] {
         assert!(!raw.contains(omitted));
     }

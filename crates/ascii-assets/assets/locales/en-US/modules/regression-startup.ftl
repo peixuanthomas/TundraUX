@@ -14,8 +14,12 @@ launch-setting-syntax = Use --set field=value.
 launch-unknown-setting = Unknown configuration field { $field }.
 launch-invalid-setting = Invalid value for configuration field { $field }.
 launch-invalid-file-command = Check the program name and quotes in { $field }. You can use { $slot } once as a separate argument. Avoid control characters.
+launch-config-too-large = The configuration file exceeds the limit of { $limit } bytes.
+launch-config-parse-error = TOML error at line { $line }, column { $column }. { $reason }
+launch-config-schema-error = The file specifies schema_version { $found }. The supported version is { $supported }.
 launch-linux-only = { $field } is available on Linux only.
 launch-locked = Set by launch options
+launch-locked-setting = The launch option --set locks { $field }. Leave its saved value unchanged.
 cli-startup-summary = Without a command the guardian starts the desktop, shared services and one AppHost per window.
     Shell handles terminal input and combines the windows. Services manage shared settings and state.
 launch-shell-help = Usage: tundra-shell [OPTIONS]

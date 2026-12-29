@@ -1,5 +1,6 @@
 use crate::components::editor;
 use crate::session::window_launch::WindowApplication;
+mod config_file;
 mod document;
 use tundra_sdk::{
     App,

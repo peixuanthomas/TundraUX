@@ -79,6 +79,12 @@ pub(super) const DEMOS: &[Demo] = &[
         extension,
     ),
     demo(
+        "open-config",
+        "interface",
+        "settings::Field::OpenConfigFile · settings::Item::enabled",
+        services::open_config,
+    ),
+    demo(
         "form",
         "interface",
         "management::Wizard · wizard::setup_timezone_options",

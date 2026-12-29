@@ -48,6 +48,8 @@ For complete controls, see [Editor and script workspace](../../../docs/source-ed
 
 **Default apps** uses the same file rules as Explorer. Each action identifies the selected suffixes, and the form offers only handlers supported by every target. Saving a batch writes one configuration revision. The Editor reset only resets its own preferences.
 
+**System → Open configuration file** opens the active TOML directly in Editor. The editor checks its save snapshot before the shared service verifies permissions, configuration revision and file fingerprint. A failed edit leaves the saved configuration unchanged.
+
 Settings describes the selectable commits by SHA. The graph skips connector lines and scrolls according to the measured row count. The application compares versions and decides whether installation can be offered. The host verifies the request before invoking the update service.
 
 Management and log pages reuse list navigation, detail focus and the painted search field. Backups keep server-side paging, Logs keeps its follow mode and package operations retain their trusted list and approval checks. Dialogs use a shared field layout for the cursor, input, masking and automation.

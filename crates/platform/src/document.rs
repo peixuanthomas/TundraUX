@@ -24,7 +24,7 @@ const DOCUMENT_READ_CHUNK_BYTES: usize = 64 * 1024;
 /// not an authenticity or security checksum.
 pub const DOCUMENT_CONTENT_HASH_ALGORITHM: &str = "xxh3-64-v1";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DocumentFingerprint {
     pub len: u64,
     pub modified: Option<SystemTime>,

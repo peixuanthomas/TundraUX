@@ -14,8 +14,12 @@ launch-setting-syntax = 请使用 --set 字段=值。
 launch-unknown-setting = 未知配置字段 { $field }。
 launch-invalid-setting = 配置字段 { $field } 的值无效。
 launch-invalid-file-command = 请检查 { $field } 中的程序名和引号。{ $slot } 最多出现一次，需作为独立参数。命令中不能含控制字符。
+launch-config-too-large = 配置文件超过 { $limit } 字节的大小限制。
+launch-config-parse-error = TOML 第 { $line } 行第 { $column } 列有误。{ $reason }
+launch-config-schema-error = schema_version 为 { $found }，当前支持的版本是 { $supported }。
 launch-linux-only = { $field } 仅适用于 Linux。
 launch-locked = 由启动参数指定
+launch-locked-setting = 启动参数 --set 已锁定配置字段 { $field }，请保留原值。
 cli-startup-summary = 不指定命令时打开桌面。启动时，守护进程启动 Shell、共享服务和各窗口的应用进程。
     Shell 处理终端输入并合成画面，共享服务管理配置和状态，应用进程负责各自的界面。
 launch-shell-help = 用法：tundra-shell [选项]
