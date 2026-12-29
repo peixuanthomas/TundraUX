@@ -354,6 +354,8 @@ fn unix_watchdog_removes_only_verified_stale_runs() {
             thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(discover(), [WATCHDOG_LIVE, run]);
+        // wait() closes stdin, which could let the child clean up before the kill takes effect.
+        let _stdin = child.stdin.take().unwrap();
         child.kill().unwrap();
         assert!(!child.wait().unwrap().success());
         assert!(registration(run).is_file());
