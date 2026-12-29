@@ -167,7 +167,6 @@ fn app_icon_id(key: &str) -> Cow<'_, str> {
         "music-next" | "builtin.music-next" => Cow::Borrowed("builtin.music"),
         "packages-next" | "builtin.packages-next" => Cow::Borrowed("builtin.packages"),
         "system_status" => Cow::Borrowed("builtin.system-status"),
-        "user_management" => Cow::Borrowed("builtin.users"),
         "default" => Cow::Borrowed(key),
         key if key.starts_with("builtin.") => Cow::Borrowed(key),
         key => Cow::Owned(format!("builtin.{key}")),
@@ -203,47 +202,17 @@ pub(crate) fn load_app_icons(
     resolver: &mut AssetResolver,
     theme_id: &str,
 ) -> Result<AppIconCatalog, AssetError> {
-    let (mut icons, split_catalog) =
-        match load_art_set(resolver, theme_id, "app_icons", "app_icons.toml") {
-            Ok(current) => (current.items, false),
-            Err(missing @ AssetError::MissingAsset { .. }) => {
-                let home = match load_art_set(resolver, theme_id, "home_icons", "home_icons.toml") {
-                    Err(AssetError::MissingAsset { .. }) => return Err(missing),
-                    result => result?,
-                };
-                let launcher =
-                    load_art_set(resolver, theme_id, "launcher_icons", "launcher_icons.toml")?;
-                let mut icons: BTreeMap<_, _> = home
-                    .items
-                    .into_values()
-                    .map(|mut icon| {
-                        icon.key = app_icon_id(&icon.key).into_owned();
-                        (icon.key.clone(), icon)
-                    })
-                    .collect();
-                // Older themes can define an explicit application ID in the Launcher catalog.
-                icons.extend(launcher.items);
-                (icons, true)
-            }
-            Err(error) => return Err(error),
-        };
+    let mut icons = load_art_set(resolver, theme_id, "app_icons", "app_icons.toml")?.items;
 
-    // Supply later additions without replacing the user's other icon definitions.
-    let new_apps = [
-        "builtin.video",
-        "builtin.music",
-        "builtin.browser",
-        "builtin.example",
-    ];
-    if theme_id == DEFAULT_THEME_ID
-        && (split_catalog || new_apps.iter().any(|key| !icons.contains_key(*key)))
-    {
+    // Supply additions since v3.0 without replacing the user's other icon definitions.
+    let new_apps = ["builtin.video", "builtin.example"];
+    if theme_id == DEFAULT_THEME_ID && new_apps.iter().any(|key| !icons.contains_key(*key)) {
         let catalog = embedded_default_theme_file("app_icons").expect("embedded app icons");
         let mut embedded = resolver.clone();
         embedded.use_embedded_default(catalog.relative_path, catalog.contents);
         let defaults = load_art_set(&embedded, theme_id, catalog.key, catalog.relative_path)?;
         for (key, icon) in defaults.items {
-            if !split_catalog && !new_apps.contains(&key.as_str()) {
+            if !new_apps.contains(&key.as_str()) {
                 continue;
             }
             if let Entry::Vacant(entry) = icons.entry(key) {
@@ -311,15 +280,7 @@ pub(crate) fn load_explorer_icons(
     resolver: &AssetResolver,
     theme_id: &str,
 ) -> Result<ArtSet, AssetError> {
-    let mut icons = load_art_set(resolver, theme_id, "explorer_icons", "explorer_icons.toml")?;
-    if theme_id == DEFAULT_THEME_ID
-        && let Some(icon) = icons.items.get_mut("delete")
-        && icon.lines == ["-"]
-    {
-        // Older copies of the default theme still carry the dash.
-        icon.lines[0] = r"\_/".into();
-        icon.width = 3;
-    }
+    let icons = load_art_set(resolver, theme_id, "explorer_icons", "explorer_icons.toml")?;
     for key in EXPLORER_ENTRY_AND_LOCATION_ICON_KEYS {
         let icon = icons.get(key).ok_or_else(|| AssetError::InvalidAsset {
             asset: "explorer_icons".to_string(),

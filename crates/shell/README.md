@@ -204,6 +204,8 @@ The Launcher component supplies the localized prompt for a saved executable. Its
 
 Opening a saved Launcher entry reads the current configuration asynchronously from SessionServices. A managed worker checks the executable and working directory. Shell discards stale results when the user signs out, closes the page, or changes the saved target. A newly saved command can launch immediately before the next periodic update.
 
+Home and Launcher share `app_icons.toml`. Use `tundra-shell debug asset app_icons --launcher` to inspect the Launcher entry.
+
 AppHost prepares the visible icon pixels for Home and Launcher. Setup previews use the same path. Shell encodes the returned pixels for the terminal. Without image support, or with text icons selected, the controls keep their text drawings.
 
 ### Selection, display and input

@@ -61,13 +61,9 @@ fn show_asset(
 
 fn find_asset(name: &str) -> Result<RequiredAsset, AssetCommandError> {
     let requested = normalize_name(name);
-    let requested = match requested.as_str() {
-        "home_icons" | "home_icons.toml" | "launcher_icons" | "launcher_icons.toml" => "app_icons",
-        name => name,
-    };
     let matches = required_assets()
         .into_iter()
-        .filter(|asset| asset_aliases(asset).iter().any(|alias| alias == requested))
+        .filter(|asset| asset_aliases(asset).contains(&requested))
         .collect::<Vec<_>>();
 
     match matches.as_slice() {
@@ -215,8 +211,7 @@ fn find_item<'a>(
             let key = normalized_item_name(key, asset.kind);
             key == requested
                 || (asset.key == "app_icons"
-                    && (key.strip_prefix("builtin.") == Some(requested.as_str())
-                        || (requested == "user_management" && key == "builtin.users")))
+                    && key.strip_prefix("builtin.") == Some(requested.as_str()))
         })
         .map(|(key, value)| (key.as_str(), value))
 }

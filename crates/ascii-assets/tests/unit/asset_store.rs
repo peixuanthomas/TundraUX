@@ -227,7 +227,7 @@ fn explorer_icon_loading_rejects_invalid_role_dimensions() {
 }
 
 #[test]
-fn old_default_explorer_icons_show_the_new_delete_outline() {
+fn explorer_preserves_a_custom_single_cell_delete_icon() {
     let root = TemporaryAssetRoot::copy_of(Path::new(CANONICAL_ASSETS_DIR));
     let path = root.path.join("themes/default/explorer_icons.toml");
     let source = fs::read_to_string(&path)
@@ -235,7 +235,7 @@ fn old_default_explorer_icons_show_the_new_delete_outline() {
         .replace(r"lines = ['\_/']", "lines = [\"-\"]");
     fs::write(path, source).unwrap();
     let store = AsciiAssetStore::load_with_root(&root.path, DEFAULT_THEME_ID).unwrap();
-    assert_eq!(store.explorer_icon("delete").unwrap().lines(), [r"\_/"]);
+    assert_eq!(store.explorer_icon("delete").unwrap().lines(), ["-"]);
 }
 
 #[test]

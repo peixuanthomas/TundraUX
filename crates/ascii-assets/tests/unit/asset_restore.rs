@@ -330,18 +330,21 @@ fn automatic_recovery_validates_required_application_icons() {
 }
 
 #[test]
-fn v22_catalog_keeps_custom_icons_and_loads_new_apps_without_repair() {
-    let root = TempDir::new("v22-app-icons");
+fn v3_catalog_keeps_custom_icons_and_loads_video_and_example_without_repair() {
+    let root = TempDir::new("v3-app-icons");
     restore_default_theme(root.path()).unwrap();
     let theme = root.path().join("themes/default");
     let path = theme.join("app_icons.toml");
     let current = fs::read_to_string(&path).unwrap();
-    let (older, _) = current.split_once("[items.\"builtin.music\"]").unwrap();
-    let older = older.replace("label = \"Explorer\"", "label = \"My Explorer\"");
+    let mut catalog = current.parse::<toml::Table>().unwrap();
+    let items = catalog.get_mut("items").unwrap().as_table_mut().unwrap();
+    items.remove("builtin.video");
+    items.remove("builtin.example");
+    items["builtin.explorer"]["label"] = "My Explorer".into();
+    let older = toml::to_string(&catalog).unwrap();
     fs::write(&path, &older).unwrap();
-    for name in ["music", "video", "browser"] {
-        fs::remove_file(theme.join(format!("app_icons/{name}.png"))).unwrap();
-    }
+    let video = "app_icons/video.png";
+    fs::remove_file(theme.join(video)).unwrap();
 
     let (store, report) =
         AsciiAssetStore::load_default_with_root_and_recovery(root.path()).unwrap();
@@ -357,58 +360,44 @@ fn v22_catalog_keeps_custom_icons_and_loads_new_apps_without_repair() {
         store.app_icon_image_bytes("builtin.music-next"),
         store.app_icon_image_bytes("builtin.music")
     );
-    for name in ["music", "video", "browser"] {
-        let png = format!("app_icons/{name}.png");
-        assert!(!theme.join(&png).exists());
-        assert_eq!(
-            store.app_icon_image_bytes(&format!("builtin.{name}")),
-            Some(embedded_default_theme_file(&png).unwrap().contents)
-        );
-    }
+    assert!(!theme.join(video).exists());
+    assert_eq!(
+        store.app_icon_image_bytes("builtin.video"),
+        Some(embedded_default_theme_file(video).unwrap().contents)
+    );
+    assert_eq!(
+        store.app_icon_image_bytes("builtin.example"),
+        store.app_icon_image_bytes("builtin.command-line")
+    );
 
     fs::write(path, current).unwrap();
     let (_, report) = AsciiAssetStore::load_default_with_root_and_recovery(root.path()).unwrap();
-    assert_eq!(report.repaired.len(), 3);
+    assert_eq!(report.repaired.len(), 1);
+    assert_eq!(report.repaired[0].key, video);
 }
 
 #[test]
-fn legacy_icon_catalogs_share_application_ids_and_keep_overrides() {
-    let root = TempDir::new("legacy-app-icons");
+fn default_theme_requires_a_shared_catalog_with_music_and_browser() {
+    let root = TempDir::new("required-app-icons");
     restore_default_theme(root.path()).unwrap();
     let theme = root.path().join("themes/default");
-    fs::remove_file(theme.join("app_icons.toml")).unwrap();
-    let home = "schema_version = 1\n[items.explorer]\nlines = ['FILES']\n\
-        [items.settings]\nlines = ['HOME']\n";
-    let launcher = "schema_version = 1\n[items.'builtin.settings']\nlines = ['APP']\n";
-    fs::write(theme.join("home_icons.toml"), home).unwrap();
-    fs::write(theme.join("launcher_icons.toml"), launcher).unwrap();
-    let clock_path = "app_icons/clock.png";
-    fs::remove_file(theme.join(clock_path)).unwrap();
-
-    let store = AsciiAssetStore::load_with_root(root.path(), DEFAULT_THEME_ID).unwrap();
-    assert_eq!(
-        store.app_icon("builtin.explorer").unwrap().lines(),
-        ["FILES"]
-    );
-    assert_eq!(store.app_icon("settings").unwrap().lines(), ["APP"]);
-    assert_eq!(
-        store.app_icon_image_bytes("builtin.clock"),
-        Some(embedded_default_theme_file(clock_path).unwrap().contents)
-    );
-
-    let (recovered, report) =
-        AsciiAssetStore::load_default_with_root_and_recovery(root.path()).unwrap();
-    assert_eq!(report.repaired.len(), 1);
-    assert_eq!(report.repaired[0].key, clock_path);
-    assert_eq!(recovered.app_icon_catalog(), store.app_icon_catalog());
-    assert_eq!(
-        fs::read_to_string(theme.join("home_icons.toml")).unwrap(),
-        home
-    );
-    assert_eq!(
-        fs::read_to_string(theme.join("launcher_icons.toml")).unwrap(),
-        launcher
-    );
+    let path = theme.join("app_icons.toml");
+    let current = fs::read_to_string(&path).unwrap();
+    fs::rename(&path, theme.join("launcher_icons.toml")).unwrap();
+    fs::write(
+        theme.join("home_icons.toml"),
+        "schema_version = 1\n[items]\n",
+    )
+    .unwrap();
+    assert!(matches!(
+        AsciiAssetStore::load_with_root(root.path(), DEFAULT_THEME_ID),
+        Err(AssetError::MissingAsset { asset, .. }) if asset == "app_icons"
+    ));
+    for key in ["builtin.music", "builtin.browser"] {
+        fs::write(&path, current.replace(key, "other")).unwrap();
+        let error = AsciiAssetStore::load_with_root(root.path(), DEFAULT_THEME_ID).unwrap_err();
+        assert!(error.to_string().contains(key));
+    }
 }
 
 #[test]

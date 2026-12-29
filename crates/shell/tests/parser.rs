@@ -584,7 +584,7 @@ fn asset_command_renders_art_sets_and_individual_items() {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let exit_code = run_with_platform_and_asset_root(
-        ["debug", "asset", "home_icons", "--launcher"],
+        ["debug", "asset", "app_icons", "--launcher"],
         &platform,
         &mut stdout,
         &mut stderr,
@@ -650,24 +650,26 @@ fn asset_command_supports_unique_file_names_and_reports_missing_values() {
     assert!(stderr.is_empty());
     assert_eq!(stdout, expected);
 
-    let mut stdout = Vec::new();
-    let mut stderr = Vec::new();
-    let exit_code = run_with_platform_and_asset_root(
-        ["debug", "asset", "not_present"],
-        &UnsupportedPlatform,
-        &mut stdout,
-        &mut stderr,
-        &asset_root,
-    );
-    assert_eq!(exit_code, 1, "{}", String::from_utf8_lossy(&stderr));
-    assert!(stdout.is_empty());
-    let error = String::from_utf8(stderr).expect("unknown asset error should be utf8");
-    assert!(error.contains("ERROR: unknown asset \"not_present\""));
+    for name in ["not_present", "home_icons", "launcher_icons.toml"] {
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        let exit_code = run_with_platform_and_asset_root(
+            ["debug", "asset", name],
+            &UnsupportedPlatform,
+            &mut stdout,
+            &mut stderr,
+            &asset_root,
+        );
+        assert_eq!(exit_code, 1, "{}", String::from_utf8_lossy(&stderr));
+        assert!(stdout.is_empty());
+        let error = String::from_utf8(stderr).expect("unknown asset error should be utf8");
+        assert!(error.contains(&format!("ERROR: unknown asset \"{name}\"")));
+    }
 
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
     let exit_code = run_with_platform_and_asset_root(
-        ["debug", "asset", "app_icons", "--not_present"],
+        ["debug", "asset", "app_icons", "--user_management"],
         &UnsupportedPlatform,
         &mut stdout,
         &mut stderr,
@@ -677,7 +679,7 @@ fn asset_command_supports_unique_file_names_and_reports_missing_values() {
     assert!(stdout.is_empty());
     let error = String::from_utf8(stderr).expect("unknown item error should be utf8");
     assert!(
-        error.contains("asset \"app_icons\" has no item \"not_present\""),
+        error.contains("asset \"app_icons\" has no item \"user_management\""),
         "unexpected error: {error}"
     );
 
