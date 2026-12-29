@@ -87,7 +87,7 @@ Each Shell poll processes at most 16 connections, with 64 KiB of reads and write
 
 The guardian publishes a separate `shell-watchdog` registration under the application cache directory. The watchdog endpoint accepts direct same-user requests up to 4 KiB and returns responses up to 1 MiB. On Linux the guardian also checks the embedded CLI's process descriptor and ancestry before accepting child resource registrations. Its protocol types are defined by [workspace-protocol](../workspace-protocol/README.md).
 
-On Unix, the guardian holds a lock on its watchdog registration for the lifetime of the endpoint. Guardian startup and watchdog discovery can remove unlocked registrations with matching run IDs and private ownership. An endpoint that is temporarily unavailable is not enough to remove its registration. Older registrations are cleaned up only when the PID is gone and the expected private socket path under the system temporary directory identifies the run.
+On Unix, the guardian locks its watchdog registration for the lifetime of the endpoint. Startup and discovery remove a stale registration only if it declares `"guardian_lock": true`, the lock is available, and the private file and endpoint match the run. Startup checks the socket directory separately and leaves it alone unless its `guardian.lock` file is unlocked and contains the matching run ID.
 
 Managed Windows workers send desktop opens to the guardian, which calls the platform's normal desktop launch outside the workers' job objects. Closing a managed window leaves those desktop programs running.
 

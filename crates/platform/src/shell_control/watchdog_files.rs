@@ -1,8 +1,8 @@
-use super::{LocalConnection, valid_watchdog_endpoint, valid_watchdog_run};
+use super::{valid_watchdog_endpoint, valid_watchdog_run};
 use shell_control::SessionInfo;
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 const PREFIX: &str = ".tux-";
@@ -116,7 +116,6 @@ fn remove_directory(path: &Path, identity: &Metadata) {
 struct Registration {
     #[serde(flatten)]
     info: SessionInfo,
-    #[serde(default)]
     guardian_lock: bool,
 }
 
@@ -167,60 +166,14 @@ pub(super) fn reap_registration(path: &Path) {
     let Ok(registration) = serde_json::from_slice::<Registration>(&bytes) else {
         return;
     };
-    if path.file_stem().and_then(|name| name.to_str()) == Some(registration.info.session.as_str())
+    if registration.guardian_lock
+        && path.file_stem().and_then(|name| name.to_str())
+            == Some(registration.info.session.as_str())
         && valid_watchdog_endpoint(&registration.info)
-        && is_same_file(path, &identity)
-        && (registration.guardian_lock || reap_legacy_sockets(&registration.info))
         && is_same_file(path, &identity)
     {
         let _ = fs::remove_file(path);
     }
-}
-
-fn reap_legacy_sockets(info: &SessionInfo) -> bool {
-    let Ok(pid) = libc::pid_t::try_from(info.pid) else {
-        return false;
-    };
-    // SAFETY: signal zero only checks whether this positive PID exists.
-    if unsafe { libc::kill(pid, 0) } == 0
-        || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
-    {
-        return false;
-    }
-    let Some(directory) = [
-        WatchdogSockets::temporary_root(),
-        Path::new("/tmp").canonicalize(),
-    ]
-    .into_iter()
-    .filter_map(Result::ok)
-    .filter(|temporary| trusted_temporary(temporary))
-    .map(|temporary| temporary.join(format!("{PREFIX}{}", info.session)))
-    .find(|directory| directory.join("watchdog").to_str() == Some(info.endpoint.as_str())) else {
-        return false;
-    };
-    let identity = match fs::symlink_metadata(&directory) {
-        Ok(identity) if identity.is_dir() && private(&identity, 0o700) => identity,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return true,
-        _ => return false,
-    };
-    if !matches!(fs::symlink_metadata(directory.join(LEASE_FILE)), Err(error) if error.kind() == io::ErrorKind::NotFound)
-    {
-        return false;
-    }
-    let Ok(socket) = fs::symlink_metadata(&info.endpoint) else {
-        return false;
-    };
-    if !socket.file_type().is_socket() || !private(&socket, 0o600) {
-        return false;
-    }
-    // Even an invisible PID can still have a live socket in a different PID namespace.
-    if !matches!(LocalConnection::connect(&info.endpoint, info.pid), Err(error) if error.kind() == io::ErrorKind::ConnectionRefused)
-        || !is_same_file(Path::new(&info.endpoint), &socket)
-    {
-        return false;
-    }
-    remove_directory(&directory, &identity);
-    matches!(fs::symlink_metadata(&directory), Err(error) if error.kind() == io::ErrorKind::NotFound)
 }
 
 pub(super) fn remove_registration(path: &Path, file: &File) {

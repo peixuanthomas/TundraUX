@@ -391,32 +391,35 @@ fn unix_watchdog_removes_only_verified_stale_runs() {
     assert_eq!(discover(), [WATCHDOG_LIVE]);
     assert!(!registration(WATCHDOG_DEAD).exists());
 
-    let legacy = |run, pid| {
+    let unmarked = "66666666666666666666666666666666";
+    let unlocked = "77777777777777777777777777777777";
+    let records = [unmarked, unlocked].map(|run| {
         let directory = sockets(run);
         fs::create_dir(&directory).unwrap();
         fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
         let endpoint = directory.join("watchdog");
         drop(UnixListener::bind(&endpoint).unwrap());
         fs::set_permissions(&endpoint, fs::Permissions::from_mode(0o600)).unwrap();
-        let info = shell_control::SessionInfo {
-            session: run.to_owned(),
-            pid,
-            endpoint: endpoint.to_str().unwrap().to_owned(),
-        };
-        fs::write(registration(run), serde_json::to_vec(&info).unwrap()).unwrap();
+        let mut info = serde_json::json!({
+            "session": run,
+            "pid": dead_pid,
+            "endpoint": endpoint,
+        });
+        if run == unlocked {
+            info["guardian_lock"] = false.into();
+        }
+        let bytes = serde_json::to_vec(&info).unwrap();
+        fs::write(registration(run), &bytes).unwrap();
         fs::set_permissions(registration(run), fs::Permissions::from_mode(0o600)).unwrap();
-    };
-    let dead_legacy = "66666666666666666666666666666666";
-    let possible_legacy = "77777777777777777777777777777777";
-    legacy(dead_legacy, dead_pid);
-    legacy(possible_legacy, std::process::id());
+        (run, bytes)
+    });
 
     kill_watchdog(WATCHDOG_OTHER);
     assert!(!sockets(WATCHDOG_DEAD).exists());
-    assert!(!registration(dead_legacy).exists());
-    assert!(!sockets(dead_legacy).exists());
-    assert!(registration(possible_legacy).is_file());
-    assert!(sockets(possible_legacy).is_dir());
+    for (run, bytes) in records {
+        assert_eq!(fs::read(registration(run)).unwrap(), bytes);
+        assert!(sockets(run).join("watchdog").exists());
+    }
 
     let (replacement_sockets, replacement_server) = start_watchdog(root.path(), WATCHDOG_DEAD);
     assert!(!registration(WATCHDOG_OTHER).exists());
