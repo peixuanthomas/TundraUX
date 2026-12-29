@@ -119,15 +119,14 @@ fn initialization_shares_language_data_without_changing_its_json_object() {
     let wire = serde_json::to_value(ShellToApp::Init(init)).unwrap();
     assert_eq!(wire["init"]["language"], language);
     assert_eq!(wire["init"]["ansi_colors"], true);
-    let mut legacy_wire = wire.clone();
-    legacy_wire["init"]
-        .as_object_mut()
-        .unwrap()
-        .remove("ansi_colors");
-    let ShellToApp::Init(legacy_init) = serde_json::from_value(legacy_wire).unwrap() else {
-        panic!("legacy initialization expected");
-    };
-    assert!(!legacy_init.ansi_colors);
+    for field in ["text_sizing", "ansi_colors"] {
+        let mut incomplete = wire.clone();
+        incomplete["init"].as_object_mut().unwrap().remove(field);
+        assert!(
+            serde_json::from_value::<ShellToApp>(incomplete).is_err(),
+            "{field}"
+        );
+    }
     let ShellToApp::Init(received) = serde_json::from_value(wire).unwrap() else {
         panic!("initialization expected");
     };
@@ -465,19 +464,28 @@ impl Write for ScriptedIo {
 }
 
 #[test]
-fn window_frame_ctrl_w_passthrough_is_additive_and_round_trips() {
+fn window_frame_requires_explicit_input_and_animation_state() {
     let mut frame = workspace_protocol::WindowFrame::new(
         workspace_protocol::LayoutGeneration(1),
         workspace_protocol::Size::new(2, 2),
     );
     frame.ctrl_w_passthrough = true;
-    let mut encoded = serde_json::to_value(&frame).unwrap();
-    let decoded: workspace_protocol::WindowFrame = serde_json::from_value(encoded.clone()).unwrap();
+    let encoded = serde_json::to_value(&frame).unwrap();
+    let decoded: WindowFrame = serde_json::from_value(encoded.clone()).unwrap();
     assert!(decoded.ctrl_w_passthrough);
-    encoded
-        .as_object_mut()
-        .unwrap()
-        .remove("ctrl_w_passthrough");
-    let decoded: workspace_protocol::WindowFrame = serde_json::from_value(encoded).unwrap();
-    assert!(!decoded.ctrl_w_passthrough);
+    for field in [
+        "confirmed_input_fence",
+        "page",
+        "animation_running",
+        "keyboard_available",
+        "status",
+        "ctrl_w_passthrough",
+    ] {
+        let mut incomplete = encoded.clone();
+        incomplete.as_object_mut().unwrap().remove(field);
+        assert!(
+            serde_json::from_value::<WindowFrame>(incomplete).is_err(),
+            "{field}"
+        );
+    }
 }

@@ -180,13 +180,10 @@ pub struct WindowInit<Launch> {
     pub size: Size,
     pub layout: LayoutGeneration,
     pub focused: bool,
-    #[serde(default)]
     pub image_cell_size: Option<[u16; 2]>,
     #[serde(default)]
     pub inline_jpeg: bool,
-    #[serde(default)]
     pub text_sizing: bool,
-    #[serde(default)]
     pub ansi_colors: bool,
 }
 
@@ -212,13 +209,9 @@ pub struct WindowStatus {
     pub minimum: Size,
     pub busy: bool,
     pub dirty: bool,
-    #[serde(default)]
     pub running_operations: bool,
-    #[serde(default)]
     pub awaiting_approval: bool,
-    #[serde(default)]
     pub unresponsive: bool,
-    #[serde(default)]
     pub task_ids: Vec<String>,
 }
 
@@ -242,11 +235,8 @@ pub struct AppStartupTimings {
     pub services_setup_us: u64,
     pub resources_us: u64,
     pub session_init_us: u64,
-    #[serde(default)]
     pub session_build_us: u64,
-    #[serde(default)]
     pub language_load_us: u64,
-    #[serde(default)]
     pub launch_activate_us: u64,
     pub session_sync_us: u64,
     pub first_frame_ready_us: u64,
@@ -267,18 +257,13 @@ pub enum BackAction {
 pub struct WindowFrame {
     pub sequence: u64,
     pub processed_input_serial: u64,
-    #[serde(default)]
     pub confirmed_input_fence: u64,
     pub layout: LayoutGeneration,
     pub size: Size,
-    #[serde(default)]
     pub page: String,
-    #[serde(default)]
     pub animation_running: bool,
-    #[serde(default)]
     pub keyboard_available: bool,
     /// Ordinary header content, also used after the active report is dismissed.
-    #[serde(default)]
     pub status: String,
     /// Window-local ID of the report whose message and tone Shell should display.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -301,7 +286,6 @@ pub struct WindowFrame {
     pub native_escape: Vec<Rect>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub back_action: Option<BackAction>,
-    #[serde(default)]
     pub ctrl_w_passthrough: bool,
     /// Vim uses Ctrl+Q for native visual-block mode.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

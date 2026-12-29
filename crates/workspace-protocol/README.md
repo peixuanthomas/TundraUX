@@ -49,7 +49,7 @@ After the first complete frame, a window can reuse matching spans from the previ
 
 Image pixels use SIMD base64 conversion where available and decode directly into shared storage. An image ID identifies the exact pixels, and a preview ID identifies the same picture, PDF page or web document across crops and changing frames. All images can reuse pixels from the same or previous frame. Fitted rich-text images also carry their first visible row and full row count. Both peers retain the 128 most recently used fitted images within a 32 MiB budget so an image can return after intervening frames. A window can report the canvas bounds and first document line for terminal scrolling.
 
-Window frames report when an editor canvas or native terminal owns Ctrl+W. A separate `ctrl_q_passthrough` flag keeps Ctrl+Q available to Vim while it owns keyboard input. Both flags default to false.
+Window frames report when an editor canvas or native terminal owns Ctrl+W. A separate `ctrl_q_passthrough` flag keeps Ctrl+Q available to Vim while it owns keyboard input. The sender always writes the Ctrl+W flag and can omit the Ctrl+Q flag when false.
 
 Window frames also carry styled Markdown headings as text and geometry. The receiving Shell can use native text sizing after checking the pane's bounds.
 
@@ -59,7 +59,7 @@ The public watchdog CLI protocol remains at version **1**. App hosts send each l
 
 Window actions and Shell completion messages carry the reset scope. A settings reset identifies the signed-in account whose preferences should return to defaults. A full user data reset covers all application-owned storage.
 
-Window frames carry monotonic sequences and processed input serials for tracing. A separate `confirmed_input_fence` completes only after the relevant operation receipt and acceptance of a frame for the current viewport. Background I/O resolves image references in wire order before retaining the newest frame and preserves first-frame startup timing data.
+Window frames explicitly report the page, animation state, keyboard availability and status. Window initialization includes text sizing and color capabilities. Operation flags, task IDs and reported startup timing fields are required even when empty or zero. Window frames carry monotonic sequences and processed input serials for tracing. A separate `confirmed_input_fence` completes only after the relevant operation receipt and acceptance of a frame for the current viewport. Background I/O resolves image references in wire order before retaining the newest frame and preserves first-frame startup timing data.
 
 AppHost sends a reliable persisted external-control configuration receipt before confirming the related fence. The receipt carries configuration and authorization revisions and a Shell session identity, so Shell can honor it while waiting for the shared cache. `DebugPanicRequested` is also a distinct reliable Shell action; ordinary AppHost exit or panic does not imply this explicit test request.
 
