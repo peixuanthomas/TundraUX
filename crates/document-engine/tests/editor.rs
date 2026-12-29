@@ -142,39 +142,6 @@ fn new_documents_default_to_plain_text_while_explicit_markdown_remains_supported
 }
 
 #[test]
-fn c_highlight_cache_follows_edits_undo_redo_and_file_names() {
-    use document_engine::c_syntax::CTokenKind;
-    use std::sync::Arc;
-
-    let mut editor = EditorState::from_document(EditorDocument::from_text(
-        Some(PathBuf::from("main.c")),
-        DocumentKind::PlainText,
-        "/* comment\nint x;",
-    ));
-    let before = editor.clone();
-    let initial = editor.source_c_highlights();
-    assert_eq!(
-        editor, before,
-        "derived colours do not change document identity"
-    );
-    assert_eq!(initial.len(), 1);
-    assert_eq!(initial[0].kind, CTokenKind::Comment);
-    assert!(Arc::ptr_eq(&initial, &editor.source_c_highlights()));
-    assert!(editor.replace_source_range(SourceRange::new(10, 10), "*/"));
-    let edited = editor.source_c_highlights();
-    assert_eq!(edited[1].kind, CTokenKind::Keyword);
-    assert!(!Arc::ptr_eq(&initial, &edited));
-    editor.apply(EditorCommand::Undo);
-    assert_eq!(editor.source_c_highlights(), initial);
-    editor.apply(EditorCommand::Redo);
-    assert_eq!(editor.source_c_highlights(), edited);
-    editor.document.path = Some(PathBuf::from("main.json"));
-    assert!(editor.source_c_highlights().is_empty());
-    editor.document.path = Some(PathBuf::from("main.h"));
-    assert_eq!(editor.source_c_highlights(), edited);
-}
-
-#[test]
 fn ordinary_markdown_extensions_open_as_source_and_offer_reading() {
     for path in ["README.md", "notes.MARKDOWN", "notes.MdOwn", "notes.mKd"] {
         let editor = EditorState::open(path, b"# raw **markdown**").unwrap();

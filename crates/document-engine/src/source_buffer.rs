@@ -9,7 +9,6 @@ impl SourceBuffer {
             line_endings: LineEndingStats::from_text(text),
             non_ascii_bytes: non_ascii_byte_count(text),
             display_widths: SourceDisplayWidthCache::default(),
-            c_highlights: c_syntax::Cache::default(),
             syntax: syntax::Cache::default(),
             wrapped: soft_wrap::Cache::default(),
         };
@@ -24,7 +23,6 @@ impl SourceBuffer {
             line_endings,
             non_ascii_bytes: text.chunks().map(non_ascii_byte_count).sum(),
             display_widths: SourceDisplayWidthCache::default(),
-            c_highlights: c_syntax::Cache::default(),
             syntax: syntax::Cache::default(),
             wrapped: soft_wrap::Cache::default(),
         };
@@ -396,7 +394,6 @@ impl SourceBuffer {
         let removed = self.text.byte_slice(range.clone()).to_string();
         self.text.remove(start_char..end_char);
         self.text.insert(start_char, replacement);
-        self.c_highlights.0.take();
         let new_end = range.start + replacement.len();
         self.syntax.invalidate(old_display_start_line);
         let new_display_end_line = self

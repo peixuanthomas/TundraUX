@@ -355,11 +355,6 @@ impl EditorState {
         }
     }
 
-    /// Compatibility accessor; interactive views should request their logical lines.
-    pub fn source_syntax_highlights(&self) -> Arc<[syntax::SyntaxToken]> {
-        self.source_syntax_highlights_in(0..self.source_line_count().unwrap_or(0))
-    }
-
     pub fn source_syntax_highlights_in(&self, lines: Range<usize>) -> Arc<[syntax::SyntaxToken]> {
         let path = self
             .document
@@ -385,21 +380,6 @@ impl EditorState {
         match &self.buffer {
             EditorBuffer::Source(buffer) => buffer.wrapped.get(&buffer.text, width),
             _ => None,
-        }
-    }
-
-    pub fn source_c_highlights(&self) -> Arc<[c_syntax::CToken]> {
-        if !self.document.path.as_ref().is_some_and(c_syntax::is_c_file) {
-            return Arc::from([]);
-        }
-        match &self.buffer {
-            EditorBuffer::Source(buffer) => Arc::clone(
-                buffer
-                    .c_highlights
-                    .0
-                    .get_or_init(|| c_syntax::highlight_chars(buffer.text.chars())),
-            ),
-            EditorBuffer::Rich(_) => Arc::from([]),
         }
     }
 
@@ -725,29 +705,6 @@ impl EditorState {
         match &self.buffer {
             EditorBuffer::Source(buffer) => line_column_for_offset(buffer, self.cursor.byte_offset),
             EditorBuffer::Rich(buffer) => rich_line_column(&buffer.editor),
-        }
-    }
-
-    pub fn render_blocks(&self) -> Vec<RenderBlock> {
-        match &self.buffer {
-            EditorBuffer::Rich(buffer) => {
-                legacy_blocks_from_projection(&buffer.editor.projection())
-            }
-            EditorBuffer::Source(buffer) => render_plain_text(&buffer.text()),
-        }
-    }
-
-    pub fn current_block(&self) -> Option<RenderBlock> {
-        match &self.buffer {
-            EditorBuffer::Source(buffer) => {
-                let cursor = self.cursor.byte_offset;
-                self.render_blocks().into_iter().find(|block| {
-                    let range = block.source_range();
-                    range.contains(cursor)
-                        || (cursor == range.end && range.end == buffer.len_bytes())
-                })
-            }
-            EditorBuffer::Rich(_) => self.render_blocks().into_iter().next(),
         }
     }
 

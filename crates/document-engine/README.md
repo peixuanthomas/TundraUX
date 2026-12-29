@@ -13,7 +13,7 @@ Document previews cover images, Office files and PDFs. [Video Player](../../apps
 | `document`, `state`, `controller` | Own the document and its metadata, open-document state, and editor commands and effects |
 | `pdf_preview` | Parse PDFs with hayro and render pages at the requested size and rotation directly into shared RGBA buffers. Page batches reuse fonts and image resources. |
 | `source_buffer`, `source_changes`, `line_changes` | Store source text and history; represent changed line ranges for incremental work and compare against saved text for line markers |
-| `syntax`, `c_syntax`, `search`, `soft_wrap`, `json_format` | Compute highlighting, C lexical tokens, matches, visual row mapping, and JSON formatting |
+| `syntax`, `search`, `soft_wrap`, `json_format` | Compute LSH highlighting for visible lines, search matches, visual row mapping, and JSON formatting |
 | `background`, `recovery` | Run revision-tagged computations and I/O away from the UI loop; persist and claim recoverable drafts separately |
 | `rich_document`, `rich_edit`, `markdown_codec`, `markdown_reading` | Parse, edit and serialize structured Markdown and prepare read-only views of source drafts. |
 | `reading_media` | Prepare local images, heading glyphs, LaTeX formulas and Mermaid diagrams for the Markdown reader. |
@@ -25,7 +25,7 @@ Explorer renders HTML in a web view by default. Opening the source in Editor sti
 
 Ordinary Markdown opens as editable source. A worker prepares a snapshot of the current draft and the positions used to navigate and select rendered text. Saving and recovery still use the source buffer, and switching back restores its cursor, selection, scroll position, and edit history.
 
-Opening a text file counts its line endings once and measures terminal widths directly from the text chunks. When the editor imports rich text, it indexes source lines once for all paragraphs, tables, and code blocks. Office previews use a single rich-text projection for the first frame and its word count.
+Opening a text file counts its line endings once and measures terminal widths directly from the text chunks. When the editor imports rich text, it indexes source lines once for all paragraphs, tables, and code blocks. Shell builds rich text views from `RichProjection`. Office previews reuse the same projection for the first frame and word count.
 
 The tall PNG decoder writes each sampled scanline into RGBA strips of up to 512 display pixels in height. The preview applies image orientation, supports interlacing and the first animation frame, and scales very large inputs to keep up to 32 megapixels of preview data. Enlarged color-block previews sample the prepared RGBA pixels directly.
 

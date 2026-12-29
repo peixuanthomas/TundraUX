@@ -672,8 +672,6 @@ pub struct EditorViewModel {
     pub search_matches: Arc<[std::ops::Range<usize>]>,
     pub soft_wrap: bool,
     pub wrap_layout: Option<Arc<document_engine::soft_wrap::WrapLayout>>,
-    /// Legacy projection retained for integrations; rendering uses `syntax_highlights`.
-    pub c_highlights: Arc<[document_engine::c_syntax::CToken]>,
     /// Saved-text differences indexed by absolute source line; empty for clean files.
     pub line_markers: Arc<[document_engine::line_changes::LineMarker]>,
     pub scroll_line: usize,
@@ -768,7 +766,6 @@ impl EditorViewModel {
             source_lines: vec![String::new()],
             source_line_ranges: Vec::new(),
             source_window: None,
-            c_highlights: Arc::from([]),
             syntax_highlights: Arc::from([]),
             search_matches: Arc::from([]),
             soft_wrap: false,

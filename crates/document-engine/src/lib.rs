@@ -5,7 +5,6 @@
 //! files, PDFs and images have separate read-only previews.
 
 mod background;
-pub mod c_syntax;
 pub mod json_format;
 pub mod line_changes;
 pub mod markdown_codec;
@@ -78,8 +77,8 @@ use unicode_width::UnicodeWidthStr;
 use self::markdown_codec::{MarkdownCodec, MarkdownExport};
 use self::markdown_reading::MarkdownReading;
 use self::rich_document::{
-    NodeId, ProjectedBlock, ProjectedBlockKind, ProjectedInline, RichDocument, RichLineEnding,
-    RichListKind, RichPosition, RichProjection, RichTableAlignment,
+    NodeId, ProjectedBlock, ProjectedBlockKind, RichDocument, RichLineEnding, RichPosition,
+    RichProjection,
 };
 use self::rich_edit::{RichEditor, RichSelection};
 
@@ -666,7 +665,6 @@ pub struct SourceBuffer {
     line_endings: LineEndingStats,
     non_ascii_bytes: usize,
     display_widths: SourceDisplayWidthCache,
-    c_highlights: c_syntax::Cache,
     syntax: syntax::Cache,
     wrapped: soft_wrap::Cache,
 }
@@ -1228,174 +1226,6 @@ fn collect_projected_containers(blocks: &[ProjectedBlock], output: &mut Vec<(Nod
     }
 }
 
-fn legacy_blocks_from_projection(projection: &RichProjection) -> Vec<RenderBlock> {
-    projection
-        .blocks
-        .iter()
-        .map(legacy_block_from_projection)
-        .collect()
-}
-
-fn legacy_block_from_projection(block: &ProjectedBlock) -> RenderBlock {
-    let source_range = SourceRange::default();
-    match &block.kind {
-        ProjectedBlockKind::Paragraph { content } => RenderBlock::Paragraph {
-            content: legacy_spans(content),
-            source_range,
-            content_range: source_range,
-        },
-        ProjectedBlockKind::Heading { level, content } => RenderBlock::Heading {
-            level: *level,
-            content: legacy_spans(content),
-            source_range,
-            content_range: source_range,
-        },
-        ProjectedBlockKind::Quote { blocks } => RenderBlock::Quote {
-            blocks: blocks.iter().map(legacy_block_from_projection).collect(),
-            source_range,
-        },
-        ProjectedBlockKind::CodeBlock { language, code, .. } => RenderBlock::CodeBlock {
-            language: language.clone(),
-            code: code.clone(),
-            source_range,
-            content_range: source_range,
-        },
-        ProjectedBlockKind::List {
-            kind,
-            start,
-            tight,
-            items,
-        } => {
-            let items = items
-                .iter()
-                .map(|item| {
-                    let mut blocks = item
-                        .blocks
-                        .iter()
-                        .map(legacy_block_from_projection)
-                        .collect::<Vec<_>>();
-                    let content = match blocks.first() {
-                        Some(RenderBlock::Paragraph { content, .. })
-                        | Some(RenderBlock::Heading { content, .. }) => content.clone(),
-                        _ => Vec::new(),
-                    };
-                    if !blocks.is_empty() {
-                        blocks.remove(0);
-                    }
-                    RenderListItem {
-                        content,
-                        children: blocks,
-                        checked: item.checked,
-                        source_range,
-                    }
-                })
-                .collect();
-            match kind {
-                RichListKind::Bullet => RenderBlock::BulletList {
-                    items,
-                    tight: *tight,
-                    source_range,
-                },
-                RichListKind::Ordered => RenderBlock::OrderedList {
-                    start: *start,
-                    items,
-                    tight: *tight,
-                    source_range,
-                },
-                RichListKind::Task => RenderBlock::TaskList {
-                    items,
-                    source_range,
-                },
-            }
-        }
-        ProjectedBlockKind::Table {
-            alignments,
-            header,
-            rows,
-        } => RenderBlock::Table {
-            header: header
-                .iter()
-                .map(|cell| RenderTableCell {
-                    content: legacy_spans(&cell.content),
-                    source_range,
-                })
-                .collect(),
-            rows: rows
-                .iter()
-                .map(|row| {
-                    row.iter()
-                        .map(|cell| RenderTableCell {
-                            content: legacy_spans(&cell.content),
-                            source_range,
-                        })
-                        .collect()
-                })
-                .collect(),
-            alignments: alignments
-                .iter()
-                .map(|alignment| match alignment {
-                    RichTableAlignment::None => TableAlignment::None,
-                    RichTableAlignment::Left => TableAlignment::Left,
-                    RichTableAlignment::Center => TableAlignment::Center,
-                    RichTableAlignment::Right => TableAlignment::Right,
-                })
-                .collect(),
-            source_range,
-        },
-        ProjectedBlockKind::Rule => RenderBlock::Rule { source_range },
-        ProjectedBlockKind::OpaqueMarkdown { raw, reason } => RenderBlock::Raw {
-            kind: format!("opaque: {reason}"),
-            source: raw.clone(),
-            source_range,
-        },
-    }
-}
-
-fn legacy_spans(content: &[ProjectedInline]) -> Vec<RenderSpan> {
-    content
-        .iter()
-        .map(|span| {
-            let mut styles = Vec::new();
-            if span.marks.bold {
-                styles.push(InlineStyle::Bold);
-            }
-            if span.marks.italic {
-                styles.push(InlineStyle::Italic);
-            }
-            if span.marks.strikethrough {
-                styles.push(InlineStyle::Strikethrough);
-            }
-            if span.marks.code {
-                styles.push(InlineStyle::Code);
-            }
-            if span.link.is_some() {
-                styles.push(InlineStyle::Link);
-            }
-            if span.image.is_some() {
-                styles.push(InlineStyle::Image);
-            }
-            if span.hard_break {
-                styles.push(InlineStyle::HardBreak);
-            }
-            RenderSpan {
-                text: span.text.clone(),
-                styles,
-                target: span
-                    .link
-                    .as_ref()
-                    .map(|link| link.url.clone())
-                    .or_else(|| span.image.as_ref().map(|image| image.url.clone())),
-                title: span
-                    .link
-                    .as_ref()
-                    .and_then(|link| link.title.clone())
-                    .or_else(|| span.image.as_ref().and_then(|image| image.title.clone())),
-                source_range: SourceRange::default(),
-            }
-        })
-        .collect()
-}
-
 /// A half-open UTF-8 byte range into [`EditorDocument::source`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SourceRange {
@@ -1430,167 +1260,6 @@ impl From<Range<usize>> for SourceRange {
 impl From<SourceRange> for Range<usize> {
     fn from(range: SourceRange) -> Self {
         range.start..range.end
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InlineStyle {
-    Bold,
-    Italic,
-    Strikethrough,
-    Code,
-    Link,
-    Image,
-    RawHtml,
-    Footnote,
-    HardBreak,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenderSpan {
-    pub text: String,
-    pub styles: Vec<InlineStyle>,
-    pub target: Option<String>,
-    pub title: Option<String>,
-    pub source_range: SourceRange,
-}
-
-impl RenderSpan {
-    pub fn plain(text: impl Into<String>, source_range: SourceRange) -> Self {
-        Self {
-            text: text.into(),
-            styles: Vec::new(),
-            target: None,
-            title: None,
-            source_range,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenderListItem {
-    pub content: Vec<RenderSpan>,
-    pub children: Vec<RenderBlock>,
-    pub checked: Option<bool>,
-    pub source_range: SourceRange,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenderTableCell {
-    pub content: Vec<RenderSpan>,
-    pub source_range: SourceRange,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableAlignment {
-    None,
-    Left,
-    Center,
-    Right,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RenderBlock {
-    Heading {
-        level: u8,
-        content: Vec<RenderSpan>,
-        source_range: SourceRange,
-        content_range: SourceRange,
-    },
-    Paragraph {
-        content: Vec<RenderSpan>,
-        source_range: SourceRange,
-        content_range: SourceRange,
-    },
-    Quote {
-        blocks: Vec<RenderBlock>,
-        source_range: SourceRange,
-    },
-    CodeBlock {
-        language: Option<String>,
-        code: String,
-        source_range: SourceRange,
-        content_range: SourceRange,
-    },
-    BulletList {
-        items: Vec<RenderListItem>,
-        tight: bool,
-        source_range: SourceRange,
-    },
-    OrderedList {
-        start: usize,
-        items: Vec<RenderListItem>,
-        tight: bool,
-        source_range: SourceRange,
-    },
-    TaskList {
-        items: Vec<RenderListItem>,
-        source_range: SourceRange,
-    },
-    Table {
-        header: Vec<RenderTableCell>,
-        rows: Vec<Vec<RenderTableCell>>,
-        alignments: Vec<TableAlignment>,
-        source_range: SourceRange,
-    },
-    Rule {
-        source_range: SourceRange,
-    },
-    RawHtml {
-        html: String,
-        source_range: SourceRange,
-    },
-    Image {
-        alt: String,
-        url: String,
-        title: Option<String>,
-        source_range: SourceRange,
-    },
-    FootnoteDefinition {
-        name: String,
-        blocks: Vec<RenderBlock>,
-        source_range: SourceRange,
-    },
-    PlainText {
-        text: String,
-        source_range: SourceRange,
-    },
-    Raw {
-        kind: String,
-        source: String,
-        source_range: SourceRange,
-    },
-}
-
-impl RenderBlock {
-    pub const fn source_range(&self) -> SourceRange {
-        match self {
-            Self::Heading { source_range, .. }
-            | Self::Paragraph { source_range, .. }
-            | Self::Quote { source_range, .. }
-            | Self::CodeBlock { source_range, .. }
-            | Self::BulletList { source_range, .. }
-            | Self::OrderedList { source_range, .. }
-            | Self::TaskList { source_range, .. }
-            | Self::Table { source_range, .. }
-            | Self::Rule { source_range }
-            | Self::RawHtml { source_range, .. }
-            | Self::Image { source_range, .. }
-            | Self::FootnoteDefinition { source_range, .. }
-            | Self::PlainText { source_range, .. }
-            | Self::Raw { source_range, .. } => *source_range,
-        }
-    }
-}
-
-fn render_plain_text(source: &str) -> Vec<RenderBlock> {
-    if source.is_empty() {
-        Vec::new()
-    } else {
-        vec![RenderBlock::PlainText {
-            text: source.to_owned(),
-            source_range: SourceRange::new(0, source.len()),
-        }]
     }
 }
 

@@ -236,22 +236,31 @@ fn lsh_languages_multiline_comments_and_cache_invalidation() {
     }
     assert!(syntax::highlight_text("unknown.txt", "let x = 42").is_empty());
     let mut state = EditorState::open("a.c", b"/* start\ncomment\n*/ int x;").unwrap();
-    let old = state.source_syntax_highlights();
+    let before = state.clone();
+    let old = state.source_syntax_highlights_in(0..3);
+    assert_eq!(
+        state, before,
+        "highlighting does not change document identity"
+    );
     assert!(
         old.iter()
             .any(|t| t.kind == HighlightKind::Comment && t.range.start == 9)
     );
     assert!(std::sync::Arc::ptr_eq(
         &old,
-        &state.source_syntax_highlights()
+        &state.source_syntax_highlights_in(0..3)
     ));
     state.apply(EditorCommand::InsertText("// ".into()));
-    assert!(!std::sync::Arc::ptr_eq(
-        &old,
-        &state.source_syntax_highlights()
-    ));
+    let edited = state.source_syntax_highlights_in(0..3);
+    assert_ne!(old, edited);
     state.apply(EditorCommand::Undo);
-    assert_eq!(old, state.source_syntax_highlights());
+    assert_eq!(old, state.source_syntax_highlights_in(0..3));
+    state.apply(EditorCommand::Redo);
+    assert_eq!(edited, state.source_syntax_highlights_in(0..3));
+    state.document.path = Some("a.txt".into());
+    assert!(state.source_syntax_highlights_in(0..3).is_empty());
+    state.document.path = Some("a.h".into());
+    assert_eq!(edited, state.source_syntax_highlights_in(0..3));
 }
 
 #[test]
