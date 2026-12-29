@@ -403,7 +403,6 @@ impl TemplateDriver for AppHost<Controls> {
                 picker.page.view.theme = self.view.theme.clone();
             }
             self.redraw.observe(
-                Instant::now(),
                 RedrawIdentity::default(),
                 self.view.appearance.motion_preference == storage::MotionPreference::Reduced,
             );

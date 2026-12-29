@@ -7,7 +7,7 @@ impl AppHost<Controls> {
         ui::screen_keyboard_input_layout_with_visibility(
             self.bounds(),
             self.view.keyboard.open,
-            self.view.keyboard.visibility,
+            self.view.keyboard.visibility(),
             self.view.content.dialog_visible(),
             self.view.keyboard.section,
         )
@@ -15,7 +15,7 @@ impl AppHost<Controls> {
 
     pub(super) fn area(&self) -> Rect {
         let mut area = self.bounds();
-        if self.view.keyboard.visibility != 0 {
+        if self.view.keyboard.visibility() != 0 {
             let layout = self.keyboard_layout();
             if layout.usable {
                 area.height = layout.keyboard.y;

@@ -21,7 +21,7 @@ impl ScreenCompositor {
         if let Some(buttons) = &mut keyboard_context.buttons {
             buttons.keyboard_focus_visible &= launcher_focused;
         }
-        if state.input_keyboard_open() || state.screen_keyboard.visibility > 0 {
+        if state.input_keyboard_open() || state.screen_keyboard.visibility() > 0 {
             state
                 .screen_keyboard
                 .render_panel(frame, &layout, &keyboard_context);

@@ -331,77 +331,11 @@ impl MotionTimings {
     }
 }
 
-/// A small transition tracker for hosts that request redraws. It reports an
-/// active transition only until its deadline; callers therefore schedule at
-/// most 144 FPS while active and do not keep an idle timer alive.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct FrostMotion {
-    started_at: Option<Duration>,
-    duration: Duration,
-    phases: crate::MotionPhases,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MotionOverlayKind {
     Dialog,
     Popover,
     Toast,
-}
-
-impl FrostMotion {
-    pub fn begin(&mut self, frame: MotionFrame, duration: Duration) {
-        self.begin_with_phases(frame, crate::MotionPhases::for_duration(duration));
-    }
-
-    pub fn begin_with_phases(&mut self, frame: MotionFrame, phases: crate::MotionPhases) {
-        let duration = MotionTimings::resolve(frame, phases.duration());
-        self.started_at = (!duration.is_zero()).then_some(frame.now);
-        self.duration = duration;
-        self.phases = phases;
-    }
-
-    pub fn cancel(&mut self) {
-        self.started_at = None;
-        self.duration = Duration::ZERO;
-    }
-
-    pub fn is_active(&self, frame: MotionFrame) -> bool {
-        self.started_at
-            .is_some_and(|started_at| frame.now.saturating_sub(started_at) < self.duration)
-    }
-
-    /// Returns whether the host should request another animation redraw. It
-    /// becomes false immediately for Reduced Motion and after the end frame.
-    pub fn requests_redraw(&self, frame: MotionFrame) -> bool {
-        self.next_redraw_in(frame).is_some()
-    }
-
-    pub fn next_redraw_in(&self, frame: MotionFrame) -> Option<Duration> {
-        if frame.reduced_motion {
-            return None;
-        }
-        let remaining = self
-            .duration
-            .saturating_sub(frame.now.saturating_sub(self.started_at?));
-        (!remaining.is_zero()).then_some(remaining.min(ANIMATION_FRAME_INTERVAL))
-    }
-
-    pub fn progress(&self, frame: MotionFrame, entering: bool) -> u16 {
-        let Some(started_at) = self.started_at else {
-            return if entering { 1_000 } else { 0 };
-        };
-        if self.duration.is_zero() {
-            return if entering { 1_000 } else { 0 };
-        }
-        let elapsed = frame.now.saturating_sub(started_at).as_millis();
-        let duration = self.duration.as_millis().max(1);
-        let normalized = (elapsed.saturating_mul(1_000) / duration).min(1_000) as u16;
-        if entering {
-            self.phases.progress(normalized)
-        } else {
-            1_000 - self.phases.progress(normalized)
-        }
-    }
 }
 
 /// State used by new components. It maps directly to the legacy

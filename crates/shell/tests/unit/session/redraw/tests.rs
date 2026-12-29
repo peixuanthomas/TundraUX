@@ -100,7 +100,7 @@ fn all_shell_identity_changes_redraw_immediately_without_transitions() {
         scheduler.did_draw(origin);
         scheduler.request_animation_frame(origin);
 
-        scheduler.observe(origin, changed, false);
+        scheduler.observe(changed, false);
 
         assert!(scheduler.is_due(origin));
         scheduler.did_draw(origin);
@@ -153,7 +153,7 @@ fn continuous_color_frames_keep_their_clock_when_motion_is_reduced() {
     for frame_number in 0..3 {
         let now = origin + FRAME_INTERVAL * frame_number;
         scheduler.request_continuous_frame(now);
-        scheduler.observe(now, identity.clone(), true);
+        scheduler.observe(identity.clone(), true);
         assert_eq!(scheduler.poll_timeout(now, Duration::MAX), FRAME_INTERVAL);
         assert!(!scheduler.is_due(now + FRAME_INTERVAL - Duration::from_nanos(1)));
         let next = now + FRAME_INTERVAL;

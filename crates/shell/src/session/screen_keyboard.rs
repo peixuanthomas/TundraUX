@@ -19,7 +19,6 @@ pub(super) struct InputKeyboard {
     owner: Option<KeyboardOwner>,
     target: String,
     pub open: bool,
-    pub visibility: u16,
     pub(super) motion: ui::PanelMotion,
     pub modifiers: ScreenKeyboardModifiers,
     pub section: ui::ScreenKeyboardSection,
@@ -123,7 +122,7 @@ impl ShellSession {
             self.screen_keyboard.physical.clear();
             return true;
         }
-        let was_open = self.screen_keyboard.visibility > 0;
+        let was_open = self.screen_keyboard.visibility() > 0;
         self.screen_keyboard = InputKeyboard {
             owner,
             target,
@@ -174,7 +173,7 @@ impl ShellSession {
 
     fn input_keyboard_visibility(&self) -> u16 {
         if self.screen_keyboard.owner == self.input_keyboard_owner() {
-            self.screen_keyboard.visibility
+            self.screen_keyboard.visibility()
         } else {
             0
         }
@@ -335,20 +334,23 @@ pub(super) enum PanelInput {
 }
 
 impl InputKeyboard {
+    pub fn visibility(&self) -> u16 {
+        self.motion.value()
+    }
+
     pub(super) fn advance(
         &mut self,
         target: u16,
         frame: ui::MotionFrame,
         phases: ui::MotionPhases,
     ) -> (bool, bool) {
+        let previous = self.visibility();
         let animating = self.motion.update_with_phases(target, frame, phases);
-        let visibility = self.motion.value();
-        let moved = self.visibility != visibility;
+        let moved = self.visibility() != previous;
         if moved {
             // A moving key must not finish a press at its former position.
             self.pressed = None;
         }
-        self.visibility = visibility;
         (moved, animating)
     }
 

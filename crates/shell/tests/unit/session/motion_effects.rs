@@ -12,7 +12,7 @@ impl ShellMotionEffects {
             self.capture_base(buffer, state);
         }
         self.capture_overlay(buffer, state);
-        self.process(delta, buffer, state);
+        self.process(delta, buffer);
     }
 }
 
@@ -1199,7 +1199,7 @@ fn phased_capture_reveals_current_underlay_without_rewinding_chrome() {
         frame[position].set_symbol("D");
     }
     motion.capture_overlay(&frame, &state);
-    motion.process(Duration::ZERO, &mut frame, &state);
+    motion.process(Duration::ZERO, &mut frame);
     let cancel = state
         .clone()
         .route_input_at(InputEvent::from_key_label("Esc"), Instant::now());
@@ -1218,8 +1218,8 @@ fn phased_capture_reveals_current_underlay_without_rewinding_chrome() {
         frame[position].set_symbol("D");
     }
     motion.capture_overlay(&frame, &state);
-    motion.process(Duration::ZERO, &mut frame, &state);
-    motion.process(Duration::from_millis(180), &mut frame, &state);
+    motion.process(Duration::ZERO, &mut frame);
+    motion.process(Duration::from_millis(180), &mut frame);
     assert!(
         area.positions()
             .all(|position| frame[position].symbol() == "N")
@@ -1281,8 +1281,8 @@ fn shell_modal_outgoing_keeps_its_capture_phase_until_finished() {
     motion.update_layout(&state, &layout, false);
     assert!(current_overlay(&state).is_none());
     assert!(motion.needs_shell_modal_base());
-    motion.process(Duration::ZERO, &mut frame, &state);
-    motion.process(Duration::from_millis(180), &mut frame, &state);
+    motion.process(Duration::ZERO, &mut frame);
+    motion.process(Duration::from_millis(180), &mut frame);
     assert!(!motion.needs_shell_modal_base());
 }
 
@@ -1323,8 +1323,8 @@ fn page_overlay_covered_by_shell_modal(
         frame[position].set_symbol("P");
     }
     motion.capture_overlay(&frame, &state);
-    motion.process(Duration::ZERO, &mut frame, &state);
-    motion.process(Duration::from_millis(180), &mut frame, &state);
+    motion.process(Duration::ZERO, &mut frame);
+    motion.process(Duration::from_millis(180), &mut frame);
     state.notify_modal(
         "Cover",
         "Shell overlay",
@@ -1343,8 +1343,8 @@ fn page_overlay_covered_by_shell_modal(
         frame[position].set_symbol("S");
     }
     motion.capture_overlay(&frame, &state);
-    motion.process(Duration::ZERO, &mut frame, &state);
-    motion.process(Duration::from_millis(180), &mut frame, &state);
+    motion.process(Duration::ZERO, &mut frame);
+    motion.process(Duration::from_millis(180), &mut frame);
     (state, motion, layout)
 }
 
@@ -1359,8 +1359,8 @@ fn closing_shell_modal_only_reveals_its_existing_page_overlay() {
     let mut frame = Buffer::filled(layout.bounds, Cell::new("P"));
     motion.capture_base(&frame, &state);
     motion.capture_overlay(&frame, &state);
-    motion.process(Duration::ZERO, &mut frame, &state);
-    motion.process(Duration::from_millis(180), &mut frame, &state);
+    motion.process(Duration::ZERO, &mut frame);
+    motion.process(Duration::from_millis(180), &mut frame);
     assert!(!motion.is_running(), "revealed page must not enter again");
     assert_eq!(motion.overlay_gate, Duration::ZERO);
 }
@@ -1385,14 +1385,14 @@ fn deferred_shell_modal_close_does_not_reenter_covered_page() {
         MotionInputDisposition::Defer
     );
     let mut frame = Buffer::filled(layout.bounds, Cell::new("P"));
-    motion.process(Duration::ZERO, &mut frame, &state);
-    motion.process(Duration::from_millis(180), &mut frame, &state);
+    motion.process(Duration::ZERO, &mut frame);
+    motion.process(Duration::from_millis(180), &mut frame);
     assert!(motion.take_deferred_close(&state).is_some());
     state.notification_dismiss_active_modal_without_response();
     state.refresh_hit_map();
     motion.update_layout(&state, &layout, false);
     assert_eq!(motion.overlay_gate, Duration::ZERO);
-    motion.process(Duration::ZERO, &mut frame, &state);
+    motion.process(Duration::ZERO, &mut frame);
     assert!(!motion.is_running());
 }
 
@@ -1415,7 +1415,7 @@ fn changing_pages_cancels_old_outgoing_cells_but_keeps_new_page_entry() {
     state.refresh_hit_map();
     motion.update_layout(&state, &layout, false);
     let mut old = Buffer::filled(layout.bounds, Cell::new("P"));
-    motion.process(Duration::ZERO, &mut old, &state);
+    motion.process(Duration::ZERO, &mut old);
     assert!(motion.active_visual_outgoing.is_some());
     state.pages.clock.clock_create_state = None;
     state.set_navigation_path(vec![ShellScreen::Editor]);
@@ -1431,7 +1431,7 @@ fn changing_pages_cancels_old_outgoing_cells_but_keeps_new_page_entry() {
         ui::MotionPhases::for_duration(ui::MotionTimings::PAGE),
     )
     .process(Duration::ZERO, &mut expected, layout.bounds);
-    motion.process(Duration::ZERO, &mut actual, &state);
+    motion.process(Duration::ZERO, &mut actual);
     assert_eq!(actual, expected);
 }
 

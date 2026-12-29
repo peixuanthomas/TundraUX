@@ -679,7 +679,7 @@ fn page_keyboard_animates_chrome_and_content_together_and_restores_them() {
             assert!(main.bottom() <= state.input_keyboard_layout().keyboard.y);
             assert!(launcher.bottom() <= layout.bounds.bottom());
             assert!(launcher.intersection(main).is_empty());
-            if state.screen_keyboard.visibility > 0 {
+            if state.screen_keyboard.visibility() > 0 {
                 assert_eq!(bottom.height, 0);
                 assert_eq!(main.bottom(), state.input_keyboard_layout().keyboard.y);
             }
@@ -1102,8 +1102,8 @@ fn live_keyboard_animation_keeps_aa_and_cli_content_above_visible_keys() {
             if millis == 355 {
                 assert!(!state.input_keyboard_open());
                 assert!(
-                    state.screen_keyboard.visibility > 0
-                        && state.screen_keyboard.visibility < 1_000
+                    state.screen_keyboard.visibility() > 0
+                        && state.screen_keyboard.visibility() < 1_000
                 );
                 assert!(
                     !keyboard.keyboard.is_empty(),

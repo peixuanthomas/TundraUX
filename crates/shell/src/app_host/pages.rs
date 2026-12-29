@@ -318,12 +318,7 @@ impl AppHost<Pages> {
                 )
                 .0
         };
-        synchronize_hit_map_after_input(
-            &mut self.view.state,
-            &mut self.redraw,
-            before,
-            received_at,
-        );
+        synchronize_hit_map_after_input(&mut self.view.state, &mut self.redraw, before);
         let context = self.render_context(received_at);
         self.view
             .compositor
@@ -904,7 +899,6 @@ impl TemplateDriver for AppHost<Pages> {
             self.redraw.request_redraw();
         }
         self.redraw.observe(
-            now,
             RedrawIdentity::from_session(&self.view.state),
             reduced_motion_enabled(&self.view.state),
         );
@@ -1048,7 +1042,7 @@ impl TemplateDriver for AppHost<Pages> {
         // A fullscreen frame already includes its keyboard button in the captured content.
         frame.keyboard_available = self.content_top != 0
             && !self.view.state.input_keyboard_open()
-            && self.view.state.screen_keyboard.visibility == 0
+            && self.view.state.screen_keyboard.visibility() == 0
             && self.view.state.keyboard_launcher_area().is_some();
         frame.status_report = self.view.state.app.notification_center().active_report_id();
         frame.status = if frame.status_report.is_some() {

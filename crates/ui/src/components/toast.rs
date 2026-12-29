@@ -26,8 +26,7 @@ pub struct Toast {
     pub tone: ToastTone,
     pub shown_at: Duration,
     pub dismiss_at: Option<Duration>,
-    enter_start_progress: u16,
-    dismiss_start_progress: u16,
+    start_progress: u16,
 }
 
 impl Toast {
@@ -37,19 +36,17 @@ impl Toast {
             tone,
             shown_at: frame.now,
             dismiss_at: None,
-            enter_start_progress: 0,
-            dismiss_start_progress: 1_000,
+            start_progress: 0,
         }
     }
 
     pub fn dismiss(&mut self, frame: MotionFrame) {
-        self.dismiss_start_progress = self.visible_progress(frame);
+        self.start_progress = self.visible_progress(frame);
         self.dismiss_at = Some(frame.now);
     }
 
     pub fn resume(&mut self, frame: MotionFrame) {
-        let progress = self.visible_progress(frame);
-        self.enter_start_progress = progress;
+        self.start_progress = self.visible_progress(frame);
         self.shown_at = frame.now;
         self.dismiss_at = None;
     }
@@ -67,19 +64,10 @@ impl Toast {
     }
 
     fn progress(&self, frame: MotionFrame) -> (u16, bool) {
-        let (start, target, changed_at, duration) = match self.dismiss_at {
-            Some(at) => (
-                self.dismiss_start_progress,
-                0,
-                at,
-                MotionTimings::TOAST_EXIT,
-            ),
-            None => (
-                self.enter_start_progress,
-                1_000,
-                self.shown_at,
-                MotionTimings::TOAST_ENTER,
-            ),
+        let start = self.start_progress;
+        let (target, changed_at, duration) = match self.dismiss_at {
+            Some(at) => (0, at, MotionTimings::TOAST_EXIT),
+            None => (1_000, self.shown_at, MotionTimings::TOAST_ENTER),
         };
         // Reversing partway through a fade only takes the remaining fraction of its duration.
         let duration = MotionTimings::resolve(frame, duration)

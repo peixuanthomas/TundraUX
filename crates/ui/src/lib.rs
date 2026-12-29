@@ -72,9 +72,9 @@ pub use screens::timezone_map::{
 };
 pub use screens::*;
 pub use theme::{
-    ANIMATION_FRAME_INTERVAL, BorderShape, ColorCapability, ComponentVisualState, FrostMotion,
-    MotionFrame, MotionOverlayKind, MotionTimings, RenderCapabilities, RenderContext,
-    TerminalColors, ThemeTokens, TundraTheme, animation_frame_delay,
+    ANIMATION_FRAME_INTERVAL, BorderShape, ColorCapability, ComponentVisualState, MotionFrame,
+    MotionOverlayKind, MotionTimings, RenderCapabilities, RenderContext, TerminalColors,
+    ThemeTokens, TundraTheme, animation_frame_delay,
 };
 
 pub use screens::launcher::launcher_sort_headers;

@@ -166,20 +166,23 @@ fn screen_keyboard_animation_reads_saved_speed_and_reduced_motion() {
         };
         let frame = keyboard_motion_frame(&appearance, Duration::ZERO);
         assert_eq!(frame.animation_speed_percent, speed);
-        let mut motion = KeyboardMotion::default();
-        motion.retarget(true, frame);
-        let duration = MotionTimings::PAGE.mul_f64(100.0 / f64::from(speed));
+        let mut motion = PanelMotion::new(1_000);
+        let phases = ui::MotionPhases::from_millis(appearance.animation_timings.normalized().page);
+        let duration = phases.duration().mul_f64(100.0 / f64::from(speed));
+        assert!(motion.update_with_phases(0, frame, phases));
         let halfway = keyboard_motion_frame(&appearance, duration / 2);
-        assert!(motion.transition.requests_redraw(halfway));
-        assert!(motion.visibility(halfway) > 0 && motion.visibility(halfway) < 1_000);
+        assert!(motion.update_with_phases(0, halfway, phases));
+        assert!((1..1_000).contains(&motion.value()));
         let finished = keyboard_motion_frame(&appearance, duration);
-        assert_eq!(motion.visibility(finished), 0);
-        assert!(!motion.transition.requests_redraw(finished));
-        motion.retarget(false, finished);
-        assert_eq!(
-            motion.visibility(keyboard_motion_frame(&appearance, duration * 2)),
-            1_000
-        );
+        assert!(!motion.update_with_phases(0, finished, phases));
+        assert_eq!(motion.value(), 0);
+        assert!(motion.update_with_phases(1_000, finished, phases));
+        assert!(!motion.update_with_phases(
+            1_000,
+            keyboard_motion_frame(&appearance, duration * 2),
+            phases
+        ));
+        assert_eq!(motion.value(), 1_000);
     }
     let appearance = storage::AppearanceConfig {
         motion_preference: storage::MotionPreference::Reduced,
@@ -187,33 +190,37 @@ fn screen_keyboard_animation_reads_saved_speed_and_reduced_motion() {
         ..Default::default()
     };
     let frame = keyboard_motion_frame(&appearance, Duration::ZERO);
-    let mut motion = KeyboardMotion::default();
-    motion.retarget(true, frame);
-    assert_eq!(motion.visibility(frame), 0);
-    assert!(!motion.transition.requests_redraw(frame));
-    motion.retarget(false, frame);
-    assert_eq!(motion.visibility(frame), 1_000);
+    let mut motion = PanelMotion::new(1_000);
+    let phases = ui::MotionPhases::from_millis(appearance.animation_timings.normalized().page);
+    assert!(!motion.update_with_phases(0, frame, phases));
+    assert_eq!(motion.value(), 0);
+    assert!(!motion.update_with_phases(1_000, frame, phases));
+    assert_eq!(motion.value(), 1_000);
 }
 
 #[test]
 fn screen_keyboard_animation_reverses_without_jumping_and_keeps_toolbar_capture() {
     let frame = MotionFrame::default();
-    let mut motion = KeyboardMotion::default();
-    motion.retarget(true, frame);
+    let mut motion = PanelMotion::new(1_000);
+    let duration = ui::MotionTimings::PAGE;
+    motion.update(0, frame, duration);
     let halfway = MotionFrame {
-        now: MotionTimings::PAGE / 2,
+        now: duration / 2,
         ..frame
     };
-    let visibility = motion.visibility(halfway);
-    motion.retarget(false, halfway);
-    assert_eq!(motion.visibility(halfway), visibility);
-    assert_eq!(
-        motion.visibility(MotionFrame {
-            now: MotionTimings::PAGE * 2,
+    motion.update(0, halfway, duration);
+    let visibility = motion.value();
+    motion.update(1_000, halfway, duration);
+    assert_eq!(motion.value(), visibility);
+    motion.update(
+        1_000,
+        MotionFrame {
+            now: duration * 2,
             ..frame
-        }),
-        1_000
+        },
+        duration,
     );
+    assert_eq!(motion.value(), 1_000);
 
     let expanded = layout();
     let moving = ui::screen_keyboard_layout_with_visibility(

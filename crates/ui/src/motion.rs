@@ -1,7 +1,7 @@
 use ratatui::layout::Rect;
 use std::time::Duration;
 
-use crate::{FrostMotion, MotionFrame};
+use crate::{ANIMATION_FRAME_INTERVAL, MotionFrame, MotionTimings};
 
 /// Stage durations before applying the user's overall speed percentage.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -69,7 +69,9 @@ pub struct PanelMotion {
     value: u16,
     start: u16,
     target: u16,
-    motion: FrostMotion,
+    started_at: Duration,
+    duration: Duration,
+    phases: MotionPhases,
 }
 
 impl PanelMotion {
@@ -79,7 +81,7 @@ impl PanelMotion {
             value,
             start: value,
             target: value,
-            motion: FrostMotion::default(),
+            ..Self::default()
         }
     }
 
@@ -88,7 +90,13 @@ impl PanelMotion {
     }
 
     pub fn next_redraw_in(self, frame: MotionFrame) -> Option<Duration> {
-        self.motion.next_redraw_in(frame)
+        if frame.reduced_motion {
+            return None;
+        }
+        let remaining = self
+            .duration
+            .saturating_sub(frame.now.saturating_sub(self.started_at));
+        (!remaining.is_zero()).then_some(remaining.min(ANIMATION_FRAME_INTERVAL))
     }
 
     pub fn update(&mut self, target: u16, frame: MotionFrame, duration: Duration) -> bool {
@@ -102,20 +110,23 @@ impl PanelMotion {
         phases: MotionPhases,
     ) -> bool {
         let target = target.min(1_000);
-        if frame.reduced_motion {
-            *self = Self::new(target);
-            return false;
-        }
         if target != self.target {
             self.start = self.value;
             self.target = target;
-            self.motion.begin_with_phases(frame, phases);
+            self.started_at = frame.now;
+            self.duration = MotionTimings::resolve(frame, phases.duration());
+            self.phases = phases;
         }
-        let phase = i32::from(self.motion.progress(frame, true));
-        self.value = (i32::from(self.start)
-            + (i32::from(self.target) - i32::from(self.start)) * phase / 1_000)
-            as u16;
-        self.motion.requests_redraw(frame)
+        let elapsed = frame.now.saturating_sub(self.started_at);
+        if frame.reduced_motion || elapsed >= self.duration {
+            *self = Self::new(target);
+            return false;
+        }
+        let normalized = (elapsed.as_millis() * 1_000 / self.duration.as_millis().max(1)) as u16;
+        let phase = i32::from(self.phases.progress(normalized));
+        let start = i32::from(self.start);
+        self.value = (start + (i32::from(target) - start) * phase / 1_000) as u16;
+        true
     }
 }
 

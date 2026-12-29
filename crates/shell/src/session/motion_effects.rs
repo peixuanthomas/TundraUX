@@ -456,7 +456,7 @@ impl ShellMotionEffects {
         }
     }
 
-    pub(super) fn process(&mut self, delta: Duration, buffer: &mut Buffer, _state: &ShellSession) {
+    fn process(&mut self, delta: Duration, buffer: &mut Buffer) {
         if self.reduced {
             return;
         }
@@ -486,7 +486,7 @@ impl ShellMotionEffects {
         terminal_areas: &[Rect],
     ) {
         if !self.is_running() {
-            self.process(delta, buffer, state);
+            self.process(delta, buffer);
             return;
         }
         let overlay = current_overlay(state).and_then(|_| overlay_area(state));
@@ -511,7 +511,7 @@ impl ShellMotionEffects {
                 }
             }
         }
-        self.process(delta, buffer, state);
+        self.process(delta, buffer);
         for (position, cell) in cells {
             buffer[position] = cell;
         }

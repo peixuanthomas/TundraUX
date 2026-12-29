@@ -60,7 +60,7 @@ impl AppHost<Controls> {
             self.clear_pointer();
         }
         let area = self.area();
-        let keyboard = (self.view.keyboard.visibility != 0).then(|| self.keyboard_layout());
+        let keyboard = (self.view.keyboard.visibility() != 0).then(|| self.keyboard_layout());
         let mut captured = None;
         let closing = self.view.close_dialog.is_some();
         let dialog = self.view.content.dialog_visible();

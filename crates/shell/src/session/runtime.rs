@@ -1122,7 +1122,6 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                 redraw.request_redraw();
             }
             redraw.observe(
-                frame_now,
                 RedrawIdentity::from_session(&state),
                 reduced_motion_enabled(&state),
             );
@@ -1588,12 +1587,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                             redraw.request_animation_frame(received_at);
                         }
                     }
-                    synchronize_hit_map_after_input(
-                        &mut state,
-                        &mut redraw,
-                        identity_before_input,
-                        Instant::now(),
-                    );
+                    synchronize_hit_map_after_input(&mut state, &mut redraw, identity_before_input);
                     let context = ui::RenderContext::from_theme(
                         &theme,
                         redraw.frame(Instant::now(), animation_speed_percent(&state)),
@@ -1923,14 +1917,13 @@ pub(super) fn synchronize_hit_map_after_input(
     state: &mut ShellSession,
     redraw: &mut RedrawScheduler,
     identity_before_input: RedrawIdentity,
-    now: Instant,
 ) {
     let identity_after_input = RedrawIdentity::from_session(state);
     if identity_before_input == identity_after_input {
         return;
     }
     let hit_map_changed = identity_after_input.hit_map_changed(&identity_before_input);
-    redraw.observe(now, identity_after_input, reduced_motion_enabled(state));
+    redraw.observe(identity_after_input, reduced_motion_enabled(state));
     if hit_map_changed {
         state.refresh_hit_map();
     }

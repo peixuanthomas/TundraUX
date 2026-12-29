@@ -264,12 +264,12 @@ fn keyboard_reads_custom_page_phase_times() {
         now: Duration::from_millis(100),
         ..Default::default()
     });
-    assert_eq!(state.screen_keyboard.visibility, 100);
+    assert_eq!(state.screen_keyboard.visibility(), 100);
     assert!(!state.advance_input_keyboard(ui::MotionFrame {
         now: Duration::from_millis(400),
         ..Default::default()
     }));
-    assert_eq!(state.screen_keyboard.visibility, 1_000);
+    assert_eq!(state.screen_keyboard.visibility(), 1_000);
 }
 
 #[test]
@@ -284,28 +284,28 @@ fn keyboard_animation_reverses_without_jumping_and_honors_speed_and_reduced_moti
         let original = state.command_line_input_area();
         state.toggle_input_keyboard();
         assert!(state.advance_input_keyboard(frame(0, speed)));
-        assert_eq!(state.screen_keyboard.visibility, 0);
+        assert_eq!(state.screen_keyboard.visibility(), 0);
         let halfway = 110 * 100 / u64::from(speed);
         assert!(state.advance_input_keyboard(frame(halfway, speed)));
-        let opening = state.screen_keyboard.visibility;
+        let opening = state.screen_keyboard.visibility();
         assert!(opening > 0 && opening < 1_000);
         let area = state.input_keyboard_layout().buttons[0].region();
         state.toggle_input_keyboard();
         state.advance_input_keyboard(frame(halfway, speed));
-        assert_eq!(state.screen_keyboard.visibility, opening);
+        assert_eq!(state.screen_keyboard.visibility(), opening);
         state.screen_keyboard.pressed = Some((area, Instant::now()));
         assert!(state.advance_input_keyboard(frame(halfway * 2, speed)));
-        let closing = state.screen_keyboard.visibility;
+        let closing = state.screen_keyboard.visibility();
         assert!(closing > 0 && closing < opening);
         assert!(state.screen_keyboard.pressed.is_none());
         state.toggle_input_keyboard();
         state.advance_input_keyboard(frame(halfway * 2, speed));
-        assert_eq!(state.screen_keyboard.visibility, closing);
+        assert_eq!(state.screen_keyboard.visibility(), closing);
         assert!(!state.advance_input_keyboard(frame(halfway * 4, speed)));
-        assert_eq!(state.screen_keyboard.visibility, 1_000);
+        assert_eq!(state.screen_keyboard.visibility(), 1_000);
         state.toggle_input_keyboard();
         assert!(!state.advance_input_keyboard(ui::MotionFrame::reduced(Duration::from_secs(2))));
-        assert_eq!(state.screen_keyboard.visibility, 0);
+        assert_eq!(state.screen_keyboard.visibility(), 0);
         assert_eq!(state.command_line_input_area(), original);
         assert!(!state.advance_input_keyboard(frame(2_001, speed)));
     }

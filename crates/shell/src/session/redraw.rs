@@ -185,12 +185,7 @@ impl RedrawScheduler {
             .min()
     }
 
-    pub(super) fn observe(
-        &mut self,
-        _now: Instant,
-        identity: RedrawIdentity,
-        reduced_motion: bool,
-    ) {
+    pub(super) fn observe(&mut self, identity: RedrawIdentity, reduced_motion: bool) {
         self.reduced_motion = reduced_motion;
         if self.current != identity {
             self.current = identity;

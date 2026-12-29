@@ -7,9 +7,8 @@ use std::{
 use crossterm::event;
 use ratatui::layout::Rect;
 use ui::{
-    FrostMotion, InputEvent, Key, MotionFrame, MotionTimings, MouseButton, MouseEventKind,
-    RenderContext, ScreenKeyboardAction, ScreenKeyboardLayout, ScreenKeyboardModifiers,
-    ScreenKeyboardViewModel,
+    InputEvent, Key, MotionFrame, MouseButton, MouseEventKind, PanelMotion, RenderContext,
+    ScreenKeyboardAction, ScreenKeyboardLayout, ScreenKeyboardModifiers, ScreenKeyboardViewModel,
     components::{ButtonFrame, ButtonRegion},
 };
 
@@ -35,41 +34,6 @@ fn keyboard_motion_frame(appearance: &storage::AppearanceConfig, now: Duration) 
     }
 }
 
-struct KeyboardMotion {
-    transition: FrostMotion,
-    phases: ui::MotionPhases,
-    start: u16,
-    target: u16,
-}
-
-impl Default for KeyboardMotion {
-    fn default() -> Self {
-        Self {
-            transition: FrostMotion::default(),
-            phases: ui::MotionPhases::for_duration(MotionTimings::PAGE),
-            start: 1_000,
-            target: 1_000,
-        }
-    }
-}
-
-impl KeyboardMotion {
-    fn visibility(&self, frame: MotionFrame) -> u16 {
-        if frame.reduced_motion {
-            return self.target;
-        }
-        let progress = i32::from(self.transition.progress(frame, true));
-        (i32::from(self.start)
-            + (i32::from(self.target) - i32::from(self.start)) * progress / 1_000) as u16
-    }
-
-    fn retarget(&mut self, collapsed: bool, frame: MotionFrame) {
-        self.start = self.visibility(frame);
-        self.target = if collapsed { 0 } else { 1_000 };
-        self.transition.begin_with_phases(frame, self.phases);
-    }
-}
-
 pub fn run_screen_keyboard(
     output: &mut impl Write,
     appearance: &storage::AppearanceConfig,
@@ -89,10 +53,8 @@ pub fn run_screen_keyboard(
     let mut layout = ui::screen_keyboard_layout(bounds, model.collapsed);
     let mut dirty = true;
     let origin = Instant::now();
-    let mut motion = KeyboardMotion {
-        phases: ui::MotionPhases::from_millis(appearance.animation_timings.normalized().page),
-        ..Default::default()
-    };
+    let phases = ui::MotionPhases::from_millis(appearance.animation_timings.normalized().page);
+    let mut motion = PanelMotion::new(1_000);
     let mut next_frame = origin;
     let mut finishing_animation = false;
     let mut clock_tick = origin;
@@ -105,7 +67,8 @@ pub fn run_screen_keyboard(
             dirty = true;
             clock_tick = now;
         }
-        let animating = motion.transition.requests_redraw(motion_frame);
+        let target = if model.collapsed { 0 } else { 1_000 };
+        let animating = motion.update_with_phases(target, motion_frame, phases);
         if dirty || ((animating || finishing_animation) && now >= next_frame) {
             terminal.terminal_mut().draw(|frame| {
                 bounds = frame.area();
@@ -117,7 +80,7 @@ pub fn run_screen_keyboard(
                 let next_layout = ScreenCompositor::keyboard_demo_layout(
                     bounds,
                     model.collapsed,
-                    motion.visibility(motion_frame),
+                    motion.value(),
                     model.aa_test,
                     model.section,
                 );
@@ -159,17 +122,12 @@ pub fn run_screen_keyboard(
                 break;
             }
             if was_aa_test != model.aa_test {
-                let visibility = if model.collapsed { 0 } else { 1_000 };
-                motion = KeyboardMotion {
-                    start: visibility,
-                    target: visibility,
-                    ..Default::default()
-                };
+                motion = PanelMotion::new(if model.collapsed { 0 } else { 1_000 });
             } else if was_collapsed != model.collapsed {
-                motion.retarget(
-                    model.collapsed,
-                    keyboard_motion_frame(appearance, origin.elapsed()),
-                );
+                let frame = keyboard_motion_frame(appearance, origin.elapsed());
+                // Sample the old direction at the keypress before reversing it.
+                motion.update_with_phases(target, frame, phases);
+                motion.update_with_phases(1_000 - target, frame, phases);
             }
             model.apply_clipboard(&clipboard);
             dirty = true;

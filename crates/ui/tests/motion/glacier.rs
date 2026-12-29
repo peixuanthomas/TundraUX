@@ -7,7 +7,7 @@ use ui::components::{
     ToastTone,
 };
 use ui::{
-    FrostMotion, MotionFrame, MotionTimings, MouseEvent, RenderCapabilities, RenderContext,
+    MotionFrame, MotionTimings, MouseEvent, PanelMotion, RenderCapabilities, RenderContext,
     TundraTheme,
 };
 
@@ -277,43 +277,30 @@ fn data_table_clips_and_pads_graphemes_with_explicit_and_fallback_widths() {
 }
 
 #[test]
-fn frost_motion_only_requests_redraw_while_active_and_respects_reduced_motion() {
-    let start = MotionFrame {
-        now: Duration::ZERO,
-        delta: Duration::ZERO,
-        reduced_motion: false,
-        animation_speed_percent: 100,
-    };
-    let mut motion = FrostMotion::default();
-    motion.begin(start, MotionTimings::POPOVER);
-    assert!(motion.requests_redraw(start));
-    assert!(motion.progress(start, true) < 20);
-
+fn panel_only_requests_redraw_while_active_and_respects_reduced_motion() {
+    let start = MotionFrame::default();
+    let mut motion = PanelMotion::default();
+    assert!(motion.update(1_000, start, MotionTimings::POPOVER));
+    assert!(motion.next_redraw_in(start).is_some());
+    assert_eq!(motion.value(), 0);
     let halfway = MotionFrame {
         now: Duration::from_millis(60),
-        delta: Duration::from_millis(16),
-        reduced_motion: false,
-        animation_speed_percent: 100,
+        ..start
     };
-    assert!(motion.requests_redraw(halfway));
-    assert_eq!(motion.progress(halfway, true), 500);
-    motion.begin(halfway, MotionTimings::DIALOG);
-    assert!(
-        motion.requests_redraw(halfway),
-        "an interrupted transition restarts at the current frame"
-    );
-
+    assert!(motion.update(1_000, halfway, MotionTimings::POPOVER));
+    assert_eq!(motion.value(), 500);
+    assert!(motion.update(0, halfway, MotionTimings::DIALOG));
+    assert_eq!(motion.value(), 500);
     let finished = MotionFrame {
         now: Duration::from_millis(241),
-        delta: Duration::from_millis(16),
-        reduced_motion: false,
-        animation_speed_percent: 100,
+        ..start
     };
-    assert!(!motion.requests_redraw(finished));
+    assert!(!motion.update(0, finished, MotionTimings::DIALOG));
+    assert_eq!(motion.next_redraw_in(finished), None);
+    assert_eq!(motion.value(), 0);
     let reduced = MotionFrame::reduced(Duration::from_millis(242));
-    motion.begin(reduced, MotionTimings::PAGE);
-    assert!(!motion.requests_redraw(reduced));
-    assert_eq!(motion.progress(reduced, true), 1_000);
+    assert!(!motion.update(1_000, reduced, MotionTimings::PAGE));
+    assert_eq!(motion.value(), 1_000);
 
     let context = RenderContext::from_theme(
         &TundraTheme::default(),

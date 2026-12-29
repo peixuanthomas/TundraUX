@@ -3865,7 +3865,7 @@ fn stable_toolbar_presses_survive_detail_and_keyboard_motion_frames() {
             render(&mut session, &mut compositor, &mut terminal, 0);
             render(&mut session, &mut compositor, &mut terminal, 60);
             let amount = if keyboard {
-                session.screen_keyboard.visibility
+                session.screen_keyboard.visibility()
             } else {
                 session.details_motion.unwrap().1.value()
             };
