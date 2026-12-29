@@ -190,7 +190,6 @@ impl ScreenCompositor {
         let layout = state.shell_frame_layout(
             Rect::new(0, 0, state.terminal_size().0, state.terminal_size().1),
             chrome.status.time_button_label.as_deref(),
-            &context,
         );
         let layout = ui::TemplateLayout::new(state.input_keyboard_content_layout(layout));
         if let ui::ContentArea::Wizard(model) = page.area()
@@ -340,11 +339,7 @@ impl ScreenCompositor {
                 .map(|help| ui::page_help_notification(help, state.help_scroll))
         });
         chrome.terminal_size = (bounds.width, bounds.height);
-        let layout = state.shell_frame_layout(
-            bounds,
-            chrome.status.time_button_label.as_deref(),
-            &frame_context,
-        );
+        let layout = state.shell_frame_layout(bounds, chrome.status.time_button_label.as_deref());
         let workspace_keyboard = workspace
             .as_ref()
             .is_some_and(|windows| windows.keyboard_available() && !windows.has_overlay())
@@ -467,13 +462,7 @@ impl ScreenCompositor {
             replacement = ui::TemplateLayout::new(layout);
             &replacement
         };
-        state.refresh_frame_inputs(
-            frame_context.transitions,
-            template,
-            content.area(),
-            notification.as_ref(),
-            top_overlay,
-        );
+        state.refresh_frame_inputs(template, content.area(), notification.as_ref(), top_overlay);
         // The rendering pass already has button geometry. Keep the separate
         // hit test for pages with scrollable or overlapping custom controls.
         let direct_hover = modal
@@ -1025,7 +1014,6 @@ impl ScreenCompositor {
         let layout = state.shell_frame_layout(
             Rect::new(0, 0, state.terminal_size().0, state.terminal_size().1),
             chrome.status.time_button_label.as_deref(),
-            &context,
         );
         self.motion.update_layout(
             state,

@@ -276,10 +276,10 @@ fn home_scrollbar_reaches_tail_without_opening_a_card() {
     for offset in [-1, 0, 1] {
         let mut state = state((50, 12));
         let bounds = Rect::new(0, 0, 50, 12);
-        let mut frame = ui::ShellFrameLayout::new(bounds, None, &ui::RenderContext::default());
+        let mut frame = ui::ShellFrameLayout::new(bounds, None);
         // Exercise a full page with a short content region, even on hosts with fewer tools.
         frame = frame.with_input_keyboard(Rect::new(0, 8, bounds.width, 4), 1_000);
-        state.refresh_hit_map_with_frame_layout(Default::default(), frame);
+        state.refresh_hit_map_with_frame_layout(frame);
         let main = frame.main;
         let layout = ui::home_layout(main, &state.to_home_view_model());
         let track = layout.scrollbar.expect("short fallback Home overflows");

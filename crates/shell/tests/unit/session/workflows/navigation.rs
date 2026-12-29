@@ -63,7 +63,6 @@ fn hit_targets_and_focus_follow_the_clock_model_that_was_drawn() {
     };
     assert!(new_button(&state));
     state.refresh_frame_inputs(
-        Default::default(),
         &ui::TemplateLayout::new(layout),
         ui::ContentArea::Clock(&model),
         None,
@@ -276,12 +275,8 @@ fn back_button_hit_region_tracks_resize_including_compact_mode() {
     state.set_navigation_path(vec![ShellScreen::Home, ShellScreen::Launcher]);
     for (width, height) in [(80, 24), (50, 12), (49, 12), (30, 8), (120, 40)] {
         state.apply_input(InputEvent::Resize { width, height });
-        let layout = ui::ShellFrameLayout::new(
-            Rect::new(0, 0, width, height),
-            None,
-            &ui::RenderContext::default(),
-        )
-        .with_back_button(true, state.back_action());
+        let layout = ui::ShellFrameLayout::new(Rect::new(0, 0, width, height), None)
+            .with_back_button(true, state.back_action());
         let hit = state
             .hit_map
             .regions()

@@ -1308,19 +1308,7 @@ fn confirmation_entry_keeps_covered_search_unfocused_and_cancel_ready() {
             kind: LauncherExecutableKind::NativeBinary,
             new_session: false,
         });
-    fixture
-        .state
-        .refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(ui::MotionTransition {
-                kind: ui::MotionTransitionKind::Dialog,
-                direction: ui::MotionDirection::Entering,
-                progress: 0,
-                phase_progress: 0,
-                active: true,
-                next_redraw_in: Duration::from_millis(16),
-            }),
-            ..Default::default()
-        });
+    fixture.state.refresh_hit_map();
     fixture.input(InputEvent::from_key_label("Right"));
     assert!(!fixture.state.pages.launcher.launcher_confirm_selected);
     fixture.input(InputEvent::from_key_label("Left"));
@@ -1415,19 +1403,7 @@ fn confirmation_entry_does_not_scroll_or_open_covered_launcher_items() {
             ids: vec!["tui".into()],
             label: "program.exe".into(),
         });
-    fixture
-        .state
-        .refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(ui::MotionTransition {
-                kind: ui::MotionTransitionKind::Dialog,
-                direction: ui::MotionDirection::Entering,
-                progress: 0,
-                phase_progress: 0,
-                active: true,
-                next_redraw_in: Duration::from_millis(16),
-            }),
-            ..Default::default()
-        });
+    fixture.state.refresh_hit_map();
     let before = fixture.state.pages.launcher.clone();
     let data_before = fixture.state.app.launcher_state().cloned();
     let calls_before = fixture.platform.calls();
@@ -1481,19 +1457,7 @@ fn confirmation_press_waits_for_release_and_launches_once() {
             kind: LauncherExecutableKind::NativeBinary,
             new_session: false,
         });
-    fixture
-        .state
-        .refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(ui::MotionTransition {
-                kind: ui::MotionTransitionKind::Dialog,
-                direction: ui::MotionDirection::Entering,
-                progress: 0,
-                phase_progress: 0,
-                active: true,
-                next_redraw_in: Duration::from_millis(16),
-            }),
-            ..Default::default()
-        });
+    fixture.state.refresh_hit_map();
     let confirm = ui::launcher_layout(fixture.main_area(), &fixture.state.to_launcher_view_model())
         .confirmation
         .unwrap()

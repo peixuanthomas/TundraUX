@@ -106,12 +106,9 @@ pub struct ShellFrameLayout {
 }
 
 impl ShellFrameLayout {
-    pub fn new(bounds: Rect, time_label: Option<&str>, context: &crate::RenderContext) -> Self {
-        let mut shell = compute_shell_layout(bounds);
-        if let ShellLayout::Full { main, .. } = &mut shell {
-            *main = context.page_area(*main);
-        }
-        Self::from_layout(bounds, shell, time_label).with_back_button(false, None)
+    pub fn new(bounds: Rect, time_label: Option<&str>) -> Self {
+        Self::from_layout(bounds, compute_shell_layout(bounds), time_label)
+            .with_back_button(false, None)
     }
 
     pub fn fullscreen(bounds: Rect) -> Self {
@@ -319,7 +316,7 @@ pub fn command_line_terminal_area(area: Rect) -> Option<Rect> {
     {
         return None;
     }
-    let layout = ShellFrameLayout::new(area, None, &crate::RenderContext::default());
+    let layout = ShellFrameLayout::new(area, None);
     command_line_terminal_area_in(&layout)
 }
 

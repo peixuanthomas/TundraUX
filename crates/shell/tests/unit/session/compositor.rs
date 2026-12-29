@@ -1065,12 +1065,8 @@ fn live_keyboard_animation_keeps_aa_and_cli_content_above_visible_keys() {
             draw(&mut compositor, &mut terminal, &mut state, &prepared);
             let keyboard = state.input_keyboard_layout();
             if aa {
-                let shell_main = ui::ShellFrameLayout::new(
-                    terminal.backend().buffer().area,
-                    None,
-                    &prepared.context,
-                )
-                .main;
+                let shell_main =
+                    ui::ShellFrameLayout::new(terminal.backend().buffer().area, None).main;
                 assert!(state.auto_admin_available_area().bottom() <= shell_main.bottom());
                 let dialog = ui::auto_admin_layout_in(
                     state.auto_admin_available_area(),

@@ -51,7 +51,7 @@ fn motion_accelerates_cruises_and_decelerates_without_overshoot() {
 }
 
 #[test]
-fn shared_panel_and_scheduled_motion_use_the_same_curve_in_both_directions() {
+fn panel_uses_the_shared_curve_in_both_directions() {
     let frame = |now| MotionFrame {
         now: Duration::from_millis(now),
         ..Default::default()
@@ -61,19 +61,15 @@ fn shared_panel_and_scheduled_motion_use_the_same_curve_in_both_directions() {
         panel.update(target, frame(0), MotionTimings::DIALOG);
         for time in [18, 45, 90, 135, 162, 180] {
             panel.update(target, frame(time), MotionTimings::DIALOG);
-            let scheduled = ui::schedule_motion_range(
-                ui::MotionTransitionKind::Dialog,
+            let progress = ui::ease_in_out_cruise((time * 1_000 / 180) as u16);
+            assert_eq!(
+                panel.value(),
                 if target == 0 {
-                    ui::MotionDirection::Exiting
+                    1_000 - progress
                 } else {
-                    ui::MotionDirection::Entering
-                },
-                start,
-                target,
-                Duration::ZERO,
-                frame(time),
+                    progress
+                }
             );
-            assert_eq!(panel.value(), scheduled.progress);
         }
     }
 }

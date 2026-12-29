@@ -90,7 +90,6 @@ pub(super) struct ShellMotionEffects {
     deferred_close: Option<DeferredClose>,
     exiting: bool,
     completed_exit: Option<OverlayIdentity>,
-    base_snapshot: Option<BaseFrameSnapshot>,
     live_base: Arc<Mutex<Option<BaseFrameSnapshot>>>,
     overlay_underlay_snapshot: Option<FrozenUnderlaySnapshot>,
     effects_scheduled_since_process: bool,
@@ -435,13 +434,12 @@ impl ShellMotionEffects {
 
     /// Capture below the animated overlay: page content, or page/chrome for shell modals.
     pub(super) fn capture_base(&mut self, buffer: &Buffer, state: &ShellSession) {
-        self.base_snapshot =
+        *self.live_base.lock().expect("motion base lock") =
             snapshot_normal_cells(buffer, buffer.area).map(|snapshot| BaseFrameSnapshot {
                 screen: state.content_screen(),
                 bounds: buffer.area,
                 cells: snapshot.cells.into(),
             });
-        *self.live_base.lock().expect("motion base lock") = self.base_snapshot.clone();
         if let Some(area) = overlay_area(state) {
             self.overlay_underlay_snapshot =
                 self.freeze_underlay(state.content_screen(), buffer.area, area);
@@ -703,7 +701,8 @@ impl ShellMotionEffects {
         bounds: Rect,
         area: Rect,
     ) -> Option<FrozenUnderlaySnapshot> {
-        let base = self.base_snapshot.as_ref()?;
+        let base = self.live_base.lock().expect("motion base lock");
+        let base = base.as_ref()?;
         if base.screen != screen || base.bounds != bounds || area.is_empty() {
             return None;
         }
@@ -728,7 +727,6 @@ impl ShellMotionEffects {
         // the next runtime boundary, exactly once.
         self.exiting = self.deferred_close.is_some();
         self.effects_scheduled_since_process = false;
-        self.base_snapshot = None;
         *self.live_base.lock().expect("motion base lock") = None;
         self.overlay_underlay_snapshot = None;
         self.active_visual_outgoing = None;

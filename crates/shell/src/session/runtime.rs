@@ -1251,11 +1251,9 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
             } {
                 let _language = i18n::enter_snapshot(state.language.clone());
                 let motion_frame = redraw.frame(frame_now, animation_speed_percent(&state));
-                let motion_transitions = redraw.transitions(frame_now);
-                let render_context = ui::RenderContext::from_theme_with_transitions(
+                let render_context = ui::RenderContext::from_theme(
                     &theme,
                     motion_frame,
-                    motion_transitions,
                     state.render_capabilities(),
                 );
                 let aspect = if state.content_screen() == ShellScreen::Clock {
@@ -1667,7 +1665,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                             redraw.request_animation_frame(received_at);
                         }
                     }
-                    synchronize_motion_hit_map_after_input(
+                    synchronize_hit_map_after_input(
                         &mut state,
                         &mut redraw,
                         identity_before_input,
@@ -1998,7 +1996,7 @@ pub(super) fn animation_speed_percent(state: &ShellSession) -> u16 {
         .unwrap_or(storage::DEFAULT_ANIMATION_SPEED_PERCENT)
 }
 
-pub(super) fn synchronize_motion_hit_map_after_input(
+pub(super) fn synchronize_hit_map_after_input(
     state: &mut ShellSession,
     redraw: &mut RedrawScheduler,
     identity_before_input: RedrawIdentity,
@@ -2011,7 +2009,7 @@ pub(super) fn synchronize_motion_hit_map_after_input(
     let hit_map_changed = identity_after_input.hit_map_changed(&identity_before_input);
     redraw.observe(now, identity_after_input, reduced_motion_enabled(state));
     if hit_map_changed {
-        state.refresh_hit_map_with_motion(redraw.transitions(now));
+        state.refresh_hit_map();
     }
 }
 

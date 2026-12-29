@@ -342,14 +342,6 @@ fn explorer_address_and_search_keep_non_overlay_text_input_routing() {
 
 #[test]
 fn explorer_dialogs_accept_input_during_entry_and_keep_their_hit_maps_isolated() {
-    let entering = ui::MotionTransition {
-        kind: ui::MotionTransitionKind::Dialog,
-        direction: ui::MotionDirection::Entering,
-        progress: 0,
-        phase_progress: 0,
-        active: true,
-        next_redraw_in: Duration::from_millis(16),
-    };
     for mode in [
         ExplorerInputMode::NewFolder,
         ExplorerInputMode::NewTextFile,
@@ -375,11 +367,7 @@ fn explorer_dialogs_accept_input_during_entry_and_keep_their_hit_maps_isolated()
             state.route_key_input(&KeyInput::from_label("Esc")).1,
             ShellCommand::ExplorerEditInput(InputEvent::from_key_label("Esc"))
         );
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(entering),
-            ..ui::MotionTransitions::default()
-        });
-        assert!(state.overlay_interaction_ready);
+        state.refresh_hit_map();
         assert_eq!(
             state.route_key_input(&KeyInput::from_label("Enter")).1,
             ShellCommand::ExplorerEditInput(InputEvent::from_key_label("Enter"))
@@ -422,19 +410,6 @@ fn explorer_dialogs_accept_input_during_entry_and_keep_their_hit_maps_isolated()
         }
         state.apply_input_with_platform(InputEvent::Paste("新名字".into()), &platform);
         assert_eq!(state.pages.explorer.explorer_input, "新名字");
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(ui::MotionTransition {
-                progress: 1_000,
-                phase_progress: 1_000,
-                active: false,
-                next_redraw_in: Duration::ZERO,
-                ..entering
-            }),
-            ..ui::MotionTransitions::default()
-        });
-        assert!(state.overlay_interaction_ready);
-        state.refresh_hit_map_with_motion(ui::MotionTransitions::default());
-        assert!(state.overlay_interaction_ready);
     }
 
     let mut conflict = explorer_routing_test_state();
@@ -455,10 +430,7 @@ fn explorer_dialogs_accept_input_during_entry_and_keep_their_hit_maps_isolated()
     conflict.refresh_hit_map();
     let activate = conflict.route_key_input(&KeyInput::from_label("Enter"));
     assert_ne!(activate.1, ShellCommand::Noop);
-    conflict.refresh_hit_map_with_motion(ui::MotionTransitions {
-        overlay: Some(entering),
-        ..ui::MotionTransitions::default()
-    });
+    conflict.refresh_hit_map();
     assert_eq!(
         conflict.route_key_input(&KeyInput::from_label("Enter")),
         activate
@@ -471,14 +443,6 @@ fn explorer_dialogs_accept_input_during_entry_and_keep_their_hit_maps_isolated()
 
 #[test]
 fn explorer_semantic_replacements_route_input_immediately_to_the_active_popup() {
-    let replacing = |kind| ui::MotionTransition {
-        kind,
-        direction: ui::MotionDirection::Replacing,
-        progress: 0,
-        phase_progress: 0,
-        active: true,
-        next_redraw_in: Duration::from_millis(16),
-    };
     for mode in [
         ExplorerOverlayMode::Sort { anchor: (3, 3) },
         ExplorerOverlayMode::Options,
@@ -522,10 +486,7 @@ fn explorer_semantic_replacements_route_input_immediately_to_the_active_popup() 
                 .iter()
                 .any(|region| region.component == ShellComponent::Explorer)
         );
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(replacing(ui::MotionTransitionKind::Popover)),
-            ..ui::MotionTransitions::default()
-        });
+        state.refresh_hit_map();
         assert_eq!(state.route_key_input(&KeyInput::from_label("Enter")), enter);
         assert_eq!(state.focus_order(), vec![ShellComponent::Explorer]);
         assert_eq!(
@@ -609,10 +570,7 @@ fn explorer_semantic_replacements_route_input_immediately_to_the_active_popup() 
                 .iter()
                 .any(|region| region.component == ShellComponent::Explorer)
         );
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(replacing(ui::MotionTransitionKind::Dialog)),
-            ..ui::MotionTransitions::default()
-        });
+        state.refresh_hit_map();
         assert_eq!(state.route_key_input(&KeyInput::from_label("Enter")), enter);
         assert_ne!(
             state.route_key_input(&KeyInput::from_label("Esc")).1,
@@ -659,17 +617,7 @@ fn explorer_popover_wheel_and_right_click_keep_the_covered_list_unchanged() {
         let (mut state, platform, _guard) = explorer_terminal_test_fixture();
         let row = explorer_test_layout(&state).rows[0].area;
         state.open_explorer_popup(mode, (3, 3));
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(ui::MotionTransition {
-                kind: ui::MotionTransitionKind::Popover,
-                direction: ui::MotionDirection::Replacing,
-                progress: 0,
-                phase_progress: 0,
-                active: true,
-                next_redraw_in: Duration::from_millis(16),
-            }),
-            ..Default::default()
-        });
+        state.refresh_hit_map();
         let before = state.app.explorer_state().cloned();
         let overlay = state.active_overlay_descriptor();
         let calls_before = platform.calls();

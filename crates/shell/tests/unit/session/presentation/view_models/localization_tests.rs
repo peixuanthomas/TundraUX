@@ -140,7 +140,6 @@ fn localized_status_stays_above_the_command_line_viewport() {
         let layout = ui::ShellFrameLayout::new(
             Rect::new(0, 0, 108, 20),
             chrome.status.time_button_label.as_deref(),
-            &context,
         )
         .with_back_button(true, None);
         assert_eq!(

@@ -226,12 +226,6 @@ impl RedrawScheduler {
         }
     }
 
-    pub(super) fn transitions(&self, _now: Instant) -> ui::MotionTransitions {
-        // Shell screens, focus changes, menus, and overlays are intentionally
-        // instantaneous. Widget-local animations request redraws separately.
-        ui::MotionTransitions::default()
-    }
-
     #[cfg(test)]
     pub(super) fn did_draw(&mut self, now: Instant) {
         self.did_draw_finished(now, now);

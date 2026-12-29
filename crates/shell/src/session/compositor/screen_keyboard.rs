@@ -47,11 +47,10 @@ impl ScreenCompositor {
         collapsed: bool,
         visibility: u16,
         aa_test: bool,
-        context: &RenderContext,
         section: ui::ScreenKeyboardSection,
     ) -> ScreenKeyboardLayout {
         if aa_test {
-            ui::screen_keyboard_aa_layout(bounds, collapsed, visibility, context, section)
+            ui::screen_keyboard_aa_layout(bounds, collapsed, visibility, section)
         } else {
             ui::screen_keyboard_layout_with_visibility(bounds, collapsed, visibility, section)
         }
@@ -87,9 +86,8 @@ impl ScreenCompositor {
                 time_button_selected: false,
             },
         };
-        let shell =
-            ui::ShellFrameLayout::new(bounds, chrome.status.time_button_label.as_deref(), context)
-                .with_help_button(chrome.help_available);
+        let shell = ui::ShellFrameLayout::new(bounds, chrome.status.time_button_label.as_deref())
+            .with_help_button(chrome.help_available);
         ui::components::Surface::new().render_frame(frame, bounds, context);
         frame.render_widget(
             Paragraph::new(i18n::tr!("aa-preview-page-content"))

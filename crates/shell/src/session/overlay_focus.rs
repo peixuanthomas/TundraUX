@@ -26,7 +26,6 @@ impl ShellOverlayManager {
         screen: PageInstanceId,
         overlays: &[ShellOverlayDescriptor],
         current: ShellComponent,
-        ready: bool,
     ) -> (ShellComponent, bool) {
         let page_changed = self.screen != Some(screen);
         if page_changed {
@@ -61,7 +60,7 @@ impl ShellOverlayManager {
                 }
             }
         }
-        if ready && let Some(overlay) = overlays.last() {
+        if let Some(overlay) = overlays.last() {
             let order = overlay.focus_order();
             if !order.is_empty() && !order.contains(&focus) {
                 focus = order[0];
@@ -82,12 +81,11 @@ impl ShellSession {
             self.pages.common.active_popup.map(|popup| (screen, popup));
         let overlays = self.interactive_overlays();
         let focus = self.pages.common.focused_component;
-        let ready = self.overlay_interaction_ready;
         let (focus, changed) = self
             .pages
             .common
             .overlay_manager
-            .synchronize(screen, &overlays, focus, ready);
+            .synchronize(screen, &overlays, focus);
         self.pages.common.focused_component = focus;
         if let ShellComponent::Wizard(field) = focus {
             self.pages.setup.interaction.focused = Some(field);

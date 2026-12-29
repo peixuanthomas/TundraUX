@@ -265,15 +265,13 @@ fn aa_dialog_stays_inside_screen_and_above_every_animation_frame() {
     for width in [0, 1, 12, 40, 59, 60, 80, 120, 160] {
         for height in [0, 1, 4, 12, 17, 18, 24, 42, 60] {
             let bounds = Rect::new(3, 4, width, height);
-            let hidden =
-                ui::screen_keyboard_aa_layout(bounds, true, 0, &context, Default::default());
+            let hidden = ui::screen_keyboard_aa_layout(bounds, true, 0, Default::default());
             for visibility in [0, 1, 100, 500, 999, 1_000] {
                 for collapsed in [false, true] {
                     let layout = ui::screen_keyboard_aa_layout(
                         bounds,
                         collapsed,
                         visibility,
-                        &context,
                         Default::default(),
                     );
                     if !layout.aa_dialog.is_empty() {
@@ -337,7 +335,7 @@ fn aa_dialog_stays_inside_screen_and_above_every_animation_frame() {
 fn keyboard_panel_clears_page_and_chrome_text_between_keycaps() {
     let bounds = Rect::new(0, 0, 80, 24);
     let context = RenderContext::default();
-    let layout = ui::screen_keyboard_aa_layout(bounds, false, 1_000, &context, Default::default());
+    let layout = ui::screen_keyboard_aa_layout(bounds, false, 1_000, Default::default());
     let render = |underlying_text: bool| {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         terminal

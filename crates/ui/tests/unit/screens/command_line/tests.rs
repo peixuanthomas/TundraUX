@@ -14,11 +14,7 @@ fn minimum_outer_size_uses_the_standard_shell_main_panel() {
 #[test]
 fn workspace_command_line_uses_the_full_virtual_content() {
     for (width, height) in [(106, 16), (46, 16), (46, 44)] {
-        let layout = crate::ShellFrameLayout::new(
-            Rect::new(0, 0, width, height + 2),
-            None,
-            &crate::RenderContext::default(),
-        );
+        let layout = crate::ShellFrameLayout::new(Rect::new(0, 0, width, height + 2), None);
         assert_eq!(
             crate::command_line_terminal_area_in(&layout),
             Some(Rect::new(0, 1, width, height)),

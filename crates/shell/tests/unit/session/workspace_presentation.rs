@@ -651,12 +651,8 @@ fn workspace_back_follows_the_focused_pane_and_pending_split_menu() {
     state.refresh_hit_map();
     for pointer in [true, false] {
         workspace.split_window = Some(second);
-        let layout = ui::ShellFrameLayout::new(
-            Rect::new(0, 0, 240, 40),
-            None,
-            &ui::RenderContext::default(),
-        )
-        .with_back_button(true, Some(BackAction::Cancel));
+        let layout = ui::ShellFrameLayout::new(Rect::new(0, 0, 240, 40), None)
+            .with_back_button(true, Some(BackAction::Cancel));
         workspace.remember_chrome(layout, None);
         assert_eq!(workspace.back_action(), Some(BackAction::Cancel));
         if pointer {
@@ -881,8 +877,7 @@ fn render(
     terminal
         .draw(|frame| {
             let capture = ui::automation::FrameCapture::begin(frame.area(), "workspace");
-            let layout =
-                ui::ShellFrameLayout::new(frame.area(), None, context).with_workspace_taskbar(true);
+            let layout = ui::ShellFrameLayout::new(frame.area(), None).with_workspace_taskbar(true);
             workspace.render_panes(
                 frame,
                 layout,

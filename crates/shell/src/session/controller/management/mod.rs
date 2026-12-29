@@ -1576,11 +1576,9 @@ impl ShellSession {
 
     pub(in crate::session) fn management_main(&self) -> Rect {
         let bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        self.input_keyboard_content_layout(self.shell_frame_layout(
-            bounds,
-            self.status_time_button_label().as_deref(),
-            &ui::RenderContext::default(),
-        ))
+        self.input_keyboard_content_layout(
+            self.shell_frame_layout(bounds, self.status_time_button_label().as_deref()),
+        )
         .main
     }
     pub(in crate::session) fn resize_management_terminal(&mut self) {

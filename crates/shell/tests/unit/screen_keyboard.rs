@@ -717,7 +717,6 @@ fn aa_test_compositor_keeps_popup_text_and_controls_above_keyboard() {
             false,
             visibility,
             true,
-            &context,
             Default::default(),
         );
         assert!(layout.aa_dialog.intersection(layout.keyboard).is_empty());

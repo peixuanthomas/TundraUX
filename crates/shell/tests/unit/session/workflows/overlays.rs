@@ -102,74 +102,93 @@ fn exit_confirmation_keeps_setup_as_the_content_screen() {
 }
 
 #[test]
-fn motion_keeps_page_and_overlay_hit_regions_fixed_and_immediately_available() {
+fn page_and_overlay_hit_regions_match_their_first_frame() {
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
         (120, 40),
         ShellHomeMode::User,
     );
-    let transition = |kind, progress| ui::MotionTransition {
-        kind,
-        direction: ui::MotionDirection::Entering,
-        progress,
-        phase_progress: progress,
-        active: progress < 1_000,
-        next_redraw_in: Duration::from_millis(16),
-    };
     let bounds = Rect::new(0, 0, 120, 40);
-    let settled = ui::ShellFrameLayout::new(
-        bounds,
-        state.status_time_button_label().as_deref(),
-        &ui::RenderContext::default(),
-    )
-    .with_back_button(true, state.back_action())
-    .with_help_button(state.help_button_available());
+    let settled = ui::ShellFrameLayout::new(bounds, state.status_time_button_label().as_deref())
+        .with_back_button(true, state.back_action())
+        .with_help_button(state.help_button_available());
     let settled = state.input_keyboard_content_layout(settled);
-    for progress in [0, 250, 499, 500, 1_000] {
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            screen: Some(transition(ui::MotionTransitionKind::Page, progress)),
-            ..Default::default()
-        });
-        let top = state
-            .hit_map()
-            .regions()
-            .iter()
-            .find(|region| region.component == ShellComponent::TopBar)
-            .unwrap();
-        assert_eq!(top.area, settled.title);
-        assert_eq!(state.shell_layout_for(bounds), settled.shell);
-        let status = state
-            .hit_map()
-            .regions()
-            .iter()
-            .find(|region| region.component == ShellComponent::StatusBar)
-            .unwrap();
-        assert_eq!(status.area, settled.status_message.unwrap());
-        assert_eq!(status.area.y, bounds.y);
-        assert!(top.area.intersection(status.area).is_empty());
-        for region in [top, status] {
-            assert_eq!(
-                state.hit_map().target_at((region.area.x, region.area.y)),
-                Some(region.component),
-            );
-        }
+    state.refresh_hit_map();
+    let top = state
+        .hit_map()
+        .regions()
+        .iter()
+        .find(|region| region.component == ShellComponent::TopBar)
+        .unwrap();
+    assert_eq!(top.area, settled.title);
+    assert_eq!(state.shell_layout_for(bounds), settled.shell);
+    let status = state
+        .hit_map()
+        .regions()
+        .iter()
+        .find(|region| region.component == ShellComponent::StatusBar)
+        .unwrap();
+    assert_eq!(status.area, settled.status_message.unwrap());
+    assert_eq!(status.area.y, bounds.y);
+    assert!(top.area.intersection(status.area).is_empty());
+    for region in [top, status] {
+        assert_eq!(
+            state.hit_map().target_at((region.area.x, region.area.y)),
+            Some(region.component),
+        );
     }
     state.apply_input(InputEvent::from_key_label("Esc"));
-    let mut dialog_area = None;
-    for progress in [0, 250, 499, 500, 1_000] {
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(transition(ui::MotionTransitionKind::Dialog, progress)),
-            ..Default::default()
-        });
-        let current = state
-            .hit_map()
-            .regions()
-            .iter()
-            .find(|region| region.component == ShellComponent::ExitDialog)
-            .expect("first-frame dialog hit area")
-            .area;
-        assert_eq!(*dialog_area.get_or_insert(current), current);
-        assert_eq!(state.focus_order(), vec![ShellComponent::ExitDialog]);
+    state.refresh_hit_map();
+    let current = state
+        .hit_map()
+        .regions()
+        .iter()
+        .find(|region| region.component == ShellComponent::ExitDialog)
+        .expect("first-frame dialog hit area")
+        .area;
+    assert!(!current.is_empty());
+    assert_eq!(state.focus_order(), vec![ShellComponent::ExitDialog]);
+    assert_eq!(
+        state
+            .route_input_at(
+                InputEvent::mouse_down(PointerButton::Left, (0, 0)),
+                Instant::now()
+            )
+            .command,
+        ShellCommand::CancelExit
+    );
+}
+
+#[test]
+fn entering_overlays_accept_input_immediately_and_keep_modal_focus_isolated() {
+    for popup in [false, true] {
+        let mut state = ShellSession::new_for_home_mode(
+            ShellLaunchConfig::default(),
+            (120, 40),
+            ShellHomeMode::User,
+        );
+        let owner = if popup {
+            state.pages.common.active_popup = Some(ShellPopup {
+                owner: Some(ShellComponent::Home),
+                anchor: (10, 10),
+            });
+            ShellComponent::ContextMenu
+        } else {
+            state.apply_input(InputEvent::from_key_label("Esc"));
+            assert_eq!(
+                state.active_overlay_descriptor().unwrap().category,
+                ShellOverlayCategory::ShellModal
+            );
+            ShellComponent::ExitDialog
+        };
+        state.refresh_hit_map();
+        let activate = state.route_key_input(&KeyInput::from_label("Enter"));
+        assert_ne!(activate.1, ShellCommand::Noop);
+        assert_eq!(state.focus_order(), vec![owner]);
+        assert_ne!(
+            state.route_key_input(&KeyInput::from_label("Esc")).1,
+            ShellCommand::Noop
+        );
         assert_eq!(
             state
                 .route_input_at(
@@ -177,76 +196,12 @@ fn motion_keeps_page_and_overlay_hit_regions_fixed_and_immediately_available() {
                     Instant::now()
                 )
                 .command,
-            ShellCommand::CancelExit
+            if popup {
+                ShellCommand::RequestExit
+            } else {
+                ShellCommand::CancelExit
+            }
         );
-    }
-}
-
-#[test]
-fn entering_overlays_accept_input_immediately_and_keep_modal_focus_isolated() {
-    let transition = |kind, progress| ui::MotionTransition {
-        kind,
-        direction: ui::MotionDirection::Entering,
-        progress,
-        phase_progress: progress,
-        active: progress < 1_000,
-        next_redraw_in: Duration::from_millis(16),
-    };
-    for popup in [false, true] {
-        let mut state = ShellSession::new_for_home_mode(
-            ShellLaunchConfig::default(),
-            (120, 40),
-            ShellHomeMode::User,
-        );
-        let (kind, owner) = if popup {
-            state.pages.common.active_popup = Some(ShellPopup {
-                owner: Some(ShellComponent::Home),
-                anchor: (10, 10),
-            });
-            (
-                ui::MotionTransitionKind::Popover,
-                ShellComponent::ContextMenu,
-            )
-        } else {
-            state.apply_input(InputEvent::from_key_label("Esc"));
-            assert_eq!(
-                state.active_overlay_descriptor().unwrap().category,
-                ShellOverlayCategory::ShellModal
-            );
-            (ui::MotionTransitionKind::Dialog, ShellComponent::ExitDialog)
-        };
-        state.refresh_hit_map();
-        let activate = state.route_key_input(&KeyInput::from_label("Enter"));
-        assert_ne!(activate.1, ShellCommand::Noop);
-        for progress in [0, 250, 499, 500, 1_000] {
-            state.refresh_hit_map_with_motion(ui::MotionTransitions {
-                overlay: Some(transition(kind, progress)),
-                ..Default::default()
-            });
-            assert!(state.overlay_interaction_ready);
-            assert_eq!(state.focus_order(), vec![owner]);
-            assert_eq!(
-                state.route_key_input(&KeyInput::from_label("Enter")),
-                activate
-            );
-            assert_ne!(
-                state.route_key_input(&KeyInput::from_label("Esc")).1,
-                ShellCommand::Noop
-            );
-            assert_eq!(
-                state
-                    .route_input_at(
-                        InputEvent::mouse_down(PointerButton::Left, (0, 0)),
-                        Instant::now()
-                    )
-                    .command,
-                if popup {
-                    ShellCommand::RequestExit
-                } else {
-                    ShellCommand::CancelExit
-                }
-            );
-        }
     }
 }
 
@@ -265,18 +220,7 @@ fn overlay_resolver_categories_share_immediate_input_focus_and_hit_regions() {
             .map(|overlay| overlay.category),
         Some(ShellOverlayCategory::PageDialog)
     );
-    let entering = ui::MotionTransition {
-        kind: ui::MotionTransitionKind::Dialog,
-        direction: ui::MotionDirection::Entering,
-        progress: 499,
-        phase_progress: 499,
-        active: true,
-        next_redraw_in: Duration::from_millis(16),
-    };
-    state.refresh_hit_map_with_motion(ui::MotionTransitions {
-        overlay: Some(entering),
-        ..ui::MotionTransitions::default()
-    });
+    state.refresh_hit_map();
     assert_eq!(
         state.route_key_input(&KeyInput::from_label("Enter")).1,
         ShellCommand::ClockCreateFormInput(InputEvent::from_key_label("Enter"))
@@ -330,14 +274,7 @@ fn overlay_resolver_categories_share_immediate_input_focus_and_hit_regions() {
     let toast = state.active_overlay_descriptor().expect("toast descriptor");
     assert_eq!(toast.category, ShellOverlayCategory::Toast);
     assert!(toast.target.is_none());
-    state.refresh_hit_map_with_motion(ui::MotionTransitions {
-        overlay: Some(ui::MotionTransition {
-            kind: ui::MotionTransitionKind::Toast,
-            ..entering
-        }),
-        ..ui::MotionTransitions::default()
-    });
-    assert!(state.overlay_interaction_ready);
+    state.refresh_hit_map();
     assert_ne!(
         state.route_key_input(&KeyInput::from_label("Enter")).1,
         ShellCommand::Noop
@@ -346,17 +283,6 @@ fn overlay_resolver_categories_share_immediate_input_focus_and_hit_regions() {
 
 #[test]
 fn clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
-    let entering = ui::MotionTransitions {
-        overlay: Some(ui::MotionTransition {
-            kind: ui::MotionTransitionKind::Dialog,
-            direction: ui::MotionDirection::Entering,
-            progress: 100,
-            phase_progress: 100,
-            active: true,
-            next_redraw_in: Duration::from_millis(16),
-        }),
-        ..ui::MotionTransitions::default()
-    };
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
         (120, 40),
@@ -387,7 +313,7 @@ fn clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
         state.route_key_input(&KeyInput::from_label("Tab")).1,
         ShellCommand::ClockCreateFormInput(InputEvent::from_key_label("Tab"))
     );
-    state.refresh_hit_map_with_motion(entering);
+    state.refresh_hit_map();
     assert_eq!(
         overlay_areas_for(&state, ShellComponent::ClockCreateDialog),
         vec![clock_layout.dialog]
@@ -398,7 +324,6 @@ fn clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
             .contains(&ShellComponent::ClockCreateInput)
     );
 
-    assert!(state.overlay_interaction_ready);
     state.apply_input(InputEvent::key(InputKey::Char('1')));
     assert_eq!(
         state
@@ -425,13 +350,11 @@ fn clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
         .repair_dialog
         .expect("repair dialog")
         .dialog;
-    for motion in [ui::MotionTransitions::default(), entering] {
-        state.refresh_hit_map_with_motion(motion);
-        assert_eq!(
-            overlay_areas_for(&state, ShellComponent::DiagnosticsRepairDialog),
-            vec![diagnostics_area]
-        );
-    }
+    state.refresh_hit_map();
+    assert_eq!(
+        overlay_areas_for(&state, ShellComponent::DiagnosticsRepairDialog),
+        vec![diagnostics_area]
+    );
 
     let repair_preview = state.pages.diagnostics.diagnostics_repair_preview.clone();
     state.set_navigation_path(vec![ShellScreen::SystemStatus]);
@@ -441,13 +364,11 @@ fn clock_and_diagnostics_keep_exact_overlay_surfaces_during_entry() {
         .repair_dialog
         .expect("system-status repair dialog");
     let system_area = ui::diagnostics_repair_dialog_layout(main, &system_dialog).dialog;
-    for motion in [ui::MotionTransitions::default(), entering] {
-        state.refresh_hit_map_with_motion(motion);
-        assert_eq!(
-            overlay_areas_for(&state, ShellComponent::DiagnosticsRepairDialog),
-            vec![system_area]
-        );
-    }
+    state.refresh_hit_map();
+    assert_eq!(
+        overlay_areas_for(&state, ShellComponent::DiagnosticsRepairDialog),
+        vec![system_area]
+    );
 }
 
 #[test]
@@ -578,7 +499,7 @@ fn rendered_overlay_resolver_ids_are_variant_stable_and_precedence_is_preserved(
 }
 
 #[test]
-fn newly_tracked_overlay_groups_keep_keyboard_mouse_focus_ready_during_entry() {
+fn launcher_and_editor_overlays_isolate_keyboard_and_mouse_input() {
     let (mut launcher, platform, _guard) = explorer_terminal_test_fixture();
     launcher.set_navigation_path(vec![ShellScreen::Launcher]);
     launcher.pages.launcher.launcher_pending_confirmation =
@@ -603,38 +524,13 @@ fn newly_tracked_overlay_groups_keep_keyboard_mouse_focus_ready_during_entry() {
     );
     editor.pages.editor.editor_open_menu = Some(ui::EditorMenu::File);
 
-    for (state, kind, owner) in [
-        (
-            &mut launcher,
-            ui::MotionTransitionKind::Dialog,
-            ShellComponent::Launcher,
-        ),
-        (
-            &mut editor,
-            ui::MotionTransitionKind::Popover,
-            ShellComponent::Editor,
-        ),
+    for (state, owner) in [
+        (&mut launcher, ShellComponent::Launcher),
+        (&mut editor, ShellComponent::Editor),
     ] {
         state.refresh_hit_map();
         let activate = state.route_key_input(&KeyInput::from_label("Enter"));
         assert_ne!(activate.1, ShellCommand::Noop);
-        let entering = ui::MotionTransition {
-            kind,
-            direction: ui::MotionDirection::Entering,
-            progress: 0,
-            phase_progress: 0,
-            active: true,
-            next_redraw_in: Duration::from_millis(16),
-        };
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(entering),
-            ..ui::MotionTransitions::default()
-        });
-        assert!(state.overlay_interaction_ready);
-        assert_eq!(
-            state.route_key_input(&KeyInput::from_label("Enter")),
-            activate
-        );
         assert_ne!(
             state.route_key_input(&KeyInput::from_label("Esc")).1,
             ShellCommand::Noop
@@ -645,32 +541,6 @@ fn newly_tracked_overlay_groups_keep_keyboard_mouse_focus_ready_during_entry() {
                 region.layer == ShellHitLayer::AppOverlay && region.component == owner
             });
         assert!(has_surface, "missing overlay surface for {owner:?}");
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(ui::MotionTransition {
-                progress: 1_000,
-                phase_progress: 1_000,
-                active: false,
-                next_redraw_in: Duration::ZERO,
-                ..entering
-            }),
-            ..ui::MotionTransitions::default()
-        });
-        assert!(state.overlay_interaction_ready);
-        assert_ne!(
-            state.route_key_input(&KeyInput::from_label("Enter")).1,
-            ShellCommand::Noop
-        );
-
-        state.refresh_hit_map_with_motion(ui::MotionTransitions::default());
-        assert!(
-            state.overlay_interaction_ready,
-            "Reduced/inactive motion settles ready"
-        );
-
-        state.refresh_hit_map_with_motion(ui::MotionTransitions {
-            overlay: Some(entering),
-            ..ui::MotionTransitions::default()
-        });
         let launcher_before = state.pages.launcher.clone();
         let editor_before = state.app.editor_state().cloned();
         let overlay_before = state.active_overlay_descriptor();

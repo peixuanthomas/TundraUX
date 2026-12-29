@@ -40,8 +40,7 @@ fn compact_pages_keep_the_highest_priority_notification_above_their_content() {
         let mut terminal = Terminal::new(TestBackend::new(49, 11)).unwrap();
         terminal
             .draw(|frame| {
-                let layout = ShellFrameLayout::new(frame.area(), None, &context)
-                    .with_back_button(true, None);
+                let layout = ShellFrameLayout::new(frame.area(), None).with_back_button(true, None);
                 let template = TemplateLayout::new(layout);
                 page.render_content(frame, &template, &context, None, None);
                 page.render_overlay(frame, &template, &context);
@@ -70,8 +69,7 @@ fn compact_chrome_shows_toasts_and_preserves_page_header_without_notifications()
         terminal
             .draw(|frame| {
                 let area = frame.area();
-                let layout =
-                    ShellFrameLayout::new(area, None, &context).with_back_button(true, None);
+                let layout = ShellFrameLayout::new(area, None).with_back_button(true, None);
                 frame.render_widget(
                     Paragraph::new("Page header"),
                     Rect::new(layout.main.x, layout.main.y, layout.main.width, 1),
@@ -98,8 +96,7 @@ fn compact_notification_respects_empty_and_tiny_terminal_bounds() {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
             .draw(|frame| {
-                let layout = ShellFrameLayout::new(frame.area(), None, &context)
-                    .with_back_button(true, None);
+                let layout = ShellFrameLayout::new(frame.area(), None).with_back_button(true, None);
                 render_shell_chrome(frame, &layout, &chrome, &context);
             })
             .unwrap();
@@ -119,7 +116,7 @@ fn minimum_full_chrome_keeps_alert_in_the_header_with_title_and_controls() {
     let mut chrome = chrome();
     chrome.terminal_size = (108, 20);
     chrome.status.time_button_label = Some("09:30".into());
-    let layout = ShellFrameLayout::new(Rect::new(0, 0, 108, 20), Some("09:30"), &context)
+    let layout = ShellFrameLayout::new(Rect::new(0, 0, 108, 20), Some("09:30"))
         .with_help_button(true)
         .with_back_button(true, None);
     let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();

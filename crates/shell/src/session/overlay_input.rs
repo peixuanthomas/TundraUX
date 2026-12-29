@@ -9,9 +9,7 @@ impl ShellSession {
     ) -> Option<(RoutedTarget, ShellCommand)> {
         let overlay = self.interactive_overlays().pop()?;
         let target = overlay.target?;
-        if !key.phase.is_press_like()
-            || (!self.overlay_interaction_ready && key.key != InputKey::Escape)
-        {
+        if !key.phase.is_press_like() {
             return Some((target, ShellCommand::Noop));
         }
         if self.auto_admin_visible() {
@@ -65,7 +63,7 @@ impl ShellSession {
     ) -> Option<(RoutedTarget, ShellCommand)> {
         let overlay = self.interactive_overlays().pop()?;
         let target = overlay.target?;
-        if !self.overlay_interaction_ready || self.auto_admin_visible() {
+        if self.auto_admin_visible() {
             return Some((target, ShellCommand::CaptureOverlayInput));
         }
         if self.notification_has_active_modal() {
@@ -113,10 +111,7 @@ impl ShellSession {
         let target = overlay.target?;
         // Only a form that explicitly handles paste may consume it. In
         // particular, an Editor menu must not paste into the covered document.
-        let command = match overlay
-            .component()
-            .filter(|_| self.overlay_interaction_ready)
-        {
+        let command = match overlay.component() {
             Some(ShellComponent::SystemStatus) => {
                 ShellCommand::SystemStatusPickerInput(InputEvent::Paste(value.to_owned()))
             }

@@ -461,7 +461,7 @@ fn keyboard_to_hover_updates_feedback_without_rebuilding_hit_regions() {
     assert!(state.interaction.keyboard_focus_visible());
     let point = (20, 10);
     state.update_button_input_mode(&InputEvent::mouse_moved(point));
-    synchronize_motion_hit_map_after_input(&mut state, &mut redraw, identity_before, now);
+    synchronize_hit_map_after_input(&mut state, &mut redraw, identity_before, now);
 
     assert_eq!(state.interaction.hover_position(), Some(point));
     assert!(redraw.is_due(now));
@@ -489,7 +489,7 @@ fn batched_input_installs_settled_hit_map_before_the_next_event() {
             .any(|region| region.component == ShellComponent::ExitDialog),
         "the controller's immediate map is settled until motion is synchronized"
     );
-    synchronize_motion_hit_map_after_input(&mut state, &mut redraw, identity_before, origin);
+    synchronize_hit_map_after_input(&mut state, &mut redraw, identity_before, origin);
     assert!(
         state
             .hit_map()

@@ -321,7 +321,7 @@ fn package_actions_remain_visible_in_real_shell_content_areas() {
                 RenderContext::from_theme(&theme, Default::default(), Default::default());
             context.buttons = Some(ui::components::ButtonFrame::new(None, None, &theme));
             let bounds = Rect::new(0, 0, width, height);
-            let main = ShellFrameLayout::new(bounds, None, &context).main;
+            let main = ShellFrameLayout::new(bounds, None).main;
             let layout = management_layout(main, &model);
             assert_eq!(layout.actions.len(), 8);
             assert_eq!(layout.compact_actions, compact);
@@ -461,7 +461,7 @@ fn process_columns_fit_and_share_their_header_hit_regions() {
         };
         for width in [108, 116, 140] {
             let bounds = Rect::new(0, 0, width, 41);
-            let main = ShellFrameLayout::new(bounds, None, &context).main;
+            let main = ShellFrameLayout::new(bounds, None).main;
             let layout = management_layout(main, &model);
             let regions = management_button_regions(main, &model);
             for index in 0..4 {

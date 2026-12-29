@@ -7,10 +7,7 @@ use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::{Clear, Paragraph, Widget};
 
-use crate::{
-    ColorCapability, MotionDirection, MotionFrame, MotionTransitionKind, RenderContext,
-    schedule_motion_range,
-};
+use crate::{ColorCapability, MotionFrame, MotionTimings, RenderContext};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ToastTone {
@@ -62,58 +59,42 @@ impl Toast {
     }
 
     pub fn requests_redraw(&self, frame: MotionFrame) -> bool {
-        if frame.reduced_motion {
-            return false;
-        }
-        let transition = match self.dismiss_at {
-            Some(dismissed) => schedule_motion_range(
-                MotionTransitionKind::Toast,
-                MotionDirection::Exiting,
-                self.dismiss_start_progress,
-                0,
-                dismissed,
-                frame,
-            ),
-            None => schedule_motion_range(
-                MotionTransitionKind::Toast,
-                MotionDirection::Entering,
-                self.enter_start_progress,
-                1_000,
-                self.shown_at,
-                frame,
-            ),
-        };
-        transition.active
+        self.progress(frame).1
     }
 
     pub fn visible_progress(&self, frame: MotionFrame) -> u16 {
-        if frame.reduced_motion {
-            return if self.dismiss_at.is_some() { 0 } else { 1_000 };
+        self.progress(frame).0
+    }
+
+    fn progress(&self, frame: MotionFrame) -> (u16, bool) {
+        let (start, target, changed_at, duration) = match self.dismiss_at {
+            Some(at) => (
+                self.dismiss_start_progress,
+                0,
+                at,
+                MotionTimings::TOAST_EXIT,
+            ),
+            None => (
+                self.enter_start_progress,
+                1_000,
+                self.shown_at,
+                MotionTimings::TOAST_ENTER,
+            ),
+        };
+        // Reversing partway through a fade only takes the remaining fraction of its duration.
+        let duration = MotionTimings::resolve(frame, duration)
+            .mul_f64(f64::from(start.abs_diff(target)) / 1_000.0);
+        let elapsed = frame.now.saturating_sub(changed_at);
+        if elapsed >= duration {
+            return (target, false);
         }
-        match self.dismiss_at {
-            Some(dismissed) => {
-                schedule_motion_range(
-                    MotionTransitionKind::Toast,
-                    MotionDirection::Exiting,
-                    self.dismiss_start_progress,
-                    0,
-                    dismissed,
-                    frame,
-                )
-                .progress
-            }
-            None => {
-                schedule_motion_range(
-                    MotionTransitionKind::Toast,
-                    MotionDirection::Entering,
-                    self.enter_start_progress,
-                    1_000,
-                    self.shown_at,
-                    frame,
-                )
-                .progress
-            }
-        }
+        let normalized = (elapsed.as_millis() * 1_000 / duration.as_millis().max(1)) as u16;
+        let phase = i32::from(crate::ease_in_out_cruise(normalized).min(999));
+        let start = i32::from(start);
+        (
+            (start + (i32::from(target) - start) * phase / 1_000) as u16,
+            true,
+        )
     }
 
     pub fn layout(&self, bounds: Rect) -> Rect {

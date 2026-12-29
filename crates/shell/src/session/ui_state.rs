@@ -401,7 +401,6 @@ pub struct UiSessionState {
     pub(super) notification_history: super::notification_history::NotificationHistory,
     pub(super) hit_map: ShellHitMap,
     pub(super) hit_map_generation: u64,
-    pub(super) overlay_interaction_ready: bool,
     pub(super) tick_count: u64,
     pub(super) notification_bindings: NotificationBindings,
     pub(super) notification_pointer_capture: Option<NotificationPointerCapture>,

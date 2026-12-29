@@ -259,7 +259,6 @@ impl ShellSession {
             notification_history: Default::default(),
             hit_map: ShellHitMap::empty(terminal_size),
             hit_map_generation: 0,
-            overlay_interaction_ready: true,
             tick_count: 0,
             notification_bindings: NotificationBindings::default(),
             notification_pointer_capture: None,

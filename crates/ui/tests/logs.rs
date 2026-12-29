@@ -183,7 +183,7 @@ fn more_dialog_leaves_global_chrome_untouched_at_all_sizes() {
             Default::default(),
             Default::default(),
         );
-        let main = ui::ShellFrameLayout::new(area, None, &context).main;
+        let main = ui::ShellFrameLayout::new(area, None).main;
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
             .draw(|frame| {
@@ -414,8 +414,7 @@ fn expert_controls_stay_beside_the_list_at_supported_sizes() {
     let mut model = model();
     model.expert_open = true;
     for (width, height) in [(140, 40), (108, 20)] {
-        let context = RenderContext::default();
-        let main = ui::ShellFrameLayout::new(Rect::new(0, 0, width, height), None, &context).main;
+        let main = ui::ShellFrameLayout::new(Rect::new(0, 0, width, height), None).main;
         let layout = logs_layout(main, &model);
         assert!(layout.visible_capacity > 0);
         for (target, _) in ui::logs_expert_controls() {

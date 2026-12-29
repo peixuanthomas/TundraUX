@@ -41,7 +41,7 @@ The [web view](src/screens/browser/page.rs) preserves a typed address during sta
 | [`player/`](src/player/) | Renders SDK player pages and translates input into player events. |
 | [`list_detail/`](src/list_detail/) | Hosts the SDK list and detail template and converts input into SDK events. |
 | [`screens/`](src/screens/) | Page-specific view models, layouts, hit targets, and rendering; see the screen groups below. |
-| [`theme/`](src/theme/) | Palette tokens, terminal color capabilities, component states, syntax colors, render context, and motion frame/schedule types |
+| [`theme/`](src/theme/) | Palette tokens, terminal color capabilities, component states, syntax colors, render context, and the shared animation clock |
 | [`motion`](src/motion.rs), [`surface_motion`](src/surface_motion.rs) | Timing curves, panel expansion and fixed-layout color transitions |
 | [`table_sort`](src/table_sort.rs) | Shared sort state, header geometry and drawing, and cell comparison |
 | [`automation`](src/automation.rs) | Captures control trees, bounds, sensitive masks, and visible text from actual rendered frames. |
@@ -274,7 +274,7 @@ Shared animations include:
 use ui::animate::{self, Clock};
 ```
 
-Callers retain animation state and advance the clock with the same `MotionFrame` for each frame. Keyboard and pointer actions share transitions and take effect immediately. New navigation, reversal, or resize interrupts active motion; reduced motion goes directly to the target. Idle UI has no animation timer, and slow output skips missed frames instead of catching up.
+The compositor owns page and overlay effects. Widgets such as `Toast` track their own progress against the same `MotionFrame`. Keyboard and pointer actions share transitions and take effect immediately. New navigation, reversal, or resize interrupts active motion; reduced motion goes directly to the target. Idle UI has no animation timer, and slow output skips missed frames instead of catching up.
 
 Defaults are 160ms for pages, 180ms for dialogs and details, and 120ms for menus. The keyboard expands over 160ms. Progress graphics interpolate for 200ms without overshoot while numeric values update immediately. Busy indicators occupy one character with an 80ms step; visible truecolor loading labels refresh at 20Hz for the sweep. ANSI keeps the spinner without RGB interpolation. Animation speed applies to both, and reduced motion uses a static ellipsis with no animation timer.
 

@@ -119,7 +119,6 @@ pub fn run_screen_keyboard(
                     model.collapsed,
                     motion.visibility(motion_frame),
                     model.aa_test,
-                    &context,
                     model.section,
                 );
                 if layout != next_layout {

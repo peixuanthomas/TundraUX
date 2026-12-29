@@ -184,7 +184,7 @@ impl ShellSession {
         let bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
         let visible = self.auto_admin_visible();
         let mut main = self
-            .shell_frame_layout(bounds, None, &ui::RenderContext::default())
+            .shell_frame_layout(bounds, None)
             .with_keyboard_launcher(visible && self.auto_admin_keyboard_job().is_some())
             .main;
         if visible {
@@ -200,11 +200,7 @@ impl ShellSession {
 
     pub(super) fn command_line_input_area(&self) -> Option<Rect> {
         let bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let layout = self.input_keyboard_content_layout(self.shell_frame_layout(
-            bounds,
-            None,
-            &ui::RenderContext::default(),
-        ));
+        let layout = self.input_keyboard_content_layout(self.shell_frame_layout(bounds, None));
         ui::command_line_terminal_area_in(&layout)
     }
 
@@ -259,11 +255,7 @@ impl ShellSession {
                 return Some(area);
             }
             return self
-                .shell_frame_layout(
-                    bounds,
-                    self.status_time_button_label().as_deref(),
-                    &ui::RenderContext::default(),
-                )
+                .shell_frame_layout(bounds, self.status_time_button_label().as_deref())
                 .with_keyboard_launcher(true)
                 .keyboard_launcher;
         }

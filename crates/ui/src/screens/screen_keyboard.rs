@@ -606,10 +606,9 @@ pub fn screen_keyboard_aa_layout(
     bounds: Rect,
     collapsed: bool,
     visibility: u16,
-    context: &RenderContext,
     section: ScreenKeyboardSection,
 ) -> ScreenKeyboardLayout {
-    let shell = crate::ShellFrameLayout::new(bounds, None, context);
+    let shell = crate::ShellFrameLayout::new(bounds, None);
     let top = shell.main.y.saturating_sub(bounds.y);
     let height = (bounds.height / 2).min(bounds.height.saturating_sub(top + 8));
     let usable = bounds.width >= 60 && height >= 7;

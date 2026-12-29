@@ -52,10 +52,7 @@ pub struct AutoAdminLayout {
 /// Receives the full Shell bounds so drawing, hit testing and PTY sizing all
 /// reserve the header and window bar, even immediately after a resize.
 pub fn auto_admin_layout(bounds: Rect, model: &AutoAdminViewModel) -> AutoAdminLayout {
-    auto_admin_layout_in(
-        crate::ShellFrameLayout::new(bounds, None, &RenderContext::default()).main,
-        model,
-    )
+    auto_admin_layout_in(crate::ShellFrameLayout::new(bounds, None).main, model)
 }
 
 /// The compositor reserves the keyboard before laying out the real AA dialog.
@@ -64,7 +61,7 @@ pub fn auto_admin_layout_in(main: Rect, model: &AutoAdminViewModel) -> AutoAdmin
 }
 
 pub fn auto_admin_max_scroll(bounds: Rect, model: &AutoAdminViewModel) -> u16 {
-    let main = crate::ShellFrameLayout::new(bounds, None, &RenderContext::default()).main;
+    let main = crate::ShellFrameLayout::new(bounds, None).main;
     auto_admin_max_scroll_in(main, model)
 }
 
@@ -287,7 +284,7 @@ pub fn render_auto_admin(
     model: &AutoAdminViewModel,
     context: &RenderContext,
 ) {
-    let main = crate::ShellFrameLayout::new(bounds, None, context).main;
+    let main = crate::ShellFrameLayout::new(bounds, None).main;
     render_auto_admin_in(frame, bounds, main, model, context);
 }
 

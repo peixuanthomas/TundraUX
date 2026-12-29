@@ -36,7 +36,7 @@ fn row(terminal: &Terminal<TestBackend>, y: u16) -> String {
 fn header_keeps_help_and_back_without_a_tasks_entry() {
     let model = chrome(120, 40);
     let context = RenderContext::default();
-    let layout = ShellFrameLayout::new(Rect::new(0, 0, 120, 40), None, &context)
+    let layout = ShellFrameLayout::new(Rect::new(0, 0, 120, 40), None)
         .with_back_button(true, None)
         .with_help_button(true);
     assert!(layout.help_button.unwrap().right() < layout.back_button.unwrap().x);
@@ -58,7 +58,6 @@ fn render(
     let layout = ShellFrameLayout::new(
         Rect::new(0, 0, width, height),
         model.status.time_button_label.as_deref(),
-        context,
     )
     .with_back_button(true, None);
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -132,17 +131,10 @@ fn compact_notice_shows_the_shared_terminal_minimum_in_both_languages() {
     }
 }
 #[test]
-fn page_transition_keeps_main_chrome_pixels_and_hit_regions_fixed() {
+fn advancing_the_frame_clock_keeps_chrome_and_hit_regions_fixed() {
     let idle = RenderContext::default();
     let mut moving = idle.clone();
-    moving.transitions.screen = Some(MotionTransition {
-        kind: MotionTransitionKind::Page,
-        direction: MotionDirection::Entering,
-        progress: 100,
-        phase_progress: 100,
-        active: true,
-        next_redraw_in: std::time::Duration::from_millis(16),
-    });
+    moving.motion.now = std::time::Duration::from_millis(16);
     let model = chrome(80, 24);
     let (before, base) = render(&model, &idle);
     let (during, shifted) = render(&model, &moving);
@@ -162,7 +154,7 @@ fn editor_screen_content_uses_the_shared_main_without_erasing_shell_chrome() {
     let context = RenderContext::default();
     let editor = EditorViewModel::source("sample.txt", "editor content marker");
     let content = &editor;
-    let layout = ShellFrameLayout::new(Rect::new(0, 0, 80, 24), Some("09:30"), &context);
+    let layout = ShellFrameLayout::new(Rect::new(0, 0, 80, 24), Some("09:30"));
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal
         .draw(|frame| {
@@ -193,9 +185,7 @@ fn assert_page_leaves_shell_chrome_untouched(content: &dyn ScreenContent) {
                 .draw(|frame| {
                     let layout = ShellFrameLayout::new(
                         frame.area(),
-                        model.status.time_button_label.as_deref(),
-                        &context,
-                    );
+                        model.status.time_button_label.as_deref());
                     render_shell_chrome(frame, &layout, &model, &context);
                     let before = frame.buffer_mut().clone();
                     let template = TemplateLayout::new(layout);
@@ -377,7 +367,7 @@ fn header_navigation_stays_separate_from_keyboard_content() {
     for size in [(108, 20), (140, 40)] {
         let model = chrome(size.0, size.1);
         let context = RenderContext::default();
-        let layout = ShellFrameLayout::new(Rect::new(0, 0, size.0, size.1), None, &context)
+        let layout = ShellFrameLayout::new(Rect::new(0, 0, size.0, size.1), None)
             .with_help_button(true)
             .with_back_button(true, Some(workspace_protocol::BackAction::PreviousLocation));
         assert!(layout.help_button.unwrap().right() <= layout.back_button.unwrap().x);
@@ -419,7 +409,6 @@ fn single_line_bars_leave_the_full_main_and_keep_control_regions_separate() {
             let layout = ShellFrameLayout::new(
                 Rect::new(0, 0, width, height),
                 model.status.time_button_label.as_deref(),
-                &context,
             )
             .with_help_button(true)
             .with_back_button(true, Some(action));
@@ -463,8 +452,7 @@ fn single_line_bars_leave_the_full_main_and_keep_control_regions_separate() {
 fn keyboard_entry_uses_the_bottom_right_until_the_panel_opens() {
     for (width, height) in [(108, 20), (120, 36), (180, 50)] {
         let bounds = Rect::new(0, 0, width, height);
-        let context = RenderContext::default();
-        let layout = ShellFrameLayout::new(bounds, Some("09:30"), &context)
+        let layout = ShellFrameLayout::new(bounds, Some("09:30"))
             .with_help_button(true)
             .with_keyboard_launcher(true);
         let launcher = layout.keyboard_launcher.unwrap();
@@ -517,7 +505,6 @@ fn window_bar_gives_the_keyboard_entry_its_share_of_the_bottom_row() {
             let original = ShellFrameLayout::new(
                 Rect::new(0, 0, width, height),
                 model.status.time_button_label.as_deref(),
-                &context,
             )
             .with_help_button(true)
             .with_back_button(true, None)

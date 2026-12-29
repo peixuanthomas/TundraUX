@@ -74,7 +74,7 @@ fn workspace_actions_stay_separate_from_search_list_and_details() {
             let mut context =
                 RenderContext::from_theme(&theme, Default::default(), Default::default());
             context.buttons = Some(ButtonFrame::new(None, None, &theme));
-            let main = ShellFrameLayout::new(Rect::new(0, 0, width, height), None, &context).main;
+            let main = ShellFrameLayout::new(Rect::new(0, 0, width, height), None).main;
             let layout = management_layout(main, &model);
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             terminal
@@ -177,7 +177,7 @@ fn workspace_wraps_long_action_labels_without_losing_their_shortcuts() {
         model.actions[6].0 = label.into();
         let theme = TundraTheme::default_dark();
         let context = RenderContext::from_theme(&theme, Default::default(), Default::default());
-        let main = ShellFrameLayout::new(Rect::new(0, 0, 108, 20), None, &context).main;
+        let main = ShellFrameLayout::new(Rect::new(0, 0, 108, 20), None).main;
         let layout = management_layout(main, &model);
         let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
         terminal

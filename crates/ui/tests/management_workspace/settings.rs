@@ -1407,12 +1407,7 @@ fn animation_form_shows_nine_fields_and_shared_actions_at_supported_sizes() {
             );
             form.columns = 3;
             model.animation_editor = Some(form);
-            let area = ui::ShellFrameLayout::new(
-                Rect::new(0, 0, width, height),
-                None,
-                &ui::RenderContext::default(),
-            )
-            .main;
+            let area = ui::ShellFrameLayout::new(Rect::new(0, 0, width, height), None).main;
             let layout = settings_layout(area, &model);
             let editor = layout.animation_editor.as_ref().unwrap();
             assert_eq!(editor.form.intersection(area), editor.form);
@@ -1561,7 +1556,7 @@ fn settings_groups_use_titles_and_spacing_without_page_or_group_frames() {
     for (width, height) in [(108, 20), (120, 36), (180, 50)] {
         let model = sample_model();
         let context = ui::RenderContext::default();
-        let main = ui::ShellFrameLayout::new(Rect::new(0, 0, width, height), None, &context).main;
+        let main = ui::ShellFrameLayout::new(Rect::new(0, 0, width, height), None).main;
         let layout = settings_layout(main, &model);
         assert_eq!(layout.main, main);
         assert_eq!(
@@ -1621,12 +1616,7 @@ fn long_chinese_setting_groups_scroll_without_moving_titles_onto_control_rows() 
             })
             .collect();
         let theme = TundraTheme::default();
-        let main = ui::ShellFrameLayout::new(
-            Rect::new(0, 0, width, height),
-            None,
-            &ui::RenderContext::default(),
-        )
-        .main;
+        let main = ui::ShellFrameLayout::new(Rect::new(0, 0, width, height), None).main;
         let max_scroll = settings_layout(main, &model).max_scroll_offset;
         assert!(max_scroll > 0);
         for offset in [0, 1, max_scroll] {

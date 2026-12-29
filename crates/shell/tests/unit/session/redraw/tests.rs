@@ -103,10 +103,6 @@ fn all_shell_identity_changes_redraw_immediately_without_transitions() {
         scheduler.observe(origin, changed, false);
 
         assert!(scheduler.is_due(origin));
-        assert_eq!(
-            scheduler.transitions(origin),
-            ui::MotionTransitions::default()
-        );
         scheduler.did_draw(origin);
         assert!(!scheduler.is_due(origin + FRAME_INTERVAL));
     }

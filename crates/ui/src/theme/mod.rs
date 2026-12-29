@@ -16,13 +16,6 @@ pub fn animation_frame_delay(elapsed: Duration) -> Duration {
     ANIMATION_FRAME_INTERVAL - Duration::from_nanos(phase_ns as u64)
 }
 
-/// Shared compact spacing for page compositions.
-pub struct SpringStyle;
-impl SpringStyle {
-    pub const CARD_GAP: u16 = 1;
-    pub const PAGE_INSET: u16 = 1;
-}
-
 /// Terminal colour fidelity detected by the shell.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ColorCapability {
@@ -323,7 +316,6 @@ impl MotionFrame {
 pub struct MotionTimings;
 
 impl MotionTimings {
-    pub const FOCUS: Duration = Duration::from_millis(120);
     pub const POPOVER: Duration = Duration::from_millis(120);
     pub const DIALOG: Duration = Duration::from_millis(180);
     pub const PAGE: Duration = Duration::from_millis(160);
@@ -354,225 +346,6 @@ pub enum MotionOverlayKind {
     Dialog,
     Popover,
     Toast,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MotionOverlayIdentity<'a> {
-    pub kind: MotionOverlayKind,
-    pub id: &'a str,
-}
-
-/// Stable identities observed by the shell around a state change. Overlay
-/// identities retain their semantic type so a popover never inherits dialog
-/// timing merely because both happen to be overlays.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct MotionIdentity<'a> {
-    pub screen: Option<&'a str>,
-    pub focus: Option<&'a str>,
-    pub overlay: Option<MotionOverlayIdentity<'a>>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MotionTransitionKind {
-    Page,
-    Focus,
-    Dialog,
-    Popover,
-    Toast,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MotionDirection {
-    Entering,
-    Exiting,
-    Replacing,
-}
-
-/// A render-ready transition. `progress` is the visible amount in thousandths:
-/// entering/replacing transitions advance from 0 to 1000 and exits recede from
-/// 1000 to 0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MotionTransition {
-    pub kind: MotionTransitionKind,
-    pub direction: MotionDirection,
-    pub progress: u16,
-    /// Progress through this transition's own interval, independent of the
-    /// visible value's start and target range.
-    pub phase_progress: u16,
-    pub active: bool,
-    pub next_redraw_in: Duration,
-}
-
-impl MotionTransition {
-    pub const fn interaction_ready(self) -> bool {
-        true
-    }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct MotionTransitions {
-    pub screen: Option<MotionTransition>,
-    pub focus: Option<MotionTransition>,
-    pub overlay: Option<MotionTransition>,
-}
-
-/// Pure redraw decision for one transition interval. The caller owns the
-/// change timestamp, so interruption and reversal restart deterministically
-/// without a hidden clock.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct MotionSchedule {
-    pub screen_transition: bool,
-    pub focus_transition: bool,
-    pub overlay_transition: bool,
-    pub active: bool,
-    pub next_redraw_in: Duration,
-    pub transitions: MotionTransitions,
-}
-
-pub fn schedule_motion(
-    prior: MotionIdentity<'_>,
-    current: MotionIdentity<'_>,
-    changed_at: Duration,
-    frame: MotionFrame,
-) -> MotionSchedule {
-    if frame.reduced_motion {
-        return MotionSchedule::default();
-    }
-    let screen = (prior.screen != current.screen).then(|| {
-        schedule_motion_range(
-            MotionTransitionKind::Page,
-            MotionDirection::Replacing,
-            0,
-            1_000,
-            changed_at,
-            frame,
-        )
-    });
-    let focus = (prior.focus != current.focus).then(|| {
-        schedule_motion_range(
-            MotionTransitionKind::Focus,
-            MotionDirection::Replacing,
-            0,
-            1_000,
-            changed_at,
-            frame,
-        )
-    });
-    let overlay = (prior.overlay != current.overlay).then(|| {
-        let (overlay, direction) = match (prior.overlay, current.overlay) {
-            (None, Some(current)) => (current, MotionDirection::Entering),
-            (Some(prior), None) => (prior, MotionDirection::Exiting),
-            (Some(_), Some(current)) => (current, MotionDirection::Replacing),
-            (None, None) => unreachable!("unchanged overlays do not schedule motion"),
-        };
-        schedule_motion_range(
-            match overlay.kind {
-                MotionOverlayKind::Dialog => MotionTransitionKind::Dialog,
-                MotionOverlayKind::Popover => MotionTransitionKind::Popover,
-                MotionOverlayKind::Toast => MotionTransitionKind::Toast,
-            },
-            direction,
-            if matches!(direction, MotionDirection::Exiting) {
-                1_000
-            } else {
-                0
-            },
-            if matches!(direction, MotionDirection::Exiting) {
-                0
-            } else {
-                1_000
-            },
-            changed_at,
-            frame,
-        )
-    });
-    let transitions = MotionTransitions {
-        screen,
-        focus,
-        overlay,
-    };
-    let screen_transition = screen.is_some_and(|transition| transition.active);
-    let focus_transition = focus.is_some_and(|transition| transition.active);
-    let overlay_transition = overlay.is_some_and(|transition| transition.active);
-    let active = screen_transition || focus_transition || overlay_transition;
-    let next_redraw_in = [screen, focus, overlay]
-        .into_iter()
-        .flatten()
-        .filter(|transition| transition.active)
-        .map(|transition| transition.next_redraw_in)
-        .min()
-        .unwrap_or(Duration::ZERO);
-    MotionSchedule {
-        screen_transition,
-        focus_transition,
-        overlay_transition,
-        active,
-        next_redraw_in,
-        transitions,
-    }
-}
-
-pub fn schedule_motion_range(
-    kind: MotionTransitionKind,
-    direction: MotionDirection,
-    start_progress: u16,
-    target_progress: u16,
-    changed_at: Duration,
-    frame: MotionFrame,
-) -> MotionTransition {
-    if frame.reduced_motion {
-        return MotionTransition {
-            kind,
-            direction,
-            progress: target_progress.min(1_000),
-            phase_progress: 1_000,
-            active: false,
-            next_redraw_in: Duration::ZERO,
-        };
-    }
-    let full_duration = MotionTimings::resolve(
-        frame,
-        match (kind, direction) {
-            (MotionTransitionKind::Page, _) => MotionTimings::PAGE,
-            (MotionTransitionKind::Focus, _) => MotionTimings::FOCUS,
-            (MotionTransitionKind::Dialog, _) => MotionTimings::DIALOG,
-            (MotionTransitionKind::Popover, _) => MotionTimings::POPOVER,
-            (MotionTransitionKind::Toast, MotionDirection::Exiting) => MotionTimings::TOAST_EXIT,
-            (MotionTransitionKind::Toast, _) => MotionTimings::TOAST_ENTER,
-        },
-    );
-    let distance = start_progress.abs_diff(target_progress);
-    let duration = full_duration.mul_f64(f64::from(distance) / 1_000.0);
-    let elapsed = frame.now.saturating_sub(changed_at);
-    let active = elapsed < duration;
-    let normalized = if duration.is_zero() {
-        1_000
-    } else {
-        (elapsed.as_millis().saturating_mul(1_000) / duration.as_millis().max(1)).min(1_000) as u16
-    };
-    let phase_progress =
-        crate::ease_in_out_cruise(normalized).min(if active { 999 } else { 1_000 });
-    let progress = interpolate_progress(start_progress, target_progress, phase_progress);
-    MotionTransition {
-        kind,
-        direction,
-        progress,
-        phase_progress,
-        active,
-        next_redraw_in: if active {
-            duration
-                .saturating_sub(elapsed)
-                .min(ANIMATION_FRAME_INTERVAL)
-        } else {
-            Duration::ZERO
-        },
-    }
-}
-
-fn interpolate_progress(start: u16, target: u16, phase: u16) -> u16 {
-    let start = i32::from(start.min(1_000));
-    let delta = i32::from(target.min(1_000)) - start;
-    (start + delta * i32::from(phase.min(1_000)) / 1_000).clamp(0, 1_000) as u16
 }
 
 impl FrostMotion {
@@ -631,19 +404,6 @@ impl FrostMotion {
     }
 }
 
-/// Cubic easing in thousandths, avoiding floating point and preserving stable
-/// visual tests across platforms.
-pub const fn ease_out_cubic(value: u16) -> u16 {
-    let inverse = 1_000_u32.saturating_sub(value as u32);
-    let cubed = inverse.saturating_mul(inverse).saturating_mul(inverse) / 1_000_000;
-    1_000_u16.saturating_sub(cubed as u16)
-}
-
-pub const fn ease_in_cubic(value: u16) -> u16 {
-    let value = value as u32;
-    (value.saturating_mul(value).saturating_mul(value) / 1_000_000) as u16
-}
-
 /// State used by new components. It maps directly to the legacy
 /// `ComponentState` but names `pressed` rather than an implementation detail.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -661,7 +421,6 @@ pub struct RenderContext {
     pub buttons: Option<crate::components::ButtonFrame>,
     pub theme: ThemeTokens,
     pub motion: MotionFrame,
-    pub transitions: MotionTransitions,
     pub capabilities: RenderCapabilities,
 }
 
@@ -687,89 +446,8 @@ impl RenderContext {
             theme: theme.tokens().for_capability(capabilities.color),
             buttons: theme.buttons.clone(),
             motion,
-            transitions: MotionTransitions::default(),
             capabilities,
         }
-    }
-
-    pub fn from_theme_with_transitions(
-        theme: &TundraTheme,
-        motion: MotionFrame,
-        transitions: MotionTransitions,
-        capabilities: RenderCapabilities,
-    ) -> Self {
-        let mut context = Self::from_theme(theme, motion, capabilities);
-        context.transitions = transitions;
-        context.apply_transition_colors();
-        context
-    }
-
-    /// Light transitions preserve the same content and hit-test geometry.
-    pub fn page_area(&self, area: ratatui::layout::Rect) -> ratatui::layout::Rect {
-        area
-    }
-
-    pub fn overlay_interaction_ready(&self) -> bool {
-        self.transitions
-            .overlay
-            .is_none_or(MotionTransition::interaction_ready)
-    }
-
-    fn apply_transition_colors(&mut self) {
-        if self.capabilities.color == ColorCapability::Ansi {
-            return;
-        }
-        let Some(transition) = self
-            .transitions
-            .overlay
-            .filter(|transition| {
-                transition.active && transition.direction != MotionDirection::Exiting
-            })
-            .or_else(|| {
-                self.transitions
-                    .focus
-                    .filter(|transition| transition.active)
-            })
-        else {
-            return;
-        };
-        let progress = if matches!(
-            transition.kind,
-            MotionTransitionKind::Focus | MotionTransitionKind::Page
-        ) || matches!(transition.direction, MotionDirection::Replacing)
-        {
-            transition.phase_progress
-        } else {
-            transition.progress
-        };
-        self.theme.border = interpolate_color(self.theme.canvas, self.theme.border, progress);
-        self.theme.focus = interpolate_color(self.theme.border, self.theme.focus, progress);
-        if !matches!(transition.kind, MotionTransitionKind::Focus) {
-            self.theme.raised = interpolate_color(self.theme.surface, self.theme.raised, progress);
-            self.theme.accent_strong =
-                interpolate_color(self.theme.border, self.theme.accent_strong, progress);
-        }
-    }
-
-    /// Convenience boundary for hosts that persist a Full/Reduced preference
-    /// outside the UI crate. Keeping this as a boolean avoids making the UI
-    /// depend directly on the storage format.
-    pub fn from_theme_with_motion_preference(
-        theme: &TundraTheme,
-        now: Duration,
-        reduced_motion: bool,
-        capabilities: RenderCapabilities,
-    ) -> Self {
-        Self::from_theme(
-            theme,
-            MotionFrame {
-                now,
-                delta: Duration::ZERO,
-                reduced_motion,
-                animation_speed_percent: 100,
-            },
-            capabilities,
-        )
     }
 
     /// Compatibility theme derived exclusively from this frame's resolved

@@ -3,21 +3,9 @@ use crate::session::*;
 impl ShellSession {
     pub(in crate::session) fn refresh_hit_map(&mut self) {
         let _language = i18n::enter_snapshot(self.language.clone());
-        self.refresh_hit_map_with_motion(ui::MotionTransitions::default());
-    }
-
-    pub(in crate::session) fn refresh_hit_map_with_motion(
-        &mut self,
-        motion: ui::MotionTransitions,
-    ) {
-        let context = ui::RenderContext {
-            transitions: motion,
-            ..ui::RenderContext::default()
-        };
         let bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        let layout =
-            self.shell_frame_layout(bounds, self.status_time_button_label().as_deref(), &context);
-        self.refresh_hit_map_with_frame_layout(motion, self.input_keyboard_content_layout(layout));
+        let layout = self.shell_frame_layout(bounds, self.status_time_button_label().as_deref());
+        self.refresh_hit_map_with_frame_layout(self.input_keyboard_content_layout(layout));
     }
 
     pub(in crate::session) fn shell_layout_for(&self, bounds: Rect) -> ui::ShellLayout {
@@ -30,17 +18,14 @@ impl ShellSession {
                 layout.bounds == bounds && layout.has_chrome() == self.shell_chrome_visible()
             })
             .unwrap_or_else(|| {
-                self.input_keyboard_content_layout(self.shell_frame_layout(
-                    bounds,
-                    self.status_time_button_label().as_deref(),
-                    &ui::RenderContext::default(),
-                ))
+                self.input_keyboard_content_layout(
+                    self.shell_frame_layout(bounds, self.status_time_button_label().as_deref()),
+                )
             })
     }
 
     pub(in crate::session) fn refresh_hit_map_with_frame_layout(
         &mut self,
-        motion: ui::MotionTransitions,
         layout: ui::ShellFrameLayout,
     ) {
         if self.pages.common.selected_id() != Some(self.active_page_id()) {
@@ -95,7 +80,6 @@ impl ShellSession {
             })
         });
         self.refresh_frame_inputs(
-            motion,
             &ui::TemplateLayout::new(layout),
             content,
             notification.as_ref(),
@@ -105,7 +89,6 @@ impl ShellSession {
 
     pub(in crate::session) fn refresh_frame_inputs(
         &mut self,
-        motion: ui::MotionTransitions,
         layout: &ui::TemplateLayout,
         content: ui::ContentArea<'_>,
         notification: Option<&ui::NotificationViewModel>,
@@ -116,12 +99,6 @@ impl ShellSession {
         }
         self.synchronize_overlay_focus();
         self.frame_layout = Some(**layout);
-        self.overlay_interaction_ready = overlay.is_none_or(|overlay| overlay.target.is_none())
-            || ui::RenderContext {
-                transitions: motion,
-                ..ui::RenderContext::default()
-            }
-            .overlay_interaction_ready();
         self.hit_map_generation = self.hit_map_generation.saturating_add(1);
         self.hit_map = build_shell_hit_map(self, layout, content, notification, overlay);
         if let ui::ContentArea::Grid(model) = content
@@ -156,8 +133,7 @@ impl ShellSession {
         content: ui::ContentArea<'_>,
         overlay: Option<&ShellOverlayDescriptor>,
     ) -> Vec<ShellComponent> {
-        if self.overlay_interaction_ready
-            && let Some(overlay) = overlay
+        if let Some(overlay) = overlay
             && overlay.target.is_some()
         {
             return overlay.focus_order();

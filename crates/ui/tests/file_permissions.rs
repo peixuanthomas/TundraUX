@@ -37,7 +37,7 @@ fn permission_titles_and_painted_checkboxes_share_columns_in_both_matrices() {
             };
             let theme = TundraTheme::default_dark();
             let context = RenderContext::from_theme(&theme, Default::default(), Default::default());
-            let main = ShellFrameLayout::new(Rect::new(0, 0, width, height), None, &context).main;
+            let main = ShellFrameLayout::new(Rect::new(0, 0, width, height), None).main;
             let initial = management_layout(main, &model);
             let total_rows = initial
                 .field_ranges

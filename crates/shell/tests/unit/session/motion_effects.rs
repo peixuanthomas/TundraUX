@@ -1151,11 +1151,11 @@ fn stale_base_screen_or_bounds_falls_back_to_immediate_close() {
     );
     while state.notification_dismiss_active_modal_without_response() {}
     let mut motion = ShellMotionEffects {
-        base_snapshot: Some(BaseFrameSnapshot {
+        live_base: Arc::new(Mutex::new(Some(BaseFrameSnapshot {
             screen: ShellScreen::Settings,
             bounds: Rect::new(0, 0, 80, 24),
             cells: vec![(Position::new(1, 1), Cell::new("N"))].into(),
-        }),
+        }))),
         bounds: Some(Rect::new(0, 0, 120, 40)),
         screen: Some(state.content_screen()),
         ..ShellMotionEffects::default()
@@ -1191,7 +1191,7 @@ fn phased_capture_reveals_current_underlay_without_rewinding_chrome() {
     state.refresh_hit_map();
     let area = overlay_area(&state).unwrap();
     let mut motion = ShellMotionEffects::default();
-    let layout = ui::ShellFrameLayout::new(full, None, &ui::RenderContext::default());
+    let layout = ui::ShellFrameLayout::new(full, None);
     motion.update_layout(&state, &layout, false);
     let mut frame = Buffer::filled(full, Cell::new("B"));
     motion.capture_base(&frame, &state);
@@ -1264,7 +1264,7 @@ fn snapshot_exit_protects_wide_glyphs_overlapping_image_cells() {
 #[test]
 fn shell_modal_outgoing_keeps_its_capture_phase_until_finished() {
     let full = Rect::new(0, 0, 120, 40);
-    let layout = ui::ShellFrameLayout::new(full, None, &ui::RenderContext::default());
+    let layout = ui::ShellFrameLayout::new(full, None);
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
     while state.notification_dismiss_active_modal_without_response() {}
     state.notify_modal("Modal", "Outgoing", ui::NotificationTone::Info, Vec::new());
@@ -1295,7 +1295,7 @@ fn page_overlay_covered_by_shell_modal(
     screen: ShellScreen,
 ) -> (ShellSession, ShellMotionEffects, ui::ShellFrameLayout) {
     let full = Rect::new(0, 0, 120, 40);
-    let layout = ui::ShellFrameLayout::new(full, None, &ui::RenderContext::default());
+    let layout = ui::ShellFrameLayout::new(full, None);
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
         (120, 40),
@@ -1422,7 +1422,7 @@ fn changing_pages_cancels_old_outgoing_cells_but_keeps_new_page_entry() {
     state.refresh_hit_map();
     motion.update_layout(&state, &layout, false);
     assert!(motion.active_visual_outgoing.is_none());
-    assert!(motion.base_snapshot.is_none());
+    assert!(motion.live_base.lock().unwrap().is_none());
     assert!(motion.overlay_snapshot.is_none());
     let mut actual = Buffer::filled(layout.bounds, Cell::new("N"));
     let mut expected = actual.clone();

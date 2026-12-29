@@ -134,13 +134,8 @@ mod tests {
     fn rendering_and_hit_testing_share_one_layout_until_resize() {
         let context = RenderContext::default();
         let clock = ClockViewModel::new("12:00");
-        let layout = |width| {
-            TemplateLayout::new(ShellFrameLayout::new(
-                Rect::new(0, 0, width, 36),
-                None,
-                &context,
-            ))
-        };
+        let layout =
+            |width| TemplateLayout::new(ShellFrameLayout::new(Rect::new(0, 0, width, 36), None));
         let page = layout(120);
         assert!(page.clock.get().is_none());
         let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();

@@ -1149,7 +1149,6 @@ fn layout(screen: &vt100::Screen, collapsed: bool) -> ui::ScreenKeyboardLayout {
             Rect::new(0, 0, cols, rows),
             collapsed,
             if collapsed { 0 } else { 1_000 },
-            &ui::RenderContext::default(),
             Default::default(),
         )
     } else {

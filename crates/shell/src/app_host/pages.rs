@@ -318,7 +318,7 @@ impl AppHost<Pages> {
                 )
                 .0
         };
-        synchronize_motion_hit_map_after_input(
+        synchronize_hit_map_after_input(
             &mut self.view.state,
             &mut self.redraw,
             before,
@@ -511,11 +511,10 @@ impl AppHost<Pages> {
     }
 
     fn render_context(&self, now: Instant) -> ui::RenderContext {
-        ui::RenderContext::from_theme_with_transitions(
+        ui::RenderContext::from_theme(
             &self.view.theme,
             self.redraw
                 .frame(now, animation_speed_percent(&self.view.state)),
-            self.redraw.transitions(now),
             self.view.state.render_capabilities(),
         )
     }

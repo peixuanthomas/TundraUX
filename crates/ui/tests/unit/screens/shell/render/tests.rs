@@ -46,7 +46,7 @@ fn status_message_uses_shared_hover_pressed_and_keyboard_colors() {
     let mut theme = TundraTheme::default_dark();
     theme.accent_color = Color::Rgb(30, 120, 200);
     let context = RenderContext::from_theme(&theme, Default::default(), Default::default());
-    let layout = ShellFrameLayout::new(Rect::new(0, 0, 80, 24), Some("12:00"), &context);
+    let layout = ShellFrameLayout::new(Rect::new(0, 0, 80, 24), Some("12:00"));
     let message = layout.status_message.unwrap();
     let region = ButtonRegion {
         id: "shell.status".into(),
@@ -127,10 +127,9 @@ fn status_message_uses_shared_hover_pressed_and_keyboard_colors() {
 
 #[test]
 fn clock_sits_between_help_and_back_and_help_hides_in_compact() {
-    use crate::{RenderContext, ShellFrameLayout};
+    use crate::ShellFrameLayout;
     use ratatui::layout::Rect;
-    let context = RenderContext::default();
-    let layout = ShellFrameLayout::new(Rect::new(0, 0, 80, 24), Some("12:00"), &context)
+    let layout = ShellFrameLayout::new(Rect::new(0, 0, 80, 24), Some("12:00"))
         .with_back_button(true, None)
         .with_help_button(true);
     let back = layout.back_button.unwrap();
@@ -140,8 +139,7 @@ fn clock_sits_between_help_and_back_and_help_hides_in_compact() {
     assert_eq!(time.right() + 1, back.x);
     assert_eq!(help.y, time.y);
     assert_eq!(time.y, back.y);
-    let compact =
-        ShellFrameLayout::new(Rect::new(0, 0, 40, 10), None, &context).with_help_button(true);
+    let compact = ShellFrameLayout::new(Rect::new(0, 0, 40, 10), None).with_help_button(true);
     assert!(compact.help_button.is_none());
 }
 

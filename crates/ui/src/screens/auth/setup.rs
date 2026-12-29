@@ -35,7 +35,6 @@ pub fn setup_render_context(model: &SetupViewModel, context: &RenderContext) -> 
         .with_border_shape(shape);
     let mut preview = RenderContext::from_theme(&theme, context.motion, capabilities);
     preview.buttons = context.buttons.clone();
-    preview.transitions = context.transitions;
     preview
 }
 

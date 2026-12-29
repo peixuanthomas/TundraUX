@@ -180,12 +180,8 @@ impl ShellSession {
 
     pub(in crate::session) fn script_main_area(&self) -> Rect {
         let bounds = Rect::new(0, 0, self.terminal_size.0, self.terminal_size.1);
-        self.input_keyboard_content_layout(self.shell_frame_layout(
-            bounds,
-            None,
-            &ui::RenderContext::default(),
-        ))
-        .main
+        self.input_keyboard_content_layout(self.shell_frame_layout(bounds, None))
+            .main
     }
 
     pub(in crate::session) fn editor_content_area(&self, main: Rect) -> Rect {

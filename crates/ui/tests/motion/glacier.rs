@@ -7,99 +7,9 @@ use ui::components::{
     ToastTone,
 };
 use ui::{
-    FrostMotion, MotionDirection, MotionFrame, MotionIdentity, MotionOverlayIdentity,
-    MotionOverlayKind, MotionTimings, MotionTransitionKind, MouseEvent, RenderCapabilities,
-    RenderContext, TundraTheme, schedule_motion, schedule_motion_range,
+    FrostMotion, MotionFrame, MotionTimings, MouseEvent, RenderCapabilities, RenderContext,
+    TundraTheme,
 };
-
-#[test]
-fn pure_motion_schedule_covers_start_mid_end_interruption_reversal_and_idle() {
-    let home = MotionIdentity {
-        screen: Some("home"),
-        focus: Some("a"),
-        overlay: None,
-    };
-    let settings = MotionIdentity {
-        screen: Some("settings"),
-        focus: Some("b"),
-        overlay: Some(MotionOverlayIdentity {
-            kind: MotionOverlayKind::Dialog,
-            id: "dialog",
-        }),
-    };
-    let frame = |millis| MotionFrame {
-        now: Duration::from_millis(millis),
-        delta: Duration::ZERO,
-        reduced_motion: false,
-        animation_speed_percent: 100,
-    };
-    let start = schedule_motion(home, settings, Duration::from_millis(10), frame(10));
-    assert!(
-        start.active
-            && start.screen_transition
-            && start.focus_transition
-            && start.overlay_transition
-    );
-    assert_eq!(start.next_redraw_in, ui::ANIMATION_FRAME_INTERVAL);
-    let dialog_start = start.transitions.overlay.expect("dialog transition");
-    assert_eq!(dialog_start.kind, MotionTransitionKind::Dialog);
-    assert_eq!(dialog_start.direction, MotionDirection::Entering);
-    assert_eq!(dialog_start.progress, 0);
-    let dialog_mid = schedule_motion(home, settings, Duration::from_millis(10), frame(100))
-        .transitions
-        .overlay
-        .expect("mid dialog transition");
-    assert!(dialog_mid.active && dialog_mid.progress > 0 && dialog_mid.progress < 1_000);
-    let dialog_final = schedule_motion(home, settings, Duration::from_millis(10), frame(190))
-        .transitions
-        .overlay
-        .expect("final dialog transition");
-    assert!(!dialog_final.active);
-    assert_eq!(dialog_final.progress, 1_000);
-    assert!(!schedule_motion(home, settings, Duration::from_millis(10), frame(231)).active);
-    assert!(
-        schedule_motion(settings, home, Duration::from_millis(120), frame(120)).active,
-        "interruption/reversal restarts from its supplied change time"
-    );
-    assert!(!schedule_motion(home, home, Duration::ZERO, frame(1)).active);
-    assert_eq!(
-        schedule_motion(
-            home,
-            settings,
-            Duration::ZERO,
-            MotionFrame::reduced(Duration::ZERO)
-        ),
-        Default::default()
-    );
-
-    let popover = MotionIdentity {
-        overlay: Some(MotionOverlayIdentity {
-            kind: MotionOverlayKind::Popover,
-            id: "menu",
-        }),
-        ..home
-    };
-    let popover_start = schedule_motion(home, popover, Duration::ZERO, frame(0))
-        .transitions
-        .overlay
-        .expect("popover enter");
-    assert_eq!(popover_start.kind, MotionTransitionKind::Popover);
-    assert!(popover_start.active);
-    assert!(
-        !schedule_motion(home, popover, Duration::ZERO, frame(160))
-            .transitions
-            .overlay
-            .expect("popover final")
-            .active
-    );
-
-    let reversed = schedule_motion(popover, home, Duration::from_millis(80), frame(80))
-        .transitions
-        .overlay
-        .expect("popover reversal");
-    assert_eq!(reversed.direction, MotionDirection::Exiting);
-    assert_eq!(reversed.progress, 1_000);
-}
 
 #[test]
 fn busy_label_sweeps_whole_glyphs_and_honors_speed_color_and_reduced_motion() {
@@ -158,89 +68,6 @@ fn toast_uses_fixed_geometry_and_semantic_edges_from_the_first_frame() {
 }
 
 #[test]
-fn ranged_motion_is_continuous_and_overlay_exit_projection_is_endpoint_neutral() {
-    let frame = |millis| MotionFrame {
-        now: Duration::from_millis(millis),
-        delta: Duration::ZERO,
-        reduced_motion: false,
-        animation_speed_percent: 100,
-    };
-    for kind in [
-        MotionTransitionKind::Page,
-        MotionTransitionKind::Focus,
-        MotionTransitionKind::Dialog,
-        MotionTransitionKind::Popover,
-    ] {
-        let entering = schedule_motion_range(
-            kind,
-            MotionDirection::Entering,
-            0,
-            1_000,
-            Duration::ZERO,
-            frame(60),
-        );
-        let reversed = schedule_motion_range(
-            kind,
-            MotionDirection::Exiting,
-            entering.progress,
-            0,
-            Duration::from_millis(60),
-            frame(60),
-        );
-        assert_eq!(reversed.progress, entering.progress, "{kind:?} jumped");
-        assert_eq!(reversed.phase_progress, 0);
-        let settled = schedule_motion_range(
-            kind,
-            MotionDirection::Exiting,
-            entering.progress,
-            0,
-            Duration::from_millis(60),
-            frame(500),
-        );
-        assert_eq!(settled.progress, 0);
-        assert_eq!(settled.phase_progress, 1_000);
-        assert!(!settled.active);
-        let reduced = schedule_motion_range(
-            kind,
-            MotionDirection::Exiting,
-            entering.progress,
-            0,
-            Duration::from_millis(60),
-            MotionFrame::reduced(Duration::from_millis(60)),
-        );
-        assert_eq!((reduced.progress, reduced.phase_progress), (0, 1_000));
-        assert!(!reduced.active);
-    }
-
-    let theme = TundraTheme::default();
-    let area = Rect::new(0, 0, 80, 24);
-    for kind in [MotionTransitionKind::Dialog, MotionTransitionKind::Popover] {
-        let context = |millis| {
-            let motion = schedule_motion_range(
-                kind,
-                MotionDirection::Exiting,
-                1_000,
-                0,
-                Duration::ZERO,
-                frame(millis),
-            );
-            RenderContext::from_theme_with_transitions(
-                &theme,
-                frame(millis),
-                ui::MotionTransitions {
-                    overlay: Some(motion),
-                    ..ui::MotionTransitions::default()
-                },
-                RenderCapabilities::default(),
-            )
-        };
-        assert_eq!(context(0).page_area(area), area);
-        assert_eq!(context(90).page_area(area), area);
-        assert_eq!(context(500).page_area(area), area);
-    }
-}
-
-#[test]
 fn animation_speed_scales_transition_duration_and_effect_delta() {
     let frame = |millis, speed| MotionFrame {
         now: Duration::from_millis(millis),
@@ -248,20 +75,10 @@ fn animation_speed_scales_transition_duration_and_effect_delta() {
         reduced_motion: false,
         animation_speed_percent: speed,
     };
-    let transition = |millis, speed| {
-        schedule_motion_range(
-            MotionTransitionKind::Page,
-            MotionDirection::Entering,
-            0,
-            1_000,
-            Duration::ZERO,
-            frame(millis, speed),
-        )
-    };
-
-    assert!(transition(110, 100).active);
-    assert!(!transition(110, 200).active);
-    assert!(transition(220, 50).active);
+    let toast = Toast::new("Saved", ToastTone::Success, frame(0, 100));
+    assert!(toast.requests_redraw(frame(110, 100)));
+    assert!(!toast.requests_redraw(frame(110, 200)));
+    assert!(toast.requests_redraw(frame(220, 50)));
     assert_eq!(
         MotionTimings::resolve(frame(0, 200), MotionTimings::PAGE),
         Duration::from_millis(80)
@@ -271,55 +88,6 @@ fn animation_speed_scales_transition_duration_and_effect_delta() {
         MotionFrame::reduced(Duration::ZERO).scaled_delta(),
         Duration::ZERO
     );
-}
-
-#[test]
-fn replacement_interaction_is_available_during_every_lifecycle_phase() {
-    let frame = |millis| MotionFrame {
-        now: Duration::from_millis(millis),
-        delta: Duration::ZERO,
-        reduced_motion: false,
-        animation_speed_percent: 100,
-    };
-    let start = schedule_motion_range(
-        MotionTransitionKind::Dialog,
-        MotionDirection::Replacing,
-        800,
-        1_000,
-        Duration::from_millis(10),
-        frame(10),
-    );
-    assert_eq!((start.progress, start.phase_progress), (800, 0));
-    assert!(start.interaction_ready());
-
-    let before = ui::MotionTransition {
-        phase_progress: 499,
-        ..start
-    };
-    let threshold = ui::MotionTransition {
-        phase_progress: 500,
-        ..start
-    };
-    assert!(before.interaction_ready());
-    assert!(threshold.interaction_ready());
-
-    let reduced = schedule_motion_range(
-        MotionTransitionKind::Dialog,
-        MotionDirection::Replacing,
-        800,
-        1_000,
-        Duration::from_millis(10),
-        MotionFrame::reduced(Duration::from_millis(10)),
-    );
-    assert!(!reduced.active);
-    assert!(reduced.interaction_ready());
-
-    let exiting = ui::MotionTransition {
-        direction: MotionDirection::Exiting,
-        phase_progress: 0,
-        ..start
-    };
-    assert!(exiting.interaction_ready());
 }
 
 #[test]
@@ -517,7 +285,7 @@ fn frost_motion_only_requests_redraw_while_active_and_respects_reduced_motion() 
         animation_speed_percent: 100,
     };
     let mut motion = FrostMotion::default();
-    motion.begin(start, MotionTimings::FOCUS);
+    motion.begin(start, MotionTimings::POPOVER);
     assert!(motion.requests_redraw(start));
     assert!(motion.progress(start, true) < 20);
 
@@ -547,10 +315,9 @@ fn frost_motion_only_requests_redraw_while_active_and_respects_reduced_motion() 
     assert!(!motion.requests_redraw(reduced));
     assert_eq!(motion.progress(reduced, true), 1_000);
 
-    let context = RenderContext::from_theme_with_motion_preference(
+    let context = RenderContext::from_theme(
         &TundraTheme::default(),
-        Duration::from_millis(300),
-        true,
+        reduced,
         RenderCapabilities::default(),
     );
     assert!(context.motion.reduced_motion);

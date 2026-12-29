@@ -531,87 +531,66 @@ fn explorer_context_menu_and_its_selection_stand_out_from_the_file_list() {
     let header = ui::components::DialogLayout::new(panel, 0, None).header;
     let theme = TundraTheme::default();
     let motion = ui::MotionFrame::default();
-    let opening = ui::schedule_motion(
-        Default::default(),
-        ui::MotionIdentity {
-            overlay: Some(ui::MotionOverlayIdentity {
-                kind: ui::MotionOverlayKind::Popover,
-                id: "explorer-context-menu",
-            }),
-            ..Default::default()
-        },
-        motion.now,
-        motion,
-    )
-    .transitions;
-
     for capabilities in [
         ui::RenderCapabilities::default(),
         ui::RenderCapabilities::ansi(),
     ] {
-        for transitions in [opening, Default::default()] {
-            let context = RenderContext::from_theme_with_transitions(
-                &theme,
-                motion,
-                transitions,
-                capabilities,
+        let context = RenderContext::from_theme(&theme, motion, capabilities);
+        let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+        terminal
+            .draw(|frame| {
+                ui::render_explorer_content(frame, area, &model, &context);
+                ui::render_explorer_overlay(frame, area, &model, &context, &theme);
+            })
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let menu_bg = buffer[(panel.x, panel.y)].bg;
+        let classic = capabilities == ui::RenderCapabilities::ansi();
+        if classic {
+            let edge = &buffer[(panel.x, header.y)];
+            assert_eq!(menu_bg, ratatui::style::Color::Black);
+            assert_eq!(edge.fg, ratatui::style::Color::White);
+            assert!(!edge.symbol().trim().is_empty());
+        } else {
+            assert_ne!(menu_bg, buffer[(panel.x - 1, panel.y)].bg);
+        }
+        assert_eq!(buffer[(header.x, header.y)].bg, menu_bg);
+        assert_eq!(buffer[(panel.right() - 1, panel.bottom() - 1)].bg, menu_bg);
+        for control in &overlay.controls[1..] {
+            assert_eq!(buffer[(control.area.x + 2, control.area.y)].bg, menu_bg);
+        }
+        let selected = overlay.controls[0].area;
+        let label = &buffer[(selected.x + 2, selected.y)];
+        if classic {
+            assert_eq!(label.bg, menu_bg);
+            assert_eq!(label.fg, context.theme.focus);
+            assert!(
+                label
+                    .modifier
+                    .contains(ratatui::style::Modifier::UNDERLINED)
             );
-            let mut terminal = Terminal::new(TestBackend::new(area.width, area.height)).unwrap();
+        } else {
+            assert_ne!(label.bg, menu_bg);
+        }
+        let refresh = overlay.controls[1].area;
+        let paste = overlay.controls[2].area;
+        let refresh_cell = (refresh.x + 2, refresh.y);
+        let paste_cell = (paste.x + 2, paste.y);
+        let idle = buffer[refresh_cell].style();
+        let disabled = buffer[paste_cell].style();
+        let mut context = context;
+        let mut buttons = ui::components::ButtonFrame::new(None, None, &theme);
+        for point in [refresh_cell, paste_cell] {
+            buttons.set_surface_hover_position(Some(point));
+            context.buttons = Some(buttons.clone());
             terminal
                 .draw(|frame| {
-                    ui::render_explorer_content(frame, area, &model, &context);
                     ui::render_explorer_overlay(frame, area, &model, &context, &theme);
                 })
                 .unwrap();
             let buffer = terminal.backend().buffer();
-            let menu_bg = buffer[(panel.x, panel.y)].bg;
-            let classic = capabilities == ui::RenderCapabilities::ansi();
-            if classic {
-                let edge = &buffer[(panel.x, header.y)];
-                assert_eq!(menu_bg, ratatui::style::Color::Black);
-                assert_eq!(edge.fg, ratatui::style::Color::White);
-                assert!(!edge.symbol().trim().is_empty());
-            } else {
-                assert_ne!(menu_bg, buffer[(panel.x - 1, panel.y)].bg);
-            }
-            assert_eq!(buffer[(header.x, header.y)].bg, menu_bg);
-            assert_eq!(buffer[(panel.right() - 1, panel.bottom() - 1)].bg, menu_bg);
-            for control in &overlay.controls[1..] {
-                assert_eq!(buffer[(control.area.x + 2, control.area.y)].bg, menu_bg);
-            }
-            let selected = overlay.controls[0].area;
-            let label = &buffer[(selected.x + 2, selected.y)];
-            if classic {
-                assert_eq!(label.bg, menu_bg);
-                assert_eq!(label.fg, context.theme.focus);
-                assert!(
-                    label
-                        .modifier
-                        .contains(ratatui::style::Modifier::UNDERLINED)
-                );
-            } else {
-                assert_ne!(label.bg, menu_bg);
-            }
-            let refresh = overlay.controls[1].area;
-            let paste = overlay.controls[2].area;
-            let refresh_cell = (refresh.x + 2, refresh.y);
-            let paste_cell = (paste.x + 2, paste.y);
-            let idle = buffer[refresh_cell].style();
-            let disabled = buffer[paste_cell].style();
-            let mut context = context;
-            let mut buttons = ui::components::ButtonFrame::new(None, None, &theme);
-            for point in [refresh_cell, paste_cell] {
-                buttons.set_surface_hover_position(Some(point));
-                context.buttons = Some(buttons.clone());
-                terminal
-                    .draw(|frame| {
-                        ui::render_explorer_overlay(frame, area, &model, &context, &theme);
-                    })
-                    .unwrap();
-                let buffer = terminal.backend().buffer();
-                assert_eq!(buffer[refresh_cell].style() != idle, point == refresh_cell);
-                assert_eq!(buffer[paste_cell].style(), disabled);
-            }
+            assert_eq!(buffer[refresh_cell].style() != idle, point == refresh_cell);
+            assert_eq!(buffer[paste_cell].style(), disabled);
         }
     }
 }

@@ -234,8 +234,7 @@ fn home_tiles_stand_out_from_the_static_account_summary() {
                 let buttons = ui::components::ButtonFrame::new(None, None, &theme);
                 context.buttons = Some(buttons.clone());
                 let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-                let main =
-                    ui::ShellFrameLayout::new(Rect::new(0, 0, width, height), None, &context).main;
+                let main = ui::ShellFrameLayout::new(Rect::new(0, 0, width, height), None).main;
                 let layout = ui::home_layout(main, &home);
                 terminal
                     .draw(|frame| ui::render_home_content(frame, main, &home, &context, None))

@@ -43,13 +43,12 @@ impl ShellSession {
         &self,
         bounds: Rect,
         time_label: Option<&str>,
-        context: &ui::RenderContext,
     ) -> ui::ShellFrameLayout {
         if !self.shell_chrome_visible() {
             return ui::ShellFrameLayout::fullscreen(bounds);
         }
         let top_bar = self.app.storage_config().top_bar;
-        let mut layout = ui::ShellFrameLayout::new(bounds, time_label, context)
+        let mut layout = ui::ShellFrameLayout::new(bounds, time_label)
             .with_back_button(top_bar.show_esc, self.back_action())
             .with_help_button(self.help_button_visible());
         layout.status_alignment = match top_bar.status_alignment {

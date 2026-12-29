@@ -163,32 +163,11 @@ pub(in crate::session) fn build_shell_hit_map(
         });
     }
 
-    let overlay_interaction_ready = state.overlay_interaction_ready;
     let generic_context_popup_visible = overlay_descriptor.is_some_and(|overlay| {
         overlay.category == ShellOverlayCategory::ContextPopup
             && overlay.component() == Some(ShellComponent::ContextMenu)
     });
-    if !overlay_interaction_ready {
-        let clock_create_active = overlay_descriptor.and_then(ShellOverlayDescriptor::component)
-            == Some(ShellComponent::ClockCreateInput);
-        regions.retain(|region| {
-            region.layer != ShellHitLayer::AppOverlay
-                || (clock_create_active
-                    && matches!(
-                        region.component,
-                        ShellComponent::ClockCreateDialog
-                            | ShellComponent::ClockCreateInput
-                            | ShellComponent::ClockCreateAlarmButton
-                            | ShellComponent::ClockCreateCountdownButton
-                            | ShellComponent::ClockCreateCancelButton
-                    ))
-        });
-    }
-
-    if overlay_interaction_ready
-        && generic_context_popup_visible
-        && let Some(popup) = state.pages.common.active_popup
-    {
+    if generic_context_popup_visible && let Some(popup) = state.pages.common.active_popup {
         regions.push(ShellHitRegion {
             component: ShellComponent::ContextMenu,
             area: match content {
@@ -204,7 +183,7 @@ pub(in crate::session) fn build_shell_hit_map(
         });
     }
 
-    if state.active_screen() == ShellScreen::ExitConfirm && overlay_interaction_ready {
+    if state.active_screen() == ShellScreen::ExitConfirm {
         regions.push(ShellHitRegion {
             component: ShellComponent::ExitDialog,
             area: centered_rect(modal_area, width.min(46), height.min(7)),
@@ -212,7 +191,7 @@ pub(in crate::session) fn build_shell_hit_map(
         });
     }
 
-    if state.time_sync_dialog_visible && overlay_interaction_ready {
+    if state.time_sync_dialog_visible {
         regions.push(ShellHitRegion {
             component: ShellComponent::TimeSyncDialog,
             area: centered_rect(modal_area, width.min(34), height.min(5)),
@@ -220,14 +199,12 @@ pub(in crate::session) fn build_shell_hit_map(
         });
     }
 
-    if overlay_interaction_ready
-        && let (Some(component), Some(model)) = (
-            state
-                .notification_active_modal_component()
-                .or(state.help_open.then_some(ShellComponent::HelpDialog)),
-            notification_model,
-        )
-        && let Some(area) = ui::notification_layout(modal_area, model).area()
+    if let (Some(component), Some(model)) = (
+        state
+            .notification_active_modal_component()
+            .or(state.help_open.then_some(ShellComponent::HelpDialog)),
+        notification_model,
+    ) && let Some(area) = ui::notification_layout(modal_area, model).area()
     {
         regions.push(ShellHitRegion {
             component,
