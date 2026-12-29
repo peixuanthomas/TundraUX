@@ -68,7 +68,13 @@ impl ShellSession {
                 .and_then(|name| name.to_str())
                 .map(str::to_owned)
                 .unwrap_or_else(|| i18n::tr!("shell-loading-document"));
-            let mut model = ui::EditorViewModel::source(file_name, "");
+            let mut model = if document_engine::OfficeFormat::from_path(&load.path).is_some() {
+                let mut preview = ui::EditorViewModel::new(file_name, Vec::new());
+                preview.read_only_layout = Some(ui::EditorReadOnlyLayoutState::Preparing);
+                preview
+            } else {
+                ui::EditorViewModel::source(file_name, "")
+            };
             model.path_hint = Some(load.path.display().to_string());
             model.read_only = true;
             model.vim_available = self.editor_vim_available();

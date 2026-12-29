@@ -320,7 +320,7 @@ A new window opened from another app uses the first unfocused pane in layout ord
 
 Editor uses the shared Explorer page for Open, first save and Save As. Esc cancels the picker and returns to the requesting document. Its draft stays attached to the original page. The picker has no separate taskbar item and leaves neighboring panes in place. In **Go to File**, Shell draws each document’s name and unsaved marker and selects it by page ID.
 
-Explorer and the Editor picker open Word, Excel, PowerPoint and supported image files in a read-only Editor window. The background loader prepares the text and embedded pictures together. Scrolling uses the in-memory image data. The [editor guide](../../docs/source-editor.md#documents-and-images) lists the supported extensions.
+Explorer and the Editor picker open Word, Excel, PowerPoint and supported image files in a read-only Editor window. A centered loading indicator stays visible while Editor reads and converts an Office file and prepares the layout. It disappears as soon as the text is ready, even if graphics are still loading. Scrolling uses the in-memory image data. The [editor guide](../../docs/source-editor.md#documents-and-images) lists the supported extensions.
 
 For ordinary Markdown, the standard editor opens the source and offers **Read** in its top bar. Shell prepares the readable text first, then adds graphics in the background. Repeated graphics share the same pixels, and scrolling or returning to the same revision reuses the prepared view. **Edit source** restores the cursor, selection and scroll position. Saving and recovery still use the source draft. Office previews open in the same read-only layout after conversion.
 

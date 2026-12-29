@@ -307,6 +307,12 @@ impl EditorLogPosition {
 }
 
 impl EditorLayout {
+    pub(crate) fn loading_row(&self) -> Option<Rect> {
+        let canvas = self.canvas;
+        (self.read_only_layout_pending && !canvas.is_empty())
+            .then(|| Rect::new(canvas.x, canvas.y + canvas.height / 2, canvas.width, 1))
+    }
+
     pub fn log_position(&self, cursor: usize) -> EditorLogPosition {
         let last = self
             .document_line_count

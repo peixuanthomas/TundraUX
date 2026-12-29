@@ -2545,6 +2545,63 @@ fn closing_modal_keeps_next_text_input_and_ignores_the_old_mouse_release() {
 }
 
 #[test]
+fn word_preview_animates_until_the_document_is_visible() {
+    use ui::ColorCapability::{Ansi, TrueColor};
+
+    let mut state = session();
+    state.open_editor();
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/editor/preview.docx");
+    assert!(state.open_editor_path(path));
+    let mut compositor = ScreenCompositor::default();
+    let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+    for language in ["zh-CN", "en-US"] {
+        state.language = Arc::new(state.prepare_language(language).unwrap().1.snapshot);
+        let _language = i18n::enter_snapshot(state.language.clone());
+        let label = i18n::tr!("shell-loading-document");
+        for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+            terminal.backend_mut().resize(width, height);
+            for (ms, color, reduced, interval) in [
+                (0, TrueColor, false, Some(50)),
+                (80, Ansi, false, Some(80)),
+                (160, TrueColor, true, None),
+            ] {
+                let mut frame = home_frame(&state, ms, reduced);
+                frame.context.capabilities.color = color;
+                frame.page = Box::new(state.to_editor_view_model());
+                draw(&mut compositor, &mut terminal, &mut state, &frame);
+                let canvas = state.editor_current_layout().canvas;
+                let symbol = ui::BusyIndicator::from_motion(frame.context.motion).symbol();
+                let body = text(terminal.backend().buffer(), canvas);
+                assert!(body.contains(&format!("{symbol} {label}")), "{body}");
+                assert_eq!(
+                    compositor.next_redraw_in(),
+                    interval.map(Duration::from_millis)
+                );
+            }
+        }
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while state.pages.editor.editor_load_state.is_some()
+        || state.editor_read_only_layout_has_background_work()
+    {
+        state.poll_editor_background_tasks(&platform::mock::UnsupportedPlatform);
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    let mut frame = home_frame(&state, 240, false);
+    frame.page = Box::new(state.to_editor_view_model());
+    draw(&mut compositor, &mut terminal, &mut state, &frame);
+    let body = text(
+        terminal.backend().buffer(),
+        state.editor_current_layout().canvas,
+    );
+    assert!(body.contains("巡检报告"), "{body}");
+    assert_eq!(compositor.next_redraw_in(), None);
+}
+
+#[test]
 fn visible_busy_state_requests_only_its_shared_interval_and_reduced_motion_is_static() {
     for reduced in [false, true] {
         let mut state = session();

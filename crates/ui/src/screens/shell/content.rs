@@ -244,6 +244,9 @@ impl ScreenContent for EditorViewModel {
     fn area(&self) -> ContentArea<'_> {
         ContentArea::Document(self)
     }
+    fn busy_visible(&self, layout: &TemplateLayout) -> bool {
+        layout.document(self).loading_row().is_some()
+    }
     fn renders_in_compact(&self) -> bool {
         true
     }
@@ -261,6 +264,9 @@ impl ScreenContent for EditorViewModel {
 impl ScreenContent for ScriptViewModel {
     fn area(&self) -> ContentArea<'_> {
         ContentArea::Script(self)
+    }
+    fn busy_visible(&self, layout: &TemplateLayout) -> bool {
+        layout.script(self).editor.loading_row().is_some()
     }
     fn renders_in_compact(&self) -> bool {
         true

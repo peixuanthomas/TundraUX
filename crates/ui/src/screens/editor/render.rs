@@ -2,8 +2,8 @@ use super::document::*;
 use super::*;
 use crate::RenderContext;
 use crate::components::{
-    BigText, Button, ButtonEmphasis, DialogLayout, List, ListItem, Scrollbar, ScrollbarOrientation,
-    Surface, terminal_width,
+    BigText, BusyIndicator, Button, ButtonEmphasis, DialogLayout, List, ListItem, Scrollbar,
+    ScrollbarOrientation, Surface, terminal_width,
 };
 use ratatui::layout::HorizontalAlignment;
 
@@ -461,14 +461,13 @@ fn render_canvas(
     if layout.canvas.is_empty() {
         return;
     }
-    if layout.read_only_layout_pending {
-        let canvas = layout.canvas;
-        let area = Rect::new(canvas.x, canvas.y + canvas.height / 2, canvas.width, 1);
-        frame.render_widget(
-            Paragraph::new(i18n::tr!("shell-loading-document"))
-                .style(canvas_theme.body_style())
-                .alignment(HorizontalAlignment::Center),
+    if let Some(area) = layout.loading_row() {
+        BusyIndicator::from_motion(context.motion).render_labeled(
+            frame,
             area,
+            &i18n::tr!("shell-loading-document"),
+            HorizontalAlignment::Center,
+            context,
         );
         return;
     }
