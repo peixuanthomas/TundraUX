@@ -833,7 +833,6 @@ fn settings_editor_identities_distinguish_variants_without_mutable_content() {
         editor: Some(SettingsAssociationEditor {
             form: Default::default(),
             action: ui::DefaultAppsAction::Add,
-            command: String::new(),
         }),
         ..Default::default()
     });
