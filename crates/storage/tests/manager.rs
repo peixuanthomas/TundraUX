@@ -387,6 +387,11 @@ fn editor_suffixes_preserve_explicit_lists() {
 
 fn previous_editor_extensions() -> Vec<String> {
     let mut extensions = EditorConfig::default().explorer_open_extensions;
+    extensions.extend(
+        tundra_sdk::associations::VIDEO_EXTENSIONS
+            .iter()
+            .map(|s| s.to_string()),
+    );
     let hxx = extensions.iter().position(|ext| ext == "hxx").unwrap();
     extensions.insert(hxx, "html".into());
     extensions
@@ -454,6 +459,35 @@ fn video_defaults_upgrade_existing_associations_without_restoring_a_removed_heic
             upgraded.editor.explorer_open_extensions,
             expected.explorer_open_extensions
         );
+        cleanup(&base);
+    }
+}
+
+#[test]
+fn video_moves_out_of_editor_defaults_and_preserves_explicit_overrides() {
+    let defaults = EditorConfig::default().explorer_open_extensions;
+    assert!(!defaults.iter().any(|s| s == "mp4"));
+    let mut previous = previous_editor_extensions();
+    previous.retain(|s| s != "html");
+    let custom = vec!["mp4".to_owned(), "txt".to_owned()];
+    for (extensions, expected) in [(previous, defaults), (custom.clone(), custom)] {
+        let base = unique_temp_root("video-player-default");
+        let paths = app_paths(&base);
+        let manager = StorageManager::open(paths.clone()).unwrap().manager;
+        let mut config = StorageConfig::default();
+        config.editor.explorer_open_extensions_version = 4;
+        config.editor.explorer_open_extensions = extensions;
+        fs::write(
+            &manager.layout().config_path,
+            toml::to_string(&config).unwrap(),
+        )
+        .unwrap();
+        let upgraded = StorageManager::open(paths)
+            .unwrap()
+            .manager
+            .load_config()
+            .unwrap();
+        assert_eq!(upgraded.editor.explorer_open_extensions, expected);
         cleanup(&base);
     }
 }

@@ -9,7 +9,7 @@ In **Settings → Reset → Debug**, turn on **Show Example App**. Open Launcher
 3. Use **Open details** (F4) to see the result, SDK names and input together. F1 lists the available commands.
 4. Use **Select multiple** and **Run defaults** (F5) to run several demos together. **Clear results** affects only the selected rows.
 5. Run **Cancellable task** and press F10 within three seconds. The host cancels that request and the previous result stays visible.
-6. Search for **Default apps** and try both inputs. `Demo.LIVE.MP3` matches the longer `.live.mp3` rule and previews `mpv --no-video {file}`. `Demo.mp3` matches `.mp3` and previews Music. Neither choice starts a player.
+6. Search for **Default apps** and try both inputs. `Demo.LIVE.MP3` matches the longer `.live.mp3` rule and previews `mpv --no-video {file}`. `Demo.mp3` and `Demo.mp4` preview Music and Video Player. These examples do not start a player.
 7. Try **Open configuration file** to see how access to global settings affects the action. The demo uses a sample path and leaves your settings untouched.
 
 ## What runs

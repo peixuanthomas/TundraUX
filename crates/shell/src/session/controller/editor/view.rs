@@ -84,7 +84,7 @@ impl ShellSession {
             model.text_sizing_protocol = self.terminal_text_sizing_support;
             return model;
         };
-        if self.pages.editor.editor_pdf.is_some() || self.pages.editor.editor_video.is_some() {
+        if self.pages.editor.editor_pdf.is_some() {
             let mut model = ui::EditorViewModel::new(state.document.display_name(), Vec::new());
             model.path_hint = state
                 .document
@@ -101,12 +101,6 @@ impl ShellSession {
                 .editor_pdf
                 .as_ref()
                 .map(|pdf| pdf.view_model(self.editor_pdf_render_viewport()));
-            model.video = self
-                .pages
-                .editor
-                .editor_video
-                .as_ref()
-                .map(|v| v.view.clone());
             return model;
         }
         let language_path = editor::dialog::language_path(&self.pages.editor.editor_options)

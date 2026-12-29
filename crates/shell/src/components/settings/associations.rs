@@ -14,6 +14,7 @@ pub fn choices(suffixes: &[String]) -> impl Iterator<Item = FileHandler> {
         FileHandler::Editor,
         FileHandler::Html,
         FileHandler::Music,
+        FileHandler::Video,
         FileHandler::Archive,
         FileHandler::SystemDefault,
         FileHandler::Command(String::new()),
@@ -30,6 +31,7 @@ pub fn label(handler: &FileHandler) -> String {
     match handler {
         FileHandler::Editor => msg!("app-settings-handler-editor"),
         FileHandler::Html => msg!("app-settings-handler-browser"),
+        FileHandler::Video => msg!("app-settings-handler-video"),
         FileHandler::Music => msg!("app-settings-handler-music"),
         FileHandler::Archive => msg!("app-settings-handler-archive"),
         FileHandler::SystemDefault => msg!("app-settings-system-default"),
@@ -45,6 +47,7 @@ mod tests {
     #[test]
     fn common_handlers_are_the_intersection_of_supported_file_types() {
         use FileHandler::*;
+        assert!(choices(&["mp4".into(), "live.mkv".into()]).any(|h| h == Video));
         assert!(choices(&["mp3".into(), "live.wav".into()]).any(|h| h == Music));
         assert!(choices(&["htm".into(), "html".into()]).any(|h| h == Html));
         assert!(choices(&["zip".into(), "tar.gz".into()]).any(|h| h == Archive));

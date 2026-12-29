@@ -14,9 +14,9 @@ File selection stays inside the requesting window. The Shell component or SDK ho
 
 Shell opts into inline JPEG at window startup. A window can then include one self-contained JPEG with its cell rectangle in each frame. The receiver checks the rectangle, length and JPEG markers. Shell sends `MediaHeight` to adjust the capture limit when writing frames takes too long or recovers. Missing opt-in and media fields preserve the regular image path.
 
-`OpenMusic` forwards native audio paths to the current player without starting a second output stream. `OpenUrl` forwards a web address to a new tab in the existing Browser window.
+`OpenMusic` forwards native audio paths to the current player without starting a second output stream. `OpenVideo` sends a selection to the separate Video Player window. `OpenUrl` forwards a web address to a new tab in the existing Browser window.
 
-Music sends `MusicPlayback` with the current track index, title, pause state, position and optional duration even while minimized. A stopped player sends `None`. Shell sends `ControlMusic` to that window to skip, pause, resume or seek. The queue and audio output stay in the Music process.
+Music and Video Player both send `MusicPlayback` with the current track index, title, pause state, position and optional duration even while minimized. A stopped player sends `None`. Shell sends `ControlMusic` to that window to skip, pause, resume or seek. Each queue and its output stay in the owning player process.
 
 `ShowBrowserSettings` reselects the browser page in Settings. Both directions use the SDK's typed web settings. `BrowserStatus` carries only search and tab preferences, install information, progress, and errors. `BrowserAction` requests an explicit preference value or an engine or privacy operation. Neither message contains UI controls, profile paths, bookmarks, browsing history, or page contents. The browser and settings windows retain their roles when one is minimized.
 

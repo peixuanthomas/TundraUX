@@ -339,7 +339,7 @@ fn v22_catalog_keeps_custom_icons_and_loads_new_apps_without_repair() {
     let (older, _) = current.split_once("[items.\"builtin.music\"]").unwrap();
     let older = older.replace("label = \"Explorer\"", "label = \"My Explorer\"");
     fs::write(&path, &older).unwrap();
-    for name in ["music", "browser"] {
+    for name in ["music", "video", "browser"] {
         fs::remove_file(theme.join(format!("app_icons/{name}.png"))).unwrap();
     }
 
@@ -357,7 +357,7 @@ fn v22_catalog_keeps_custom_icons_and_loads_new_apps_without_repair() {
         store.app_icon_image_bytes("builtin.music-next"),
         store.app_icon_image_bytes("builtin.music")
     );
-    for name in ["music", "browser"] {
+    for name in ["music", "video", "browser"] {
         let png = format!("app_icons/{name}.png");
         assert!(!theme.join(&png).exists());
         assert_eq!(
@@ -368,7 +368,7 @@ fn v22_catalog_keeps_custom_icons_and_loads_new_apps_without_repair() {
 
     fs::write(path, current).unwrap();
     let (_, report) = AsciiAssetStore::load_default_with_root_and_recovery(root.path()).unwrap();
-    assert_eq!(report.repaired.len(), 2);
+    assert_eq!(report.repaired.len(), 3);
 }
 
 #[test]

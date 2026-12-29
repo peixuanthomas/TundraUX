@@ -508,24 +508,8 @@ pub const DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS: &[&str] = &[
     "tiff",
     "webp",
     "heic",
-    "mp4",
-    "m4v",
-    "mov",
-    "mkv",
-    "webm",
-    "avi",
-    "mpg",
-    "mpeg",
-    "wmv",
-    "flv",
-    "3gp",
-    "mts",
-    "m2ts",
-    "ogv",
 ];
-pub const EDITOR_VIDEO_EXTENSIONS: &[&str] =
-    DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.split_at(140).1;
-const EDITOR_EXTENSIONS_VERSION: u8 = 4;
+const EDITOR_EXTENSIONS_VERSION: u8 = 5;
 pub use tundra_sdk::settings::{
     MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN, MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS,
     normalize_editor_explorer_open_extension,
@@ -584,12 +568,17 @@ impl EditorConfig {
             self.explorer_open_extensions_version = EDITOR_EXTENSIONS_VERSION;
             // Compare the exact historical order so a custom HTML association survives.
             let mut previous = DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.to_vec();
+            previous.extend_from_slice(tundra_sdk::associations::VIDEO_EXTENSIONS);
+            if version == 4 && self.explorer_open_extensions == previous {
+                self.explorer_open_extensions = Self::default().explorer_open_extensions;
+                return true;
+            }
             previous.insert(48, "html");
             let before_office = previous[..108]
                 .iter()
                 .copied()
                 .filter(|ext| !matches!(*ext, "docx" | "xlsx"));
-            if self.explorer_open_extensions == previous
+            if (version <= 3 && self.explorer_open_extensions == previous)
                 || (version <= 2 && self.explorer_open_extensions == previous[..141])
                 || (version <= 1 && self.explorer_open_extensions == previous[..140])
                 || (version == 0

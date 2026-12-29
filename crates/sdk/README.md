@@ -2,7 +2,7 @@
 
 An application owns its state and operation rules. It supplies data, actions and service requests through the SDK. UI renders the selected template and translates input into events. AppHost checks requests and delivers results. Shell composes the final screen.
 
-All 16 independent application crates depend only on the SDK. The SDK uses localization, URL parsing and optional Serde support. [Packages](../../apps/packages/README.md) uses the default list template and [Music](../../apps/music/README.md) uses the player template.
+All 17 independent application crates depend only on the SDK. The SDK uses localization, URL parsing and optional Serde support. [Packages](../../apps/packages/README.md) uses the default list template and [Music](../../apps/music/README.md) uses the player template.
 
 The [Shell components](../shell/src/components/) share these page and interaction contracts. Shell constructs the components directly and supplies their metadata alongside independent applications in the launcher, settings and help. A window can use a Shell capability while the corresponding component is closed.
 
@@ -84,7 +84,7 @@ The file browser accepts native paths for replacing, toggling and extending a se
 
 The SDK defines the file browser's location, property and archive contracts. The host supplies live directory, volume and file facts. The Explorer component supplies the policy, localized archive labels and save picker messages.
 
-[File associations](src/associations.rs) map normalized suffixes to a `FileHandler`. Use `normalize_extension` to validate each key and `FileHandler::supports_extension` to check reader compatibility. `match_extension` checks only the file name and returns the longest matching suffix’s handler, ignoring ASCII case. A rule for `live.mp3` therefore wins over `mp3` for `Demo.LIVE.MP3`. The [Default apps example](../../apps/example/src/samples/documents.rs) previews both inputs in memory.
+[File associations](src/associations.rs) map normalized suffixes to a `FileHandler`. Use `normalize_extension` to validate each key and `FileHandler::supports_extension` to check reader compatibility. `match_extension` checks only the file name and returns the longest matching suffix’s handler, ignoring ASCII case. A rule for `live.mp3` therefore wins over `mp3` for `Demo.LIVE.MP3`. Music and Video Player use separate lists of supported extensions. The [Default apps example](../../apps/example/src/samples/documents.rs) previews audio and video choices in memory.
 
 Explorer combines these overrides with host file recognizers and the existing editor preferences. `FileTypes::html` identifies local web documents. The `ExplorerOpenTarget::Html` decision sends the selected native path to a standalone page window. `ExplorerOpenTarget::Command` carries the command template to the host, which validates the request and supplies native file paths as separate arguments.
 
@@ -92,7 +92,7 @@ Document rules carry file decisions, dialog schemas and search policy. Replaceme
 
 Both document editors and Settings use the same [cursor preferences](src/document/cursor.rs) and numeric ranges. Document rules supply the cursor settings form with stable field and action IDs, display values and shortcuts. UI handles key timing and acceleration.
 
-Document policies carry semantic playback commands, PDF cache estimates, table-edit feedback and recovery data. Shell uses the Editor component’s rules directly.
+Document policies carry PDF cache estimates, table-edit feedback and recovery data. Shell uses the Editor component’s rules directly.
 
 The configuration review contract carries private configuration drafts, typed review results, labels and form requests between the editor and the host. Editor supplies the review rules.
 
@@ -128,7 +128,7 @@ A `ServiceLink` carries a unit, scope and optional journal identifiers between w
 - [History rules](src/management.rs) let a management page plan refreshes from source names. Native records, cached data and permission checks stay in the host.
 - A management page can create a [wizard draft](src/management/wizard_draft.rs). It owns pending values, validation and preview timing. The host delivers native path and preview results through typed events.
 - The [Clock template](src/clock.rs) receives due reminders and storage results. Clock owns the accumulated reminder message and returns the localized storage alert.
-- [Scripts](src/document/script.rs) declare starter text, language and extension together. [Video playback](src/document/video.rs) shares position, speed and audio settings with the host controls. [Terminal rules](src/terminal.rs) provide embedded prompt help, completion and typed shutdown and restart requests.
+- [Scripts](src/document/script.rs) declare starter text, language and extension together. [Video playback](src/document/video.rs) shares position, speed and audio settings between [Video Player](../../apps/video/README.md) and its host controls. [Terminal rules](src/terminal.rs) provide embedded prompt help, completion and typed shutdown and restart requests.
 - [File actions](src/files.rs) share filename checks, selection modes and binary size units. The [browser contract](src/files/browser.rs) lets Explorer handle listing order, activation and conflicts while the file service supplies [locations](src/files/locations.rs) and performs [archive operations](src/files/archive.rs).
 - Home and Launcher share [grid](src/grid.rs) entry IDs, ID-based selection, icon limits and launch plans. [Settings](src/settings.rs) declares storage limits, file suffix rules, screen timeouts and policy types. [Installation data](src/install.rs) describes checked releases, source history and progress without linking the updater.
 

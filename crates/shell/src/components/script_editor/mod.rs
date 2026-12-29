@@ -93,8 +93,8 @@ impl App<DocumentTemplate> for ScriptEditor {
                     name.to_string_lossy().into_owned(),
                 )]
             }
-            Event::Loaded(content @ (Content::Pdf | Content::Video)) => {
-                self.session.content = content;
+            Event::Loaded(Content::Pdf) => {
+                self.session.content = Content::Pdf;
                 vec![Effect::UsePreview]
             }
             Event::Replaced(generation) => {

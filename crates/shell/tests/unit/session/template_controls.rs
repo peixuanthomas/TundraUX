@@ -1,4 +1,6 @@
 use super::*;
+#[path = "video.rs"]
+mod video;
 use crate::process_host::registry::{Entry, add_resources};
 use tundra_sdk::{Command, ListDetail, Shortcut};
 use watchdog::{AppCriticality, AppDescriptor, AppId, WatchdogConfig, WatchdogRuntime};

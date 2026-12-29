@@ -317,6 +317,7 @@ app-settings-open-config-help = 用内置编辑器编辑当前 TOML 配置。保
 app-settings-handler-editor = 内置编辑器
 app-settings-handler-browser = 浏览器
 app-settings-handler-music = 音乐
+app-settings-handler-video = 视频播放器
 app-settings-handler-archive = 解压缩
 app-settings-handler-custom = 自定义命令
 app-settings-open-with = 打开方式

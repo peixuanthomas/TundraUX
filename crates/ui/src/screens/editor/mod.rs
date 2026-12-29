@@ -24,9 +24,7 @@ mod preview_zoom;
 mod render;
 mod search;
 mod source;
-mod video;
 mod vim_install;
-pub use video::{EditorVideoAction, EditorVideoLayout, EditorVideoViewModel, editor_video_canvas};
 pub use vim_install::editor_vim_install_layout;
 
 pub use cursor::*;

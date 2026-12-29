@@ -19,10 +19,12 @@ mod picker;
 mod player;
 mod render;
 mod services;
+mod video;
 
 enum Content {
     List(Box<ListHost>),
     Player(Box<PlayerHost>),
+    Video(Box<video::VideoHost>),
 }
 
 impl Content {
@@ -34,6 +36,7 @@ impl Content {
                 }
             }
             Self::Player(player) => player.stop(),
+            Self::Video(video) => video.stop(),
         }
     }
 
@@ -167,6 +170,22 @@ impl AppHost<Controls> {
                 });
                 list.apply(effects, &mut window, &mut notifications)?;
                 Content::List(list)
+            }
+            Factory::Video(_)
+                if registration
+                    .metadata
+                    .services
+                    .contains(&HostService::Playback) =>
+            {
+                let (app, effects) = registration.launch(launch);
+                debug_assert!(effects.is_empty());
+                notifications.notify_status(i18n::msg!("app-video-name"));
+                Content::Video(Box::new(video::VideoHost::new(
+                    app,
+                    watchdog,
+                    init.clone(),
+                    platform,
+                )))
             }
             Factory::Player(_)
                 if registration
@@ -311,6 +330,7 @@ impl TemplateDriver for AppHost<Controls> {
         let close = match &mut self.view.content {
             Content::List(list) => list.app.request_close(),
             Content::Player(player) => player.app.request_close(),
+            Content::Video(video) => video.app.request_close(),
         };
         match close {
             Close::Cancel => self.cancel_close(),
@@ -338,6 +358,9 @@ impl TemplateDriver for AppHost<Controls> {
                 .services
                 .as_mut()
                 .is_some_and(|s| s.task_action(&id, cancel)),
+            (Content::Video(video), message) if self.window.close_status == WindowClose::Idle => {
+                video.receive(message)
+            }
             (Content::Player(player), message) if self.window.close_status == WindowClose::Idle => {
                 player.receive(message, &mut self.view.notifications)
             }
@@ -413,6 +436,7 @@ impl TemplateDriver for AppHost<Controls> {
                             &mut self.view.notifications,
                         )?;
                     }
+                    Content::Video(video) => video.refresh_help(),
                     Content::Player(player) => {
                         player.update(
                             tundra_sdk::media::Event::LanguageChanged,
@@ -431,6 +455,7 @@ impl TemplateDriver for AppHost<Controls> {
 
     fn advance(&mut self, now: Instant, mut changed: bool) -> io::Result<Option<WindowStatus>> {
         let mut status = WindowStatus::default();
+        let area = self.area();
         match &mut self.view.content {
             Content::List(list) => {
                 let active = self.window.close_status == WindowClose::Idle
@@ -461,6 +486,10 @@ impl TemplateDriver for AppHost<Controls> {
             }
             Content::Player(player) => {
                 changed |= player.poll(&mut self.window, &mut self.view.notifications);
+            }
+            Content::Video(video) => {
+                let updated = video.poll(area, &mut self.window, &mut self.view.notifications);
+                changed |= updated && self.view.picker.is_none() && self.window.visible;
             }
         }
         if self.window.close_status == WindowClose::Checking

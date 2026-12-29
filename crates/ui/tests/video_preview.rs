@@ -2,16 +2,12 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use ratatui::{Terminal, backend::TestBackend, layout::Rect};
 use ui::{
-    ColorCapability, EditorVideoAction, EditorVideoViewModel, EditorViewModel, RenderCapabilities,
-    RenderContext, TerminalImageCache, TundraTheme, editor_layout, editor_video_canvas,
-    render_editor_contextual_with_terminal_images,
+    ColorCapability, RenderCapabilities, RenderContext, TerminalImageCache, TundraTheme,
+    video::{self, VideoAction, VideoViewModel},
 };
 
-fn preview(audio: bool) -> EditorViewModel {
-    let mut model = EditorViewModel::new("短片 e\u{301}.MP4", Vec::new());
-    model.read_only = true;
-    model.cursor = None;
-    let mut video = EditorVideoViewModel::new(42, Duration::from_secs(3668), audio);
+fn preview(audio: bool) -> VideoViewModel {
+    let mut video = VideoViewModel::new(42, Duration::from_secs(3668), audio);
     video.playback.position = Duration::from_secs(65);
     video.playback.speed_percent = 125;
     video.image = Some((
@@ -24,8 +20,7 @@ fn preview(audio: bool) -> EditorViewModel {
             audio_unavailable: false,
         },
     ));
-    model.video = Some(video);
-    model
+    video
 }
 
 #[test]
@@ -39,22 +34,17 @@ fn video_preview_keeps_the_picture_clear_of_controls_in_both_languages() {
         for (width, height) in [(108, 20), (120, 36), (180, 50)] {
             let area = Rect::new(1, 2, width - 2, height - 4);
             let model = preview(true);
-            let layout = editor_layout(area, &model);
+            let layout = video::layout(area);
             assert_eq!(layout.canvas.height, area.height - 3);
-            assert_eq!(layout.canvas, editor_video_canvas(area));
-            let geometry = layout.video.as_ref().unwrap();
-            assert_eq!(
-                geometry.controls.len(),
-                EditorVideoAction::CONTROLS.len() + 1
-            );
-            for &(action, rect) in &geometry.controls {
+            assert_eq!(layout.controls.len(), VideoAction::CONTROLS.len() + 1);
+            for &(action, rect) in &layout.controls {
                 assert_eq!(rect.intersection(area), rect);
-                assert_eq!(geometry.hit((rect.x, rect.y)), Some((action, rect)));
+                assert_eq!(layout.hit((rect.x, rect.y)), Some((action, rect)));
                 assert_eq!(
-                    geometry.hit((rect.right() - 1, rect.bottom() - 1)),
+                    layout.hit((rect.right() - 1, rect.bottom() - 1)),
                     Some((action, rect))
                 );
-                if action != EditorVideoAction::Canvas {
+                if action != VideoAction::Canvas {
                     assert!(rect.intersection(layout.canvas).is_empty());
                 }
             }
@@ -72,15 +62,15 @@ fn video_preview_keeps_the_picture_clear_of_controls_in_both_languages() {
                 terminal
                     .draw(|frame| {
                         images.capture_workspace(area);
-                        let painted = render_editor_contextual_with_terminal_images(
+                        video::render(
                             frame,
                             area,
-                            &model,
+                            "短片 e\u{301}.MP4",
+                            video::Page::Playback(&model),
+                            [8, 16],
                             &context,
                             &mut images,
-                            None,
                         );
-                        assert_eq!(layout, painted);
                     })
                     .unwrap();
                 let picture = images.take_workspace_images().pop().unwrap();
@@ -111,16 +101,30 @@ fn video_preview_keeps_the_picture_clear_of_controls_in_both_languages() {
 }
 
 #[test]
+fn compact_video_controls_fit_a_split_window() {
+    let area = Rect::new(0, 0, 46, 16);
+    let layout = video::layout(area);
+    assert!(layout.canvas.height > 0);
+    assert_eq!(layout.controls.len(), VideoAction::CONTROLS.len() + 1);
+    for (index, (action, rect)) in layout.controls.iter().enumerate() {
+        assert_eq!(rect.intersection(area), *rect);
+        for (_, other) in &layout.controls[..index] {
+            assert!(rect.intersection(*other).is_empty(), "{action:?}");
+        }
+    }
+}
+
+#[test]
 fn silent_videos_disable_audio_and_state_changes_do_not_move_click_targets() {
-    use EditorVideoAction::*;
+    use VideoAction::*;
     let mut model = preview(false);
     let area = Rect::new(1, 2, 106, 16);
-    let layout = editor_layout(area, &model);
-    let video = model.video.as_mut().unwrap();
+    let layout = video::layout(area);
+    let video = &mut model;
     assert!(!video.enabled(Volume) && !video.enabled(Mute));
     video.playback.playing = false;
     video.playback.position = video.playback.duration;
     video.playback.speed_percent = 200;
     assert!(!video.enabled(Forward) && !video.enabled(Faster));
-    assert_eq!(layout, editor_layout(area, &model));
+    assert_eq!(layout, video::layout(area));
 }

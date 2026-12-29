@@ -70,6 +70,7 @@ flac = { command = "mpv --no-video" }
 "d.ts" = "editor"
 htm = "html"
 wav = "music"
+mp4 = "video"
 "tar.gz" = "archive"
 pdf = "system_default"
 ```
@@ -84,7 +85,7 @@ tundra-shell config set file_associations '{ mp3 = { command = "mpv --no-video {
 tundra-shell config reset file_associations
 ```
 
-An empty map leaves Explorer’s defaults in effect. Local HTML pages open in Browser, audio files in Music, archives in the extraction flow and documents in Editor. Other files use the system default. Existing custom `[editor].explorer_open_extensions` lists still apply when there is no matching override, including an empty list or a user choice to open HTML in Editor.
+An empty map leaves Explorer’s defaults in effect. Local HTML pages open in Browser, audio files in Music, videos in Video Player, archives in the extraction flow and documents in Editor. Other files use the system default. Existing custom `[editor].explorer_open_extensions` lists still apply when there is no matching override, including an empty list or a user choice to open HTML in Editor.
 
 ## Configuration notes
 
@@ -96,7 +97,7 @@ An empty map leaves Explorer’s defaults in effect. Local HTML pages open in Br
 - `screen_timeout_seconds` stores the idle-weather timeout; `0` means never, and the default is 300 seconds.
 - `[explorer].reopen_last_directory` defaults to `false`. Explorer records the last closed folder in a separate atomic file per account, preserving native path names.
 - `[editor].vim_mode_enabled` stores the default for newly opened editor sessions, disabled by default. F8 changes only the current editor session.
-- The legacy `[editor].explorer_open_extensions` default includes Office files, raster images such as HEIC and common videos such as MP4, WebM, MOV and MKV for read-only previews. On upgrade, a list matching the previous version's defaults switches to the current defaults. Storage saves only customized lists so default associations follow future updates.
+- The legacy `[editor].explorer_open_extensions` default includes Office files and raster images such as HEIC for read-only previews. On upgrade, a list matching the previous version's defaults switches to the current defaults. Storage saves only customized lists so default associations follow future updates.
 - `[command_line].shell` selects the interpreter for new Command Line sessions. Its default is `default`. Windows accepts `cmd`, `powershell`, and `pwsh`. macOS and Linux accept `sh`, `bash`, `zsh`, and `fish`.
 - `[command_line].launcher_shell` accepts the same choices. Missing or `default` follows `shell` each time a custom Launcher command starts.
 - `animation_timings` stores separate acceleration, constant-speed, and deceleration durations for page/dialog/menu animations, each from 1 to 2000ms.

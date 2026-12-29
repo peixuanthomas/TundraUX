@@ -35,19 +35,20 @@ Markdown, CSV, TSV, HTML, XML and SVG open as editable source. RTF and OpenDocum
 
 ## Video playback
 
-Open a local video with Enter or a double click in Explorer, or press **Ctrl+O** in Editor. Playback starts in a read-only window. TundraUX uses an existing FFmpeg and FFprobe installation when available. Otherwise it unpacks the built-in pair into your cache on first use. This works offline. The built-in decoder supports common formats such as H.264, HEVC and VP9. Some formats, including AV1, require a system installation that supports them.
+Open a local video with Enter or a double click in Explorer, or launch **Video Player** and press **O**. Selecting several videos starts a queue in display order. Opening a new selection replaces the queue in the same window. TundraUX uses an existing FFmpeg and FFprobe installation when available. Otherwise it unpacks the built-in pair into your cache on first use. This works offline. The built-in decoder supports common formats such as H.264, HEVC and VP9. Some formats, including AV1, require a system installation that supports them.
 
-Default associations include `.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi`, `.mpg`, `.mpeg`, `.wmv`, `.flv`, `.3gp`, `.mts`, `.m2ts` and `.ogv`. Use **Open in Editor** to open a file once or choose **Built-in editor** for its extension in [Settings → Default apps](user-guide.md#choose-default-apps).
+Default associations include `.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi`, `.mpg`, `.mpeg`, `.wmv`, `.flv`, `.3gp`, `.mts`, `.m2ts` and `.ogv`. Choose **Video Player** for a video extension in [Settings → Default apps](user-guide.md#choose-default-apps).
 
 | Action | Controls |
 | --- | --- |
+| Previous or next video | Use the header buttons or Page Up and Page Down. |
 | Play, pause or replay | Click the picture or playback button, press Space or K, or use the media keys |
 | Seek | Click or drag the timeline. Left and Right move 5 seconds, J and L move 10. Home jumps to the start and End pauses on the last frame. |
 | Speed | Use Slower and Faster, `[` and `]`, or `<` and `>` for 0.5× through 2× in 0.25× steps. |
 | Sound | Drag the volume bar or use Up, Down, `+` or `-`. Left and Right change volume when the volume bar has focus. M toggles mute. |
 | Navigation | Tab or Shift+Tab selects controls, Enter activates, F1 shows help, Ctrl+Q closes the window. |
 
-Hidden video windows suspend playback until shown again. If the audio device is unavailable the picture keeps playing. Kitty, Sixel and iTerm2 graphics show image frames. Other terminals use color blocks.
+Minimizing the window keeps the video playing. Click the header status to seek, pause, resume, switch videos or restore the window. The panel follows the last player to start or resume. Closing the window stops playback. If the audio device is unavailable the picture keeps playing. Kitty, Sixel and iTerm2 graphics show image frames. Other terminals use color blocks.
 
 ## PDF preview
 

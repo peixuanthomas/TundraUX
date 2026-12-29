@@ -315,6 +315,9 @@ impl Workspace {
                 break;
             }
             match request {
+                WindowRequest::OpenVideo(paths) => {
+                    self.open_video(paths, state.auth_session(), None)?
+                }
                 WindowRequest::OpenAudio(paths) => {
                     self.open_audio(paths, state.auth_session(), None)?;
                 }
@@ -490,6 +493,24 @@ impl Workspace {
         auth: Option<&AuthSession>,
     ) -> io::Result<SessionId> {
         self.open_window(launch, auth, None)
+    }
+
+    pub(super) fn open_video(
+        &mut self,
+        paths: Vec<PathBuf>,
+        auth: Option<&AuthSession>,
+        source: Option<SessionId>,
+    ) -> io::Result<()> {
+        let launch = WindowLaunch::Builtin(window_launch::WindowApplication::Video);
+        let id = self.open_window(launch, auth, source)?;
+        self.windows
+            .get_mut(&id)
+            .unwrap()
+            .queued
+            .push_back(ShellToApp::OpenVideo(
+                paths.into_iter().map(NativePath).collect(),
+            ));
+        Ok(())
     }
 
     pub(super) fn open_audio(
@@ -1032,6 +1053,12 @@ impl Workspace {
                                 return Ok(false);
                             }
                             self.open_requested(launch, new_session, state.auth_session(), source)?;
+                            if launcher {
+                                self.request_close(id);
+                            }
+                        }
+                        WindowRequest::OpenVideo(paths) => {
+                            self.open_video(paths, state.auth_session(), source)?;
                             if launcher {
                                 self.request_close(id);
                             }

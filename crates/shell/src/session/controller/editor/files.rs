@@ -603,7 +603,6 @@ impl ShellSession {
         let EditorLoadedTaskDocument {
             mut state,
             pdf,
-            video,
             fingerprint,
             total_bytes,
             rich_blocks,
@@ -611,11 +610,7 @@ impl ShellSession {
         } = document;
         match load.operation {
             EditorLoadOperation::Open { reload, .. } => {
-                let content = if let Some(video) = video {
-                    self.pages.editor.editor_video =
-                        Some(super::video::EditorVideoPreview::new(video));
-                    Content::Video
-                } else if let Some(pdf) = pdf {
+                let content = if let Some(pdf) = pdf {
                     self.pages.editor.editor_pdf = Some(super::pdf::EditorPdfPreview::new(pdf));
                     Content::Pdf
                 } else if document_engine::is_preview_image_path(&path) {

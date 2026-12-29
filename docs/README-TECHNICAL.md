@@ -98,7 +98,7 @@ The workspace members are declared in [Cargo.toml](../Cargo.toml). Each crate RE
 | OS and data | [auto-admin](../crates/auto-admin/README.md) | Approval state, interactive task input, authorization handoff, cancellation, and results |
 | Native runtimes | [terminal-runtime](../crates/terminal-runtime/README.md) | Host terminal guards, child PTY/ConPTY, input encoding, emulation, and snapshots |
 | Native runtimes | [audio-runtime](../crates/audio-runtime/README.md) | Music queue, Symphonia decoding, track metadata and miniaudio playback devices |
-| Native runtimes | [video-runtime](../crates/video-runtime/README.md) | Local video metadata, FFmpeg decoding, seeking and playback timing in Editor |
+| Native runtimes | [video-runtime](../crates/video-runtime/README.md) | Local video metadata, FFmpeg decoding, seeking and playback timing in Video Player |
 | Native runtimes | [browser-runtime](../crates/browser-runtime/README.md) | Chromium lifecycle, tabs, accessible page content, screencast, input and transfer events |
 | Native runtimes | [vim-runtime](../crates/vim-runtime/README.md) | Real Vim process, buffer bridge, and requests for application-managed saves |
 | Native runtimes | [script-runtime](../crates/script-runtime/README.md) | Linux interpreter execution and bashdb integration, with debugger events and separate terminal I/O |

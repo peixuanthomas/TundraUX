@@ -229,7 +229,12 @@ pub(crate) fn load_app_icons(
         };
 
     // Supply later additions without replacing the user's other icon definitions.
-    let new_apps = ["builtin.music", "builtin.browser", "builtin.example"];
+    let new_apps = [
+        "builtin.video",
+        "builtin.music",
+        "builtin.browser",
+        "builtin.example",
+    ];
     if theme_id == DEFAULT_THEME_ID
         && (split_catalog || new_apps.iter().any(|key| !icons.contains_key(*key)))
     {
@@ -263,6 +268,7 @@ pub(crate) fn load_app_icons(
     ];
     let default_apps: &[&str] = if theme_id == crate::DEFAULT_THEME_ID {
         &[
+            "builtin.video",
             "builtin.music",
             "builtin.browser",
             "builtin.example",

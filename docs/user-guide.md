@@ -68,7 +68,7 @@ Markdown files opened in the standard editor are edited as source text. In Vim, 
 
 Use **Ctrl+C**, **Ctrl+X**, and **Ctrl+V** in the ordinary editor, a search box, or an editable form. TundraUX shares copied text between your windows until you sign out or close the workspace. Paste from your terminal emulator to type outside text into the focused field.
 
-Open a local video in Explorer for [read-only playback in Editor](source-editor.md#video-playback). The built-in decoder works offline, including on first use. Use Space to pause, the arrow keys to seek or set the volume, and `[` or `]` to adjust playback speed.
+Open a local video in Explorer or launch [Video Player](source-editor.md#video-playback) and press **O**. Minimize the window and click the header status to control playback. The built-in decoder works offline, including on first use. Use Space to pause, the arrow keys to seek or set the volume, and `[` or `]` to adjust playback speed.
 
 ### Choose default apps
 

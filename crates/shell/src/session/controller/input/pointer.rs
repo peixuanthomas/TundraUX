@@ -475,7 +475,6 @@ impl ShellSession {
                         || self.pages.home.editing()
                             && region.id.as_str().starts_with("home.entry.")
                         || region.id.as_str().starts_with("launcher.item.")
-                        || region.id.as_str().starts_with("editor.video.")
                         || region.id.as_str().starts_with("web.")
                         || region.id.as_str().starts_with("script.");
                     let point = mouse.coordinates();

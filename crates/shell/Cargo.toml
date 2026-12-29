@@ -43,6 +43,7 @@ app-disks = { path = "../../apps/disks" }
 app-example = { path = "../../apps/example" }
 app-firewall = { path = "../../apps/firewall" }
 app-logs = { path = "../../apps/logs" }
+app-video = { path = "../../apps/video" }
 app-music = { path = "../../apps/music" }
 app-network = { path = "../../apps/network" }
 app-packages = { path = "../../apps/packages" }

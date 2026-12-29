@@ -141,6 +141,11 @@ label = "Music"
 image = "app_icons/music.png"
 lines = ['  ____ ', ' |   | ', ' |  (o)', '(o)    ']
 
+[items."builtin.video"]
+label = "Video Player"
+image = "app_icons/video.png"
+lines = [' _____ ', '|  >  |', '|_____|', ' -o--- ']
+
 [items."builtin.browser"]
 label = "Browser"
 image = "app_icons/browser.png"

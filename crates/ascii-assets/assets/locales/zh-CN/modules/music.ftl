@@ -1,8 +1,8 @@
 music-open-player = 打开播放器
 music-now-playing = 正在播放
 music-paused = 已暂停
-music-previous = 上一首
-music-next = 下一首
+music-previous = 上一个
+music-next = 下一个
 music-play = 播放
 music-pause = 暂停
 music-volume = 音量

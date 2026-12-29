@@ -35,6 +35,7 @@ impl AppHost<Controls> {
                 list.view.keyboard_focus_visible(),
                 list.view.pointer_position(),
             ),
+            Content::Video(video) => video.focus(),
             Content::Player(player) => (
                 player.view.keyboard_focus_visible(),
                 player.view.pointer_position(),
@@ -97,6 +98,13 @@ impl AppHost<Controls> {
                         modal |= list.view.modal();
                         capture
                     }
+                    Content::Video(video) => {
+                        let capture = ui::automation::FrameCapture::begin(bounds, "video");
+                        modal |= video.help.is_some();
+                        capture.set_group("page", "page", area, modal);
+                        video.render(&capture, frame, area, &context);
+                        capture
+                    }
                     Content::Player(player) => {
                         let page = player.app.page();
                         let capture = begin(page.id);
@@ -118,6 +126,10 @@ impl AppHost<Controls> {
                 captured = Some((capture.take_masks(), capture.finish_controls()));
             },
         )?;
+        if let Content::Video(video) = &mut self.view.content {
+            frame.images = video.images.take_workspace_images();
+            frame.media = video.images.take_workspace_media();
+        }
         let (masks, controls) = captured.unwrap();
         ui::capture_workspace_controls(&mut frame, bounds, &controls.nodes, &masks);
         if animating {

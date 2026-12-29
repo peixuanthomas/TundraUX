@@ -6,6 +6,8 @@ The search engine uses [SDK search types](../sdk/src/document/search.rs) and che
 
 ## Editor and previews
 
+Document previews cover images, Office files and PDFs. [Video Player](../../apps/video/README.md) handles local videos independently.
+
 | Modules under [`src/`](src/) | Responsibility |
 | --- | --- |
 | `document`, `state`, `controller` | Own the document and its metadata, open-document state, and editor commands and effects |

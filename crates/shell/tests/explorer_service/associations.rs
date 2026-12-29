@@ -74,23 +74,62 @@ fn default_editor_routes_common_text_files() {
 }
 
 #[test]
-fn video_associations_open_read_only_and_leave_audio_and_typescript_alone() {
-    for name in [
-        "短片.MP4",
-        "demo.webm",
-        "reel.MOV",
-        "test.mkv",
-        "clip.avi",
-        "demo.m2ts",
+fn audio_and_video_open_in_distinct_players_outside_editor() {
+    use tundra_sdk::associations::{AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, is_video_path};
+    let controller = ExplorerController::default();
+    for (suffixes, target) in [
+        (AUDIO_EXTENSIONS, ExplorerOpenTarget::Music),
+        (VIDEO_EXTENSIONS, ExplorerOpenTarget::Video),
     ] {
-        let path = std::path::Path::new(name);
-        assert!(is_editor_document_path(path));
-        assert!(document_engine::is_read_only_preview_path(path));
-        assert!(!is_editor_document_path_with_extensions(path, &["txt"]));
+        for suffix in suffixes {
+            for name in [
+                format!("短片.{suffix}"),
+                format!("clip.{}", suffix.to_uppercase()),
+            ] {
+                let path = Path::new(&name);
+                assert!(!is_editor_document_path(path), "{name}");
+                assert!(!document_engine::is_read_only_preview_path(path));
+                assert_eq!(route(&controller, path), target, "{name}");
+            }
+        }
     }
     for name in ["module.ts", "song.m4a", "audio.ogg", "clip.mp4.txt"] {
-        assert!(!document_engine::is_video_path(std::path::Path::new(name)));
+        assert!(!is_video_path(Path::new(name)));
     }
+    let custom =
+        controller.with_file_associations([("mp4".into(), FileHandler::SystemDefault)].into());
+    assert_eq!(
+        route(&custom, Path::new("movie.MP4")),
+        ExplorerOpenTarget::SystemDefault
+    );
+}
+
+#[test]
+fn video_queue_keeps_display_order_and_rejects_mixed_media() {
+    use super::{Fixture, session};
+    let fixture = Fixture::new("video-route");
+    let storage = fixture.storage();
+    let actor = session();
+    let paths = ["a.MP4", "b.mkv", "c.wav"].map(|name| fixture.documents.join(name));
+    for path in &paths {
+        std::fs::write(path, []).unwrap();
+    }
+    let mut state = ExplorerState::new(&fixture.documents, false, shell::explorer_rules());
+    let controller = ExplorerController::default();
+    let apply = |state: &mut ExplorerState, command| {
+        controller.apply(state, command, Some(&actor), &fixture.platform, &storage)
+    };
+    apply(&mut state, ExplorerCommand::Refresh);
+    state.selected_paths = paths[..2].iter().rev().cloned().collect();
+    assert_eq!(
+        apply(&mut state, ExplorerCommand::OpenSelected),
+        ExplorerEffect::PlayVideos(paths[..2].to_vec())
+    );
+    state.selected_paths.insert(paths[2].clone());
+    assert_eq!(
+        apply(&mut state, ExplorerCommand::OpenSelected),
+        ExplorerEffect::None
+    );
 }
 
 #[test]

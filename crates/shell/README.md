@@ -12,7 +12,7 @@ The wizard takes its initial focus from the enabled fields and actions of the cu
 
 The built-in management apps provide device administration and task interaction. The toolbar and the More menu share disabled reasons. The menu exposes the reason in the label read by UI automation. Launcher and AppHost both check the current session’s `ExecuteCommandLine` permission before opening Command Line. The terminal runs as the signed-in system user. Press Tab to accept the gray completion at the cursor. The hint in parentheses disappears when the text is inserted.
 
-In Command Line, [`/open <appname>`](docs/commands.md#opening-an-app-in-a-new-window) requests a new window by app ID or display name. The host accepts requests from its own embedded prompt, checks the same catalog as the split chooser and uses the normal Launcher checks for saved commands. Browser and Music share their existing windows.
+In Command Line, [`/open <appname>`](docs/commands.md#opening-an-app-in-a-new-window) requests a new window by app ID or display name. The host accepts requests from its own embedded prompt, checks the same catalog as the split chooser and uses the normal Launcher checks for saved commands. Browser, Music and Video Player each reuse their own window.
 
 The built-in `/shutdown` and `/reboot` commands request a normal workspace close, optionally after a delay. Reboot accepts new launch options for the replacement Shell, with validation before the current session closes.
 
@@ -26,7 +26,7 @@ By default, opening an `.html` or `.htm` file in Explorer launches a separate wi
 
 An Explorer picker can return one file, several files in display order, a folder or a save destination. Confirm with F10 or the toolbar. The picker uses the selected paths when keyboard focus moves independently. It never sends a file to an application while choosing a name or destination.
 
-The picker stays inside the caller’s window. Editor and Browser check the page, document or transfer identity before applying a result. Cancelling a Browser close during a download keeps the picker and its current selection. Music requests the same picker through the SDK and continues polling playback while it is open. Closing the caller also releases the picker.
+The picker stays inside the caller’s window. Editor and Browser check the page, document or transfer identity before applying a result. Cancelling a Browser close during a download keeps the picker and its current selection. Music and Video Player use the same picker through the SDK and keep playing while it is open. Closing the caller also releases the picker.
 
 [Music](../../apps/music/README.md) runs in a single AppHost. Explorer sends native audio paths to the registered player. The first and subsequent file selections use the same message, including when the window is minimized. Its audio worker stops when the host exits. Old Music (New) pins restore Music.
 
@@ -151,7 +151,7 @@ Explorer uses the file count to locate rows and the scrollbar. After manual scro
 
 ## Core components and SDK application windows
 
-[The catalog](src/process_host/registry.rs) combines nine Shell components with 16 independent SDK applications. Components expose their own operations directly and supply metadata for launchers, help, platform support and translations. Only the independent apps have application factories. Stable IDs preserve shortcuts, including old music-next and packages-next pins.
+[The catalog](src/process_host/registry.rs) combines nine Shell components with 17 independent SDK applications. Components expose their own operations directly and supply metadata for launchers, help, platform support and translations. Only the independent apps have application factories. Stable IDs preserve shortcuts, including old music-next and packages-next pins.
 
 Independent apps supply typed factories for list, player, terminal, dashboard, logs and management templates. Terminal authorization applies to each terminal factory. PTY restart keeps the selected factory. Additional tables declare a single service scope such as `[Management(Services)]`. The host checks the platform and the current session’s permissions for the requested service.
 
@@ -208,7 +208,7 @@ AppHost prepares the visible icon pixels for Home and Launcher. Setup previews u
 
 AppHost prepares one [template layout](../ui/src/screens/shell/geometry.rs) for icon loading, hit regions, automation and rendering. A change of size, language or page invalidates that layout. A release must still point at the original content, even when a different tile occupies the same position with the same automation ID. Shell completes overlay transitions over frames from the desktop layer.
 
-F1 and shortcut lookup use the same catalog entry for the current page. Embedded video, PDF and diagnostics keep their own help. The registry caches action IDs and key bindings separately from translated labels. Documents and diagnostic views can supply their own bindings. Log and management detail keys use the visible height. Closing management details restores the original focus and releases the target of a paged lookup. The log viewer checks that a double-clicked record can still be opened.
+F1 and shortcut lookup use the same catalog entry for the current page. Video Player, PDF and diagnostics keep their own help. The registry caches action IDs and key bindings separately from translated labels. Documents and diagnostic views can supply their own bindings. Log and management detail keys use the visible height. Closing management details restores the original focus and releases the target of a paged lookup. The log viewer checks that a double-clicked record can still be opened.
 
 Management tables use the UI list's range anchor to resolve Shift-clicks. Sorting and refresh preserve the anchor while its ID is present. A new view or filter resets it. The App receives the selected IDs and the host verifies native targets before executing actions.
 
@@ -218,7 +218,7 @@ Shell calls Explorer’s location, property and archive rules directly. Shell ad
 
 Both document workspaces get search options, dialog labels, file decisions and table messages from the Editor component. Shell supplies the current cursor preferences and access to the cursor settings form. The host saves those preferences after checking permission. The editor integration test measures the translated buttons in the session’s language before clicking them. UI restores the reader’s log position using the current viewport. AppHost checks the revision before replacing text.
 
-The document host calls the Editor component for PDF page planning, video commands, table feedback and draft recovery. The host holds raster caches, decoder tasks and file leases.
+The document host calls the Editor component for PDF page planning, table feedback and draft recovery. The host holds raster caches and file leases.
 
 Script launch rechecks the current document snapshot before using its readiness flag and validating the saved path. The same readiness flag drives the Run label. Variables, the call stack and breakpoints page by the visible rows, and the wheel stops at the end of each list. Clicking the expression field uses the displayed text columns when editing is available.
 
@@ -338,7 +338,7 @@ In the source editor, Page Up and Page Down reuse the current window geometry fo
 
 When opening or reloading a file fails, the editor shows the reason before the path so a long filename cannot hide the fix.
 
-[Editor video playback](src/session/controller/editor/video.rs) streams a local file through [video-runtime](../video-runtime/README.md). The loader checks the file and prepares the embedded decoder if the system lacks a complete FFmpeg installation. It opens a read-only document without allocating a text buffer for its contents. A worker publishes only the latest frame and wakes the AppHost. Seeking, speed changes and resizing discard any pending old frames. Seeking while paused retains the last known audio output status until playback resumes. Hiding the window suspends decoding and releases the audio output. Closing it stops both decoders. See [video controls](../../docs/source-editor.md#video-playback) for keys and mouse actions.
+[Video Player](../../apps/video/README.md) runs in a separate window. Its [host](src/app_host/controls/video.rs) probes local files and decodes them through [video-runtime](../video-runtime/README.md). It keeps only the latest frame and cancels stale work on a seek, speed change or resize. A minimized player continues decoding and sends progress to the same notification panel as Music. The panel controls the last player to start or resume. Closing Video Player cancels loading and stops both decoders. See [video controls](../../docs/source-editor.md#video-playback).
 
 PDFs open in the read-only preview. The first batch renders the visible page first and reuses its resources for nearby pages. Jumping to a page or using Page Up and Page Down gives the visible page priority. When those pages are ready and the cache has space, the worker prepares the next zoom level for the current page. A zoom change keeps the current page on screen while its new size renders. Returning to a cached zoom or rotation reuses the prepared pixels. Each window keeps up to 12 page rasters across sizes and rotations within 32 MiB. Moving around an enlarged page reuses its raster.
 

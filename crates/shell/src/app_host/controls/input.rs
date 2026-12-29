@@ -31,7 +31,7 @@ impl AppHost<Controls> {
                     || list.view.accepts_text_input(),
                     Services::accepts_keyboard,
                 ),
-                Content::Player(_) => false,
+                Content::Player(_) | Content::Video(_) => false,
             }
     }
 
@@ -65,6 +65,7 @@ impl AppHost<Controls> {
                     || list.view.can_go_back().then_some(BackAction::Cancel),
                     Services::back_action,
                 ),
+                Content::Video(video) => video.help.is_some().then_some(BackAction::Cancel),
                 Content::Player(player) => player.view.can_go_back().then_some(BackAction::Cancel),
             }
         }
@@ -79,6 +80,7 @@ impl AppHost<Controls> {
                 }
             }
             Content::Player(player) => player.view.cancel_pointer(),
+            Content::Video(video) => video.cancel_pointer(),
         }
         self.view.keyboard.pressed = None;
         if let Some(form) = &mut self.view.close_dialog {
@@ -101,6 +103,9 @@ impl AppHost<Controls> {
             }
             Content::Player(player) => {
                 player.view.handle_event(&player.app.page(), event, area);
+            }
+            Content::Video(video) => {
+                video.cancel_pointer();
             }
         }
     }
@@ -147,6 +152,10 @@ impl AppHost<Controls> {
                 if let Some(event) = player.view.handle_event(&player.app.page(), input, area) {
                     player.update(event, &mut self.view.notifications);
                 }
+                return Ok(());
+            }
+            Content::Video(video) => {
+                video.input(input, area);
                 return Ok(());
             }
             Content::List(list) => list,

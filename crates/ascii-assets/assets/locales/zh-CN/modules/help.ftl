@@ -56,6 +56,7 @@ ui-help-document-close-window = 关闭窗口。在 Vim 中，这个键由 Vim �
 ui-help-preview-pan = 移动放大后的画面
 
 ui-help-video-title = 视频播放
+ui-help-video-queue = 切换到上一个或下一个视频。
 ui-help-video-toggle = 播放、暂停或重播，也可以点击画面。
 ui-help-video-seek = 后退或前进 5 秒，也可以拖动进度条定位。
 ui-help-video-jump = 后退或前进 10 秒。

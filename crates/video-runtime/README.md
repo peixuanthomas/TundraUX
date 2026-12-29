@@ -1,6 +1,6 @@
 # video-runtime
 
-The read-only editor uses FFprobe for metadata and FFmpeg for local playback.
+[Video Player](../../apps/video/README.md) uses FFprobe for metadata and FFmpeg for local playback.
 Windows x64, Linux x86_64 and Apple Silicon builds embed one compressed
 [FFmpeg bundle](../../third_party/ffmpeg/README.md) in Shell. If an absolute
 directory on PATH contains both `ffmpeg` and `ffprobe`, the player uses that
@@ -16,7 +16,7 @@ streams, FLV, Ogg and ASF/WMV. The embedded programs decode common video
 formats including H.264, HEVC, VP8, VP9 and MPEG-4, with AAC, MP3, Opus,
 Vorbis and other audio decoders. Network protocols and playlists are excluded.
 
-The editor runs `Source::open` in its file loader and `Source::play` on a
+The player runs `Source::open` in a cancellable file loader and `Source::play` on a
 cancellable worker. A seek, speed change or resize restarts decoding at the
 requested media time. Paused seeks request one frame. A running decoder
 samples up to 30 frames per second at the visible pixel size, respecting the

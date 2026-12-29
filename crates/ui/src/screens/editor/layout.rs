@@ -231,7 +231,6 @@ pub struct EditorSourceLineMap {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EditorLayout {
     pub pdf: Option<EditorPdfLayout>,
-    pub video: Option<EditorVideoLayout>,
     pub picture_window: Option<EditorPreviewWindow>,
     pub vim_toggle: Rect,
     pub markdown_reading_toggle: Rect,
@@ -779,9 +778,6 @@ pub(crate) fn editor_layout_in(
 }
 
 fn editor_surface_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
-    if model.video.is_some() {
-        return super::video::layout(area);
-    }
     if let Some(pdf) = &model.pdf {
         return super::pdf::layout(area, pdf);
     }
@@ -1267,7 +1263,6 @@ fn editor_surface_layout(area: Rect, model: &EditorViewModel) -> EditorLayout {
     };
     EditorLayout {
         pdf: None,
-        video: None,
         picture_window,
         vim_toggle,
         markdown_reading_toggle,

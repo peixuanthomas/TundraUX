@@ -44,7 +44,6 @@ pub(in crate::session) struct EditorLoadTaskRequest {
 pub(in crate::session) struct EditorLoadedTaskDocument {
     pub(in crate::session) state: EditorState,
     pub(in crate::session) pdf: Option<document_engine::PdfPreviewDocument>,
-    pub(in crate::session) video: Option<video_runtime::Source>,
     pub(in crate::session) fingerprint: Option<DocumentFingerprint>,
     pub(in crate::session) total_bytes: u64,
     pub(in crate::session) rich_blocks: Option<std::sync::Arc<[ui::EditorRenderBlock]>>,
@@ -654,20 +653,6 @@ pub(in crate::session) fn load_editor_document_task(
             "",
         ))
     };
-    if document_engine::is_video_path(&request.path) {
-        // Videos stream from the file and never occupy the editor's whole-document budget.
-        let source = video_runtime::Source::open(&request.path, is_cancelled)
-            .map_err(super::video::message)?;
-        return Ok(EditorLoadedTaskDocument {
-            state: preview(),
-            pdf: None,
-            video: Some(source),
-            fingerprint: None,
-            total_bytes: 0,
-            rich_blocks: None,
-            office_graphics: None,
-        });
-    }
     let mut last_reported = 0_u64;
     let mut byte_permit = None;
     let mut budget_error = None;
@@ -798,7 +783,6 @@ pub(in crate::session) fn load_editor_document_task(
     Ok(EditorLoadedTaskDocument {
         state,
         pdf,
-        video: None,
         fingerprint: Some(loaded.fingerprint),
         total_bytes: loaded_bytes,
         rich_blocks,

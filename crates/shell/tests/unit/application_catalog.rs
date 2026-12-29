@@ -21,10 +21,10 @@ fn every_entry_has_a_unique_stable_id_and_bilingual_title_and_description() {
         add_resources(snapshot).unwrap();
     }
     let mut ids = std::collections::HashSet::new();
-    assert_eq!(APPLICATIONS.len(), 16);
+    assert_eq!(APPLICATIONS.len(), 17);
     assert_eq!(COMPONENTS.len(), 9);
-    assert_eq!(catalog().count(), 25);
-    assert_eq!(ordinary_apps().count(), 22);
+    assert_eq!(catalog().count(), 26);
+    assert_eq!(ordinary_apps().count(), 23);
     for app in catalog() {
         let d = app.descriptor;
         assert!(ids.insert(d.id));
@@ -230,7 +230,7 @@ fn app_help_uses_only_its_own_resources_in_both_languages() {
     for app in catalog() {
         if matches!(
             app.entry.registration().map(|app| app.factory),
-            Some(Factory::List(_) | Factory::Player(_))
+            Some(Factory::List(_) | Factory::Player(_) | Factory::Video(_))
         ) {
             assert!(app.help.is_none());
             continue;
@@ -355,7 +355,7 @@ fn application_services_follow_the_registration() {
             entry.needs(HostService::Playback),
             matches!(
                 entry.registration().map(|app| app.factory),
-                Some(Factory::Player(_))
+                Some(Factory::Player(_) | Factory::Video(_))
             )
         );
         if entry.needs(HostService::Script) {
@@ -438,7 +438,7 @@ fn debug_switch_only_adds_example_to_the_available_applications() {
 #[test]
 fn default_launcher_order_interleaves_components_and_independent_apps() {
     let first = available(PlatformKind::Linux, true, &Default::default())
-        .take(9)
+        .take(10)
         .map(Metadata::key)
         .collect::<Vec<_>>();
     assert_eq!(
@@ -451,6 +451,7 @@ fn default_launcher_order_interleaves_components_and_independent_apps() {
             "settings",
             "system-status",
             "music",
+            "video",
             "browser",
             "clock"
         ]

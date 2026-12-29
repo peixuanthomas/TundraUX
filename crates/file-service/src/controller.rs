@@ -221,7 +221,7 @@ impl ExplorerController {
                 {
                     let paths = state.effective_selected_paths();
                     return Ok(match target {
-                        ExplorerOpenTarget::Music => {
+                        ExplorerOpenTarget::Music | ExplorerOpenTarget::Video => {
                             for path in &paths {
                                 self.file_service.authorize(
                                     session,
@@ -229,7 +229,11 @@ impl ExplorerController {
                                     path,
                                 )?;
                             }
-                            ExplorerEffect::PlayFiles(paths)
+                            if target == ExplorerOpenTarget::Video {
+                                ExplorerEffect::PlayVideos(paths)
+                            } else {
+                                ExplorerEffect::PlayFiles(paths)
+                            }
                         }
                         ExplorerOpenTarget::Command(command) => {
                             for path in &paths {

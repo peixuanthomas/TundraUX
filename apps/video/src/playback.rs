@@ -1,7 +1,7 @@
 use std::time::Duration;
 use tundra_sdk::document::video::{Command, Effect, Playback};
 
-pub(crate) fn update(state: &mut Playback, command: Command) -> Effect {
+pub fn update(state: &mut Playback, command: Command) -> Effect {
     use Command::*;
     match command {
         Play if state.playing => return Effect::None,

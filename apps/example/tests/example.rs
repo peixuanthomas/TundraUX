@@ -112,7 +112,7 @@ fn file_setting_demos_preview_associations_and_config_permissions() {
                 (
                     "associations::match_extension",
                     "mpv --no-video {file}",
-                    "Music",
+                    "Music and Demo.mp4 in Video Player",
                 ),
                 ("settings::Field::OpenConfigFile", "config.toml", "disabled"),
             ] {

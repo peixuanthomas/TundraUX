@@ -56,6 +56,7 @@ ui-help-document-close-window = Close the window. In Vim, this key goes to Vim
 ui-help-preview-pan = Pan the zoomed view
 
 ui-help-video-title = Video playback
+ui-help-video-queue = Play the previous or next video.
 ui-help-video-toggle = Play, pause or replay. You can also click the picture.
 ui-help-video-seek = Go back or ahead 5 seconds, or drag the timeline.
 ui-help-video-jump = Go back or ahead 10 seconds.

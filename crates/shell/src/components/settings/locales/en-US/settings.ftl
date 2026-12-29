@@ -321,6 +321,7 @@ app-settings-open-config-help = Edit the active TOML file in the built-in editor
 app-settings-handler-editor = Built-in editor
 app-settings-handler-browser = Browser
 app-settings-handler-music = Music
+app-settings-handler-video = Video Player
 app-settings-handler-archive = Extract archive
 app-settings-handler-custom = Custom command
 app-settings-open-with = Open with

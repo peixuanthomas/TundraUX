@@ -1,6 +1,9 @@
 use super::*;
 use std::collections::BTreeMap;
-use tundra_sdk::associations::{AUDIO_EXTENSIONS, FileHandler, HTML_EXTENSIONS, match_extension};
+use tundra_sdk::associations::{
+    AUDIO_EXTENSIONS, FileHandler, HTML_EXTENSIONS, VIDEO_EXTENSIONS, is_video_path,
+    match_extension,
+};
 
 pub(crate) fn association_suffixes() -> impl Iterator<Item = &'static str> {
     storage::DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS
@@ -9,6 +12,7 @@ pub(crate) fn association_suffixes() -> impl Iterator<Item = &'static str> {
         .chain(["pdf"])
         .chain(HTML_EXTENSIONS.iter().copied())
         .chain(AUDIO_EXTENSIONS.iter().copied())
+        .chain(VIDEO_EXTENSIONS.iter().copied())
         .chain(archive::archive_extensions())
 }
 
@@ -57,6 +61,7 @@ impl Rules {
         if let Some(handler) = self.configured(path, associations)
             && match handler {
                 FileHandler::Music => (self.types.audio)(path),
+                FileHandler::Video => is_video_path(path),
                 FileHandler::Html => (self.types.html)(path),
                 FileHandler::Archive => archive,
                 _ => true,
@@ -70,6 +75,8 @@ impl Rules {
             FileHandler::Editor
         } else if (self.types.html)(path) {
             FileHandler::Html
+        } else if is_video_path(path) {
+            FileHandler::Video
         } else if (self.types.audio)(path) {
             FileHandler::Music
         } else {
@@ -173,8 +180,8 @@ impl Rules {
                 archive: archive::is_recognized_archive(row.path),
                 trash: false,
             });
-            use ExplorerOpenTarget::{Command, Music};
-            let OpenDecision::Open(next @ (Music | Command(_))) = decision else {
+            use ExplorerOpenTarget::{Command, Music, Video};
+            let OpenDecision::Open(next @ (Music | Video | Command(_))) = decision else {
                 return None;
             };
             match (&target, &next) {

@@ -124,7 +124,7 @@ impl Message for ShellToApp {
                 Self::TaskAction { id, .. } => id.capacity(),
                 Self::OpenUrl(url) => url.capacity(),
                 Self::BrowserStatus(Some(status)) => browser_status_bytes(status),
-                Self::OpenMusic(paths) => paths
+                Self::OpenMusic(paths) | Self::OpenVideo(paths) => paths
                     .iter()
                     .map(|p| size_of_val(p) + p.0.as_os_str().len())
                     .sum(),

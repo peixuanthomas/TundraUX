@@ -1,5 +1,7 @@
 # Shell Script Editor
 
+Loading a PDF switches to the document preview. Video playback runs in its own application.
+
 The document page supplies its own translated search options to the shared inline bar. Switching language preserves the query and replacement text.
 
 Script Editor binds a [document](../../../../sdk/src/document.rs) to script controls and terminal output. It supplies the initial script, syntax language and filename extension, waits for a successful save, tracks debugger sessions, and updates breakpoints after edits. A result from an earlier session or pause cannot overwrite the current variables or stop location. [Launch settings](launch.rs) define the fields, choose between the configured interpreter, script header and file defaults, and check the working directory and debugger requirements. The Run label and launch request use the same check for a saved, unchanged script. The host splits quoted arguments, checks permissions and file identity and starts the requested process. [Debugger state](debugger.rs) applies results and remaps breakpoints on edits, undo and redo. The component supplies each action group and its availability to the template. The component tests use simulated results and do not execute a script.

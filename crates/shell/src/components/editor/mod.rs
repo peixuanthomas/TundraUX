@@ -9,7 +9,6 @@ pub(crate) mod pdf;
 pub(crate) mod recovery;
 pub(crate) mod search;
 pub(crate) mod table;
-pub(crate) mod video;
 pub use help::help;
 
 pub const RESOURCES: tundra_sdk::ApplicationResources = tundra_sdk::ApplicationResources {

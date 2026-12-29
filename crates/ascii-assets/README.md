@@ -33,7 +33,7 @@ The default manifest contains 24 items: 20 text assets, 3 TOML art sets, and 1 c
 - Hosts without image support can load every catalog, font, and text asset without reading PNG payloads. Reload preserves this choice; normal and recovery loaders still require declared images.
 - `app_icons.toml` defines ASCII artwork and optional images by built-in application ID. Example App has its own SDK text tile and shares the Command Line image. Home and Launcher use the same application catalog.
 - The bundled images in `app_icons/` are 256 × 256 px PNGs with transparent padding. Follow the [built-in icon requirements](../../docs/UI-requirements.md#built-in-application-images) when replacing or adding one.
-- Older themes can still supply their former icon files. The loader combines them in memory by app ID, using explicit Launcher entries when both files define the same app. Older default themes receive missing icons from the bundled theme. An older application catalog can use the embedded Music, Browser and Example App icons without rewriting the catalog or prompting for a repair. A missing image for an existing entry still triggers the normal repair.
+- Older themes can still supply their former icon files. The loader combines them in memory by app ID, using explicit Launcher entries when both files define the same app. Older default themes receive missing icons from the bundled theme. An older application catalog can use the embedded Music, Video Player, Browser and Example App icons without rewriting the catalog or prompting for a repair. A missing image for an existing entry still triggers the normal repair.
 - All assets contribute to dimension calculations; updating assets may change the minimum terminal size.
 
 The distributed `licenses/` directory contains the notices for the Markdown diagram and formula renderers, the embedded STIX Two Math font, and the [bundled FFmpeg tools](assets/licenses/ffmpeg.txt).
@@ -71,14 +71,14 @@ The English and Chinese packs mirror each other. Look in [`assets/locales/en-US/
 | `cli.ftl` | Interactive command list, help for individual actions and setting values, Rolltext color examples, and input errors. Help examples use the active command prefix. |
 | [Home messages](../shell/src/components/home/locales/) | Home shortcut actions and icon editing |
 | `common/notifications.ftl` | Notification history, clear and open-log actions, and previous desktop exit messages |
-| `help.ftl` | Ctrl/Cmd selection, Shift ranges, Shift+Enter, Tab focus navigation, and shortcuts for PDF, image and video previews |
+| `help.ftl` | Ctrl/Cmd selection, Shift ranges, Shift+Enter, Tab focus navigation, and shortcuts for PDF and image previews and Video Player |
 | `management-common.ftl` | Persistent expert areas on management pages |
 | `management.ftl` | Management prompts, package and command choices for adding an installed program to Launcher, and the AutoAdmin dialog title |
 | `management-winget.ftl` | Windows package queries and actions, including why rows with repeated IDs or shortened versions are read-only |
 | `file-operation.ftl` | Shared file conflict messages, archive worker progress, password retries and entry errors. Explorer supplies its own archive dialog and personal folder labels |
 | `file-task.ftl` | File task progress and errors, including unsupported copy sources |
 | `ui-explorer.ftl` | Short toolbar labels, path controls, and the Open and Save pickers. The theme supplies the toolbar’s ASCII icons. |
-| `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents, images and videos, open and reload errors with the reason before the path, workspace clipboard feedback and terminal menu actions |
+| `shell-messages.ftl` | Editor file-picker prompt for text, PDF, Office documents and images, open and reload errors with the reason before the path, workspace clipboard feedback and terminal menu actions |
 | `ui-editor.ftl` | Editor controls, preview zoom labels, PDF navigation and rotation, video playback, decoder startup, progress, and errors |
 | `ui-shell.ftl`, `ui-auth.ftl`, `account.ftl` | Global Tasks button, the terminal-size prompt, the three-step setup wizard with time and appearance previews, terminal image messages, the default-appearance shortcut, the setup completion message and the first-run guide to the top bar |
 | `ui-explorer.ftl` subfolder search controls | English and Chinese labels for the search scope, search progress and skipped entries |

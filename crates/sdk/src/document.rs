@@ -59,7 +59,6 @@ pub enum Content {
     Text,
     Image,
     Pdf,
-    Video,
     Log,
 }
 

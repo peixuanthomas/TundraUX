@@ -5,6 +5,19 @@ use std::path::Path;
 pub use crate::settings::normalize_editor_explorer_open_extension as normalize_extension;
 
 pub const AUDIO_EXTENSIONS: &[&str] = &["mp3", "wav", "flac", "ogg", "m4a", "aac"];
+pub const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "m4v", "mov", "mkv", "webm", "avi", "mpg", "mpeg", "wmv", "flv", "3gp", "mts", "m2ts",
+    "ogv",
+];
+
+pub fn is_video_path(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| {
+        VIDEO_EXTENSIONS
+            .iter()
+            .any(|suffix| extension.eq_ignore_ascii_case(suffix))
+    })
+}
+
 pub const HTML_EXTENSIONS: &[&str] = &["html", "htm"];
 
 /// A stored preference. The host still checks file type and access before opening.
@@ -15,6 +28,7 @@ pub enum FileHandler {
     Editor,
     Html,
     Music,
+    Video,
     Archive,
     SystemDefault,
     Command(String),
@@ -29,6 +43,7 @@ impl FileHandler {
         match self {
             Self::Html => HTML_EXTENSIONS.contains(&last),
             Self::Music => AUDIO_EXTENSIONS.contains(&last),
+            Self::Video => VIDEO_EXTENSIONS.contains(&last),
             Self::Archive => crate::files::archive::archive_extensions()
                 .any(|suffix| suffix == extension || suffix == last),
             Self::Editor | Self::SystemDefault | Self::Command(_) => true,
@@ -95,9 +110,15 @@ mod tests {
     #[test]
     fn handlers_accept_their_known_extensions_and_compound_suffixes() {
         assert!(FileHandler::Music.supports_extension("live.flac"));
+        assert!(FileHandler::Video.supports_extension("movie.mp4"));
         assert!(FileHandler::Html.supports_extension("htm"));
         assert!(FileHandler::Archive.supports_extension("tar.gz"));
-        for handler in [FileHandler::Music, FileHandler::Html, FileHandler::Archive] {
+        for handler in [
+            FileHandler::Music,
+            FileHandler::Video,
+            FileHandler::Html,
+            FileHandler::Archive,
+        ] {
             assert!(!handler.supports_extension("txt"));
         }
         assert!(FileHandler::Editor.supports_extension("html"));

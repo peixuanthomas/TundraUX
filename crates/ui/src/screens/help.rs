@@ -268,6 +268,7 @@ pub fn page_help(screen: PageHelpScreen) -> PageHelpViewModel {
                     row("Space / K", i18n::tr!("ui-help-video-toggle")),
                     row("← / →", i18n::tr!("ui-help-video-seek")),
                     row("J / L", i18n::tr!("ui-help-video-jump")),
+                    row("Page Up / Page Down", i18n::tr!("ui-help-video-queue")),
                     row("Home / End", i18n::tr!("ui-help-video-ends")),
                     row("[ / ] · < / >", i18n::tr!("ui-help-video-speed")),
                     row("↑ / ↓ · + / -", i18n::tr!("ui-help-video-volume")),

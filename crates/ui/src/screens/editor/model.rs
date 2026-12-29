@@ -621,7 +621,6 @@ pub struct EditorScriptBreakpoint {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorViewModel {
     pub pdf: Option<EditorPdfViewModel>,
-    pub video: Option<EditorVideoViewModel>,
     pub picture_zoom: Option<EditorPreviewZoom>,
     pub script_available: bool,
     pub script_settings_available: bool,
@@ -723,7 +722,6 @@ impl EditorViewModel {
     pub fn new(file_name: impl Into<String>, blocks: Vec<EditorRenderBlock>) -> Self {
         Self {
             pdf: None,
-            video: None,
             picture_zoom: None,
             script_available: false,
             script_settings_available: true,

@@ -9,6 +9,7 @@ use std::path::Path;
 pub(crate) enum WindowRequest {
     SetupComplete,
     ShowPowerMenu,
+    OpenVideo(#[serde(with = "workspace_protocol::native_paths")] Vec<PathBuf>),
     OpenAudio(#[serde(with = "workspace_protocol::native_paths")] Vec<PathBuf>),
     ShowPlayer(workspace_protocol::SessionId),
     ControlMusic {
@@ -289,7 +290,7 @@ impl WindowLaunch {
             Self::Builtin(Entry::Explorer) => state.open_explorer(platform),
             Self::Builtin(Entry::Settings) => state.open_settings(),
             Self::Builtin(entry) => match entry.registered().factory {
-                Factory::List(_) | Factory::Player(_) => {
+                Factory::List(_) | Factory::Player(_) | Factory::Video(_) => {
                     if !state.is_strict_guest() && state.auth_session().is_some() {
                         state.route_window_launch(Self::Builtin(entry));
                     }

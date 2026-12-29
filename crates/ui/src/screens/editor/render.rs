@@ -87,9 +87,7 @@ pub(crate) fn render_editor_with_terminal_focus(
     Surface::new()
         .background(context.theme.canvas)
         .render_frame(frame, area, context);
-    if super::video::render(frame, layout, model, context, images, picker)
-        || super::pdf::render(frame, layout, model, context, images, picker)
-    {
+    if super::pdf::render(frame, layout, model, context, images, picker) {
         return;
     }
     if let Some(terminal) = &model.vim_terminal {

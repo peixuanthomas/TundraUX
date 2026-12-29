@@ -937,6 +937,7 @@ impl ShellSession {
             && matches!(
                 request.target,
                 ExplorerOpenTarget::Music
+                    | ExplorerOpenTarget::Video
                     | ExplorerOpenTarget::Html
                     | ExplorerOpenTarget::Editor
                     | ExplorerOpenTarget::Archive
@@ -962,6 +963,9 @@ impl ShellSession {
             ExplorerEffect::OpenCommand { command, paths } => {
                 self.open_associated_command(&command, paths);
             }
+            ExplorerEffect::PlayVideos(paths) => self
+                .window_launches
+                .push_back(WindowRequest::OpenVideo(paths)),
             ExplorerEffect::PlayFiles(paths) => self
                 .window_launches
                 .push_back(WindowRequest::OpenAudio(paths)),
@@ -1019,6 +1023,9 @@ impl ShellSession {
                     self.open_associated_command(&command, vec![request.path]);
                 }
                 ExplorerOpenTarget::Html => self.open_html(request.path),
+                ExplorerOpenTarget::Video => self
+                    .window_launches
+                    .push_back(WindowRequest::OpenVideo(vec![request.path])),
                 ExplorerOpenTarget::Music => {
                     self.window_launches
                         .push_back(WindowRequest::OpenAudio(vec![request.path]));

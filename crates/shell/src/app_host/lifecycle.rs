@@ -35,7 +35,10 @@ impl HostLaunch {
         if let Some(app) = entry.registration() {
             let terminal = command_line_authorization(DebugPolicy::current_build(), user);
             if !app.available_on(platform.kind(), terminal.allowed)
-                || (matches!(app.factory, Factory::List(_) | Factory::Player(_)) && user.is_none())
+                || (matches!(
+                    app.factory,
+                    Factory::List(_) | Factory::Player(_) | Factory::Video(_)
+                ) && user.is_none())
             {
                 return Err(io::ErrorKind::PermissionDenied.into());
             }
@@ -75,9 +78,16 @@ pub(super) fn start(
     let context = HostLaunch::authorize(init, &services)?;
     let window = HostWindow::new(services, Instant::now());
     match registration {
-        Some(app) if matches!(app.factory, Factory::List(_) | Factory::Player(_)) => Ok(Box::new(
-            AppHost::controls(context, window, app, watchdog, timings)?,
-        )),
+        Some(app)
+            if matches!(
+                app.factory,
+                Factory::List(_) | Factory::Player(_) | Factory::Video(_)
+            ) =>
+        {
+            Ok(Box::new(AppHost::controls(
+                context, window, app, watchdog, timings,
+            )?))
+        }
         _ => Ok(Box::new(AppHost::pages(
             context,
             window,

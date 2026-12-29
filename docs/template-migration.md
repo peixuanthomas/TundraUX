@@ -13,6 +13,7 @@ The migration gave every row the same AppHost lifecycle. The **binding** column 
 | Entry | Original host | Binding | Services and special paths retained | Linux check |
 | --- | --- | --- | --- | --- |
 | [packages](../apps/packages/) | S | List | Native inventory, trusted targets, AutoAdmin, configuration window, Launcher handoff | `packages.category.installed` |
+| [video](../apps/video/) | S | Video | File picker, local playback, background playback and remote controls | `editor.video.open` |
 | [music](../apps/music/) | S | Player | File and folder picker, audio worker, background playback and remote controls | `music.open` |
 | [logs](../apps/logs/) | A | Logs | Authorized query, follow, linked service and read-only report | `logs.category.Ux` |
 | [users](../apps/users/) | A | Table | Account and group scope, credential prompts | `management.control.Some(Users).Refresh` |
@@ -26,7 +27,7 @@ The migration gave every row the same AppHost lifecycle. The **binding** column 
 | [scheduled-tasks](../apps/scheduled-tasks/) | A | Table | Preview worker, draft revision and task editor | `management.control.Some(ScheduledTasks).Refresh` |
 | [tasks](../apps/tasks/) | A | Table | Authorized history, output ranges and return to live owner | `management.control.Some(Tasks).Refresh` |
 | [command-line](../apps/command-line/) | A | Terminal | Native input, shell and external child lifecycle, exit prompt | `terminal` |
-| [editor](../crates/shell/src/components/editor/) | A | Document | File picker, document revisions, recovery, Vim, video, script switch | `editor.menu.File` |
+| [editor](../crates/shell/src/components/editor/) | A | Document | File picker, document revisions, recovery, Vim, script switch | `editor.menu.File` |
 | [script-editor](../crates/shell/src/components/script_editor/) | A | Document | Document services, interpreter, debugger and PTY | `editor.menu.Script` |
 | [explorer](../crates/shell/src/components/explorer/) | A | Files | Directory, picker modes, clipboard, file operations and shared undo | `explorer.address.edit` |
 | [settings](../crates/shell/src/components/settings/) | A | Settings | Preferences, system services, diagnostics, update review and restart | `settings.category.appearance` |

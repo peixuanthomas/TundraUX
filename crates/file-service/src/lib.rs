@@ -379,6 +379,7 @@ pub enum ExplorerEffect {
     None,
     OpenRequested(ExplorerOpenRequest),
     PlayFiles(Vec<PathBuf>),
+    PlayVideos(Vec<PathBuf>),
     OpenCommand {
         command: String,
         paths: Vec<PathBuf>,
@@ -738,7 +739,7 @@ fn explorer_icon_key(
         }
         "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "svg" | "ico" | "heic" => "image",
         "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" => "audio",
-        suffix if storage::EDITOR_VIDEO_EXTENSIONS.contains(&suffix) => "video",
+        suffix if tundra_sdk::associations::VIDEO_EXTENSIONS.contains(&suffix) => "video",
         _ if archive::is_recognized_archive(path) => "archive",
         _ => "file",
     }

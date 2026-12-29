@@ -25,6 +25,7 @@ pub(crate) mod settings;
 pub(crate) mod shell;
 pub(crate) mod system_status;
 pub mod timezone_map;
+pub mod video;
 
 pub use auth::*;
 pub use clock::*;

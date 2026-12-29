@@ -701,12 +701,6 @@ impl TemplateDriver for AppHost<Pages> {
             changed |= background_changed;
             self.view.last_background_poll = now;
         }
-        if self.view.state.pages.editor.selected_id().is_some() {
-            changed |= self
-                .view
-                .state
-                .poll_editor_video(self.window.visible && !self.window.frozen);
-        }
         if let Some(browser) = &mut self.view.browser
             && self.view.state.pages.browser.selected_id().is_some()
         {

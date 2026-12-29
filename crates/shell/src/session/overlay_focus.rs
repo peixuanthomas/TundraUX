@@ -162,9 +162,6 @@ impl ShellSession {
             }
             editor.editor_table_resize = None;
             editor.editor_drag_anchor = None;
-            if let Some(video) = &mut editor.editor_video {
-                video.cancel_pointer();
-            }
             editor.script.pointer = None;
             editor.script.drag = None;
         }

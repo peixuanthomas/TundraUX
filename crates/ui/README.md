@@ -62,7 +62,7 @@ The [web view](src/screens/browser/page.rs) preserves a typed address during sta
 | `settings`, `timezone_map`, `clock/`, `system_status/` | Configuration controls, update and timezone screens, clock forms, and dashboard widgets |
 | `logs/`, `diagnostics/`, `notifications/`, `help`, `panic`, `screen_keyboard` | Log browsing, check and repair results, notifications, localized F1 shortcuts, fatal-error display, and virtual keyboard geometry |
 
-Video preview controls read playback and speed limits from the SDK and keep hover, focus and slider previews local.
+Video Player controls read playback and speed limits from the SDK and keep hover, focus and slider previews local.
 
 The dashboard uses SDK process sort keys and converts diagnostic row states to SDK check results for the application summary. The size picker uses the offered widget sizes in order. The same rows drive search, drawing and hit testing.
 
@@ -84,7 +84,7 @@ The notification panel sits under the header. Its full status and single column 
 
 The player template uses the SDK page ID for button, track, output device and slider IDs. Music keeps its existing `music.*` controls. A different player gets its own prefix.
 
-While Music is playing or paused, a mini player stays above the scrolling area. It shows the track title, the same timeline as Music, and Previous, Play/Pause, Next and Open player buttons. Tracks without a known duration show elapsed time with seeking disabled.
+While Music or Video Player is playing or paused, a mini player stays above the scrolling area. It shows the track title, the same timeline as Music, and Previous, Play/Pause, Next and Open player buttons. Tracks without a known duration show elapsed time with seeking disabled.
 
 ## Workspace frames
 
@@ -228,7 +228,7 @@ The [time form](src/screens/clock/input.rs) applies the limits supplied by the c
 - Explorer uses the shared form for archive format, output path, and masked password entry. Archive creation and extraction report progress through its file operation controls.
 - Explorer puts Back, Parent, and Forward beside the path and fits ten short actions on one row at 108×20, from Open on the left to More on the right. The Delete button retains its trash icon and red feedback through hover and press on truecolor and ANSI terminals. The search row includes a keyboard- and pointer-accessible Include subfolders toggle. Recursive results show paths relative to the search directory. The sidebar and file list each take one Tab stop. Save pickers add filename, Save and Cancel to the same focus order.
 - The ordinary editor keeps Save, Undo, and Find visible. Its footer shows the cursor position and filename on the buttons that act on them. Its context menu stays inside the window and preserves the selection. Rich Markdown keeps its selection-formatting menu.
-- [Video previews](src/screens/editor/video.rs) fit each frame to the terminal cell aspect ratio. The read-only title, timeline, volume and playback controls share their coordinates with input and automation. Music and video use the same sliders. Changing between Play, Pause and Replay keeps the click target in place.
+- [Video Player](src/screens/video.rs) fits each frame to the terminal cell aspect ratio. The title, queue navigation, timeline, volume and playback controls share their coordinates with input and automation. Music and video use the same sliders. Changing between Play, Pause and Replay keeps the click target in place.
 
 - PDF previews show the page count and zoom level alongside controls to jump to a page, rotate, zoom or turn the page. Native graphics and color blocks use the same visible region of each prepared page. Large Kitty images use compressed transfer when the payload shrinks.
 - The Markdown reader and Office previews wrap long table values and show prepared pictures in reading order. Inline formulas reserve space with the surrounding text, including in table cells. Display formulas and Mermaid diagrams have their own rows. Text remains available for selection and when graphics are unavailable. Headings use native text scaling, rasterized text or ordinary styled text according to terminal support. For large documents, a row index locates the visible blocks and table rows.

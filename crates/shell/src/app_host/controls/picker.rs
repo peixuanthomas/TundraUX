@@ -9,19 +9,21 @@ pub(super) struct Picker {
 
 impl AppHost<Controls> {
     pub(super) fn open_picker(&mut self) -> io::Result<()> {
-        let Content::Player(player) = &mut self.view.content else {
+        let (request, init, platform, watchdog) = match &mut self.view.content {
+            Content::Player(p) => (p.request.take(), &p.init, &p.platform, &p.watchdog),
+            Content::Video(p) => (p.request.take(), &p.init, &p.platform, &p.watchdog),
+            Content::List(_) => return Ok(()),
+        };
+        let Some((request, mode)) = request else {
             return Ok(());
         };
-        let Some((request, mode)) = player.request.take() else {
-            return Ok(());
-        };
-        let mut init = player.init.clone();
+        let mut init = init.clone();
         init.profile = Some(serde_json::to_value(&self.view.auth)?);
         init.size = self.size;
         init.layout = self.layout;
         init.focused = self.focused;
         init.image_cell_size = None;
-        let page = HostLaunch::authorize_on(init, &self.window.services, player.platform.clone())
+        let page = HostLaunch::authorize_on(init, &self.window.services, platform.clone())
             .and_then(|context| {
                 let resources = SharedResources {
                     ascii_assets: ui::RuntimeAsciiAssets::load_default_without_images()
@@ -36,7 +38,7 @@ impl AppHost<Controls> {
                     context,
                     HostWindow::new(self.window.services.clone(), Instant::now()),
                     pages::PageSource::Picker(mode),
-                    player.watchdog.clone(),
+                    watchdog.clone(),
                     &mut AppStartupTimings::default(),
                     Some(resources),
                 )
@@ -52,10 +54,7 @@ impl AppHost<Controls> {
                 self.clear_pointer();
             }
             Err(_) => {
-                player.update(
-                    Event::Picked(request, Vec::new()),
-                    &mut self.view.notifications,
-                );
+                self.picked(request, Vec::new());
                 notify(
                     &mut self.view.notifications,
                     Notification::Error(i18n::msg!("shell-could-not-open-the-file-picker").into()),
@@ -80,14 +79,19 @@ impl AppHost<Controls> {
         };
         let mut picker = self.view.picker.take().unwrap();
         picker.page.shutdown()?;
-        if let Content::Player(player) = &mut self.view.content {
-            player.update(
-                Event::Picked(picker.request, paths),
-                &mut self.view.notifications,
-            );
-        }
+        self.picked(picker.request, paths);
         self.redraw.request_input_redraw();
         Ok(())
+    }
+
+    fn picked(&mut self, request: tundra_sdk::RequestId, paths: Vec<PathBuf>) {
+        match &mut self.view.content {
+            Content::Player(player) => {
+                player.update(Event::Picked(request, paths), &mut self.view.notifications)
+            }
+            Content::Video(video) => video.update(app_video::Event::Picked(request, paths)),
+            Content::List(_) => unreachable!(),
+        }
     }
 
     pub(super) fn poll_picker(

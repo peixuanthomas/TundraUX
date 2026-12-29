@@ -75,6 +75,7 @@ impl RegisteredTemplate for tundra_sdk::ListTemplate {
 }
 
 templates! {
+    Video => app_video::VideoTemplate;
     Player => tundra_sdk::media::PlayerTemplate;
     Terminal => tundra_sdk::terminal::TerminalTemplate;
     Dashboard => tundra_sdk::dashboard::DashboardTemplate;
@@ -92,6 +93,7 @@ pub(crate) enum Entry {
     Clock,
     SystemStatus,
     Music,
+    Video,
     Logs,
     Packages,
     Example,
@@ -121,6 +123,7 @@ impl Entry {
                 | Self::Clock
                 | Self::SystemStatus
                 | Self::Music
+                | Self::Video
                 | Self::Logs
                 | Self::Packages
                 | Self::Example
@@ -280,7 +283,7 @@ impl Application {
         }
         let required = match self.factory {
             Factory::List(_) => return true,
-            Factory::Player(_) => HostService::Playback,
+            Factory::Video(_) | Factory::Player(_) => HostService::Playback,
             Factory::Terminal(_) => HostService::Terminal,
             Factory::Dashboard(_) | Factory::Logs(_) => HostService::Diagnostics,
             Factory::Table(_) => {
@@ -391,6 +394,7 @@ macro_rules! applications {
     (@factory $app:ident $kind:ident) => { Factory::$kind($app::create) };
     // List and player templates derive help from their active commands.
     (@help $app:ident List) => { None };
+    (@help $app:ident Video) => { None };
     (@help $app:ident Player) => { None };
     (@help $app:ident $kind:ident) => { Some($app::help) };
 }
@@ -421,6 +425,7 @@ impl super::list::ListService for ExampleService {
 applications! {
     "command-line", app_command_line, Terminal => Entry::CommandLine, ALL + Preferences [Terminal, LaunchCatalog];
     "system-status", app_system_status, Dashboard => Entry::SystemStatus, ALL, 14 [Diagnostics];
+    "video", app_video, Video => Entry::Video, DESKTOP, 15 [Playback];
     "music", app_music, Player => Entry::Music, DESKTOP [Playback];
     "users", app_users, Table => Entry::Management(ManagementKind::Users), LINUX, 8;
     "logs", app_logs, Logs => Entry::Logs, ALL, 11 [Diagnostics];
@@ -453,9 +458,10 @@ pub(crate) fn catalog() -> impl Iterator<Item = &'static Metadata> {
             Entry::Settings => 4,
             Entry::SystemStatus => 5,
             Entry::Music => 6,
-            Entry::Browser => 7,
-            Entry::Clock => 8,
-            _ => 9,
+            Entry::Video => 7,
+            Entry::Browser => 8,
+            Entry::Clock => 9,
+            _ => 10,
         });
         entries
     });

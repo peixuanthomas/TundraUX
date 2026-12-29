@@ -234,6 +234,7 @@ fn settings_and_explorer_share_effective_suffix_handlers() {
         ("htm", Html),
         ("mp3", Music),
         ("flac", Music),
+        ("mp4", Video),
         ("zip", Archive),
         ("tar.gz", Archive),
     ] {

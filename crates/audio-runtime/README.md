@@ -23,7 +23,7 @@ device ID stays valid. Miniaudio loads Linux audio libraries at runtime.
 
 Only playback opens a device. Pausing or stopping releases it. The device
 callback reads a bounded, lock-free PCM queue from `ringbuf`. Volume and mute
-apply only to this stream. The editor video decoder shares this queue and device
+apply only to this stream. Video Player’s decoder shares this queue and device
 setup through `PcmOutput`. Its playback clock counts samples delivered to the
 device and excludes silence inserted when the queue runs dry.
 

@@ -1,16 +1,19 @@
-use super::*;
 use crate::components::{
     Button, ButtonEmphasis, ComponentState, Surface, fill_button_gaps, render_media_slider,
     terminal_width, truncate_to_terminal_width,
 };
-use crate::{EditorImagePicker, RenderContext, TerminalImageCache, TerminalImageFragment};
-use EditorVideoAction::*;
+use crate::terminal_safe_text;
+use crate::{RenderContext, TerminalImageCache, TerminalImageFragment};
+use VideoAction::*;
+use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 use std::time::Duration;
 use tundra_sdk::document::video::Playback;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EditorVideoAction {
+pub enum VideoAction {
     Open,
+    Previous,
+    Next,
     Seek,
     Volume,
     Mute,
@@ -22,14 +25,16 @@ pub enum EditorVideoAction {
     Canvas,
 }
 
-impl EditorVideoAction {
-    pub const CONTROLS: [Self; 9] = [
-        Open, Seek, Volume, Mute, Slower, Faster, Back, Forward, Toggle,
+impl VideoAction {
+    pub const CONTROLS: [Self; 11] = [
+        Open, Previous, Next, Seek, Volume, Mute, Slower, Faster, Back, Forward, Toggle,
     ];
 
     fn id(self) -> &'static str {
         match self {
             Open => "editor.video.open",
+            Previous => "video.previous",
+            Next => "video.next",
             Canvas => "editor.video.canvas",
             Seek => "editor.video.seek",
             Volume => "editor.video.volume",
@@ -42,9 +47,11 @@ impl EditorVideoAction {
         }
     }
 
-    fn label(self, video: Option<&EditorVideoViewModel>) -> String {
+    fn label(self, video: Option<&VideoViewModel>) -> String {
         match self {
             Open => i18n::tr!("ui-editor-pdf-open"),
+            Previous => i18n::tr!("music-previous"),
+            Next => i18n::tr!("music-next"),
             Mute if video.is_some_and(|v| !v.playback.muted) => i18n::tr!("music-mute"),
             Mute => i18n::tr!("music-unmute"),
             Slower => i18n::tr!("ui-editor-video-slower"),
@@ -63,23 +70,27 @@ impl EditorVideoAction {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EditorVideoViewModel {
+pub struct VideoViewModel {
     pub preview_id: u64,
+    pub previous: bool,
+    pub next: bool,
     pub image: Option<(u64, video_runtime::Frame)>,
     pub playback: Playback,
-    pub focus: EditorVideoAction,
-    pub hover: Option<EditorVideoAction>,
-    pub pressed: Option<EditorVideoAction>,
+    pub focus: VideoAction,
+    pub hover: Option<VideoAction>,
+    pub pressed: Option<VideoAction>,
     pub pointer: Option<(u16, u16)>,
     pub pointer_focus: bool,
     pub seek_preview: Option<Duration>,
     pub volume_preview: Option<u8>,
 }
 
-impl EditorVideoViewModel {
+impl VideoViewModel {
     pub fn new(preview_id: u64, duration: Duration, audio: bool) -> Self {
         Self {
             preview_id,
+            previous: false,
+            next: false,
             playback: Playback::new(duration, audio),
             image: None,
             focus: Toggle,
@@ -92,8 +103,10 @@ impl EditorVideoViewModel {
         }
     }
 
-    pub fn enabled(&self, action: EditorVideoAction) -> bool {
+    pub fn enabled(&self, action: VideoAction) -> bool {
         match action {
+            Previous => self.previous,
+            Next => self.next,
             Mute | Volume => self.playback.audio,
             Slower => self.playback.speed_percent > Playback::MIN_SPEED,
             Faster => self.playback.speed_percent < Playback::MAX_SPEED,
@@ -105,13 +118,16 @@ impl EditorVideoViewModel {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EditorVideoLayout {
+pub struct VideoLayout {
+    pub header: Rect,
+    pub canvas: Rect,
+    pub status_bar: Rect,
     pub title: Rect,
-    pub controls: Vec<(EditorVideoAction, Rect)>,
+    pub controls: Vec<(VideoAction, Rect)>,
 }
 
-impl EditorVideoLayout {
-    pub fn hit(&self, point: (u16, u16)) -> Option<(EditorVideoAction, Rect)> {
+impl VideoLayout {
+    pub fn hit(&self, point: (u16, u16)) -> Option<(VideoAction, Rect)> {
         self.controls
             .iter()
             .copied()
@@ -119,25 +135,35 @@ impl EditorVideoLayout {
     }
 }
 
-pub fn editor_video_canvas(area: Rect) -> Rect {
-    layout(area).canvas
+fn to_u16(value: usize) -> u16 {
+    value.try_into().unwrap_or(u16::MAX)
 }
 
-pub(super) fn layout(area: Rect) -> EditorLayout {
+pub fn layout(area: Rect) -> VideoLayout {
     let header = Rect::new(area.x, area.y, area.width, area.height.min(1));
-    let open_width = layout::to_u16(terminal_width(&Open.label(None)) + 2).min(area.width);
+    let open_width = to_u16(terminal_width(&Open.label(None)) + 2).min(area.width);
     let open = Rect::new(area.right() - open_width, area.y, open_width, header.height);
+    let mut x = open.x;
+    let mut before = |action: VideoAction| {
+        let right = x.saturating_sub(1).max(area.x);
+        x = right
+            .saturating_sub(to_u16(terminal_width(&action.label(None)) + 2))
+            .max(area.x);
+        Rect::new(x, area.y, right - x, header.height)
+    };
+    let next = before(Next);
+    let previous = before(Previous);
     let title = Rect {
-        width: area.width.saturating_sub(open_width + 1),
+        width: previous.x.saturating_sub(area.x + 1),
         ..header
     };
-    let actions = &EditorVideoAction::CONTROLS[2..];
+    let actions = &VideoAction::CONTROLS[4..];
     // Reserve the longest play/mute labels so changing state never moves a target.
     let widths = actions
         .iter()
         .map(|action| match action {
             Volume => 20,
-            _ => layout::to_u16(terminal_width(&action.label(None)) + 2),
+            _ => to_u16(terminal_width(&action.label(None)) + 2),
         })
         .collect::<Vec<_>>();
     let available = Rect {
@@ -168,23 +194,18 @@ pub(super) fn layout(area: Rect) -> EditorLayout {
         seek.y - header.bottom(),
     );
     let footer = Rect::new(area.x, seek.y, area.width, area.bottom() - seek.y);
-    let controls = [open, seek].into_iter().chain(positions);
-    EditorLayout {
-        area,
-        menu_bar: header,
-        canvas_panel: canvas,
+    let controls = [open, previous, next, seek].into_iter().chain(positions);
+    VideoLayout {
+        header,
         canvas,
         status_bar: footer,
-        video: Some(EditorVideoLayout {
-            title,
-            controls: EditorVideoAction::CONTROLS
-                .into_iter()
-                .zip(controls)
-                .chain([(Canvas, canvas)])
-                .filter(|(_, r)| !r.is_empty())
-                .collect(),
-        }),
-        ..Default::default()
+        title,
+        controls: VideoAction::CONTROLS
+            .into_iter()
+            .zip(controls)
+            .chain([(Canvas, canvas)])
+            .filter(|(_, r)| !r.is_empty())
+            .collect(),
     }
 }
 
@@ -219,33 +240,61 @@ fn picture_area(canvas: Rect, [w, h]: [u32; 2], cell: [u16; 2]) -> Rect {
     )
 }
 
-pub(super) fn render(
+pub enum Page<'a> {
+    Playback(&'a VideoViewModel),
+    Idle {
+        message: String,
+        open: ComponentState,
+    },
+}
+
+pub fn render(
     frame: &mut Frame<'_>,
-    layout: &EditorLayout,
-    model: &EditorViewModel,
+    area: Rect,
+    title: &str,
+    video: Page<'_>,
+    cell_size: [u16; 2],
     context: &RenderContext,
     images: &mut TerminalImageCache,
-    picker: Option<&EditorImagePicker>,
-) -> bool {
-    let (Some(v), Some(geometry)) = (&model.video, &layout.video) else {
-        return false;
-    };
+) {
+    let layout = layout(area);
     let theme = context.compatibility_theme();
-    Surface::new().render_frame(frame, layout.menu_bar, context);
+    Surface::new()
+        .background(context.theme.canvas)
+        .render_frame(frame, area, context);
+    Surface::new().render_frame(frame, layout.header, context);
     Surface::new().render_frame(frame, layout.status_bar, context);
-    let title = i18n::tr!(
-        "ui-editor-read-only-title",
-        title = terminal_safe_text(&model.file_name).into_owned()
-    );
+    let title = terminal_safe_text(title);
     frame.render_widget(
         Paragraph::new(truncate_to_terminal_width(
             &title,
-            usize::from(geometry.title.width),
+            usize::from(layout.title.width),
         ))
         .style(theme.title_style()),
-        geometry.title,
+        layout.title,
     );
-    for &(action, rect) in &geometry.controls {
+    let v = match video {
+        Page::Playback(v) => v,
+        Page::Idle { message, open } => {
+            if let Some((_, rect)) = layout.controls.iter().find(|(action, _)| *action == Open) {
+                let mut button = Button::new(Open.id(), Open.label(None));
+                button.state = open;
+                button.render_borderless_frame(frame, *rect, &theme);
+            }
+            let mut line = layout.canvas;
+            line.y += line.height / 2;
+            line.height -= line.height / 2;
+            frame.render_widget(
+                Paragraph::new(message)
+                    .centered()
+                    .style(theme.body_style())
+                    .wrap(ratatui::widgets::Wrap { trim: true }),
+                line,
+            );
+            return;
+        }
+    };
+    for &(action, rect) in &layout.controls {
         let state = ComponentState::default()
             .focused(v.focus == action && !v.pointer_focus)
             .hovered(v.hover == Some(action))
@@ -313,18 +362,18 @@ pub(super) fn render(
     }
     fill_button_gaps(
         frame.buffer_mut(),
-        geometry
+        layout
             .controls
             .iter()
-            .filter(|(a, _)| !matches!(a, Canvas | Seek | Open))
+            .filter(|(a, _)| !matches!(a, Canvas | Seek | Open | Previous | Next))
             .map(|(_, r)| *r),
     );
     let canvas = layout.canvas;
     if let Some((id, image)) = &v.image {
-        let area = picture_area(canvas, image.size, model.image_cell_size);
+        let area = picture_area(canvas, image.size, cell_size);
         if let Some(jpeg) = &image.jpeg {
             images.capture_media(frame, area, jpeg, context);
-            return true;
+            return;
         }
         let [width, height] = image.size;
         let fragment = TerminalImageFragment {
@@ -334,15 +383,15 @@ pub(super) fn render(
             rgba: image.rgba.clone(),
             source: [0, 0, width, height],
             padding: [0; 4],
-            cell_size: model.image_cell_size,
+            cell_size: cell_size,
             area: Rect::new(0, 0, area.width, area.height),
             z_index: 0,
         };
-        images.render_media_frame(frame, area, &fragment, v.preview_id, context, picker);
+        images.render_media_frame(frame, area, &fragment, v.preview_id, context, None);
     } else {
         images.clear();
         if v.playback.failed {
-            return true;
+            return;
         }
         let label = i18n::tr!("ui-editor-video-loading");
         let mut line = canvas;
@@ -356,5 +405,4 @@ pub(super) fn render(
             line,
         );
     }
-    true
 }

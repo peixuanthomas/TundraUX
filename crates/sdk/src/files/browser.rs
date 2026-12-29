@@ -80,6 +80,7 @@ pub enum ExplorerConflictAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExplorerOpenTarget {
     Music,
+    Video,
     Html,
     SystemDefault,
     Editor,
@@ -94,6 +95,7 @@ impl From<FileHandler> for ExplorerOpenTarget {
             FileHandler::Editor => Self::Editor,
             FileHandler::Html => Self::Html,
             FileHandler::Music => Self::Music,
+            FileHandler::Video => Self::Video,
             FileHandler::Archive => Self::Archive,
             FileHandler::SystemDefault => Self::SystemDefault,
             FileHandler::Command(command) => Self::Command(command),

@@ -208,7 +208,10 @@ pub(crate) fn validate_default_theme_file(
     };
     let contents = match read(resolver) {
         Err(AssetError::MissingAsset { .. })
-            if matches!(file.key, "app_icons/music.png" | "app_icons/browser.png") =>
+            if matches!(
+                file.key,
+                "app_icons/video.png" | "app_icons/music.png" | "app_icons/browser.png"
+            ) =>
         {
             // Only an older catalog that inherits this icon may omit the PNG.
             let mut icons = resolver.clone();

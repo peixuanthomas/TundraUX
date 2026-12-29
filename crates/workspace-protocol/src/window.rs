@@ -78,6 +78,7 @@ pub enum ShellToApp<Launch> {
         ids: Vec<String>,
     },
     OpenMusic(Vec<NativePath>),
+    OpenVideo(Vec<NativePath>),
     ControlMusic(MusicCommand),
     OpenUrl(String),
     MediaHeight(u16),

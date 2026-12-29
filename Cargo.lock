@@ -285,6 +285,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-video"
+version = "3.2.0"
+dependencies = [
+ "tundra-sdk",
+]
+
+[[package]]
 name = "approx"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6551,6 +6558,7 @@ dependencies = [
  "app-system-status",
  "app-tasks",
  "app-users",
+ "app-video",
  "ascii-assets",
  "audio-runtime",
  "auto-admin",

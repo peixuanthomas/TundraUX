@@ -22,12 +22,12 @@ The [recovery schedule](recovery.rs) tells the host when to write, retry or clea
 
 [PDF navigation](pdf.rs) validates one-based page numbers and orders prefetch requests under the page and memory limits. The renderer estimates image sizes and stores the results.
 
-[Video controls](video.rs) decide how to seek, replay, pause and change speed or audio levels. They request a new decoder position only when needed. The host owns frame delivery and the audio output.
+Explorer opens videos in [Video Player](../../../../apps/video/README.md).
 
 Run `cargo test --locked -p shell --lib components::editor::`.
 
 [Keyboard help](help.rs) covers editing text, reading previews and changing editor settings. Toolbar actions, menus and shortcuts share the [document commands](../../../../sdk/src/document/commands.rs). Search buttons, result counts and keyboard help use the same next and previous match bindings. Editor and Script Editor use the same command labels in their menus and help. The configuration menu shortcut is available on Linux. The host checks the current document mode and permissions on each action.
 
-Editor supplies shared functions for PDF cache planning, video controls, table feedback and recovery timing. The host supplies page-size estimates, schedules the decoder and holds file leases. The component chooses page priority, playback changes and recovery actions.
+Editor supplies shared functions for PDF cache planning, table feedback and recovery timing. The host supplies page-size estimates and holds file leases. The component chooses page priority and recovery actions.
 
 Configuration review uses the SDK workflow contract. Editor still chooses the forms, builds the diff and checks the candidate against the reviewed text. The host keeps the operation and its permission checks.

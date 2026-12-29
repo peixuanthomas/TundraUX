@@ -1539,6 +1539,27 @@ fn music_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
 }
 
 #[test]
+fn video_launch_forwards_paths_to_the_running_player_even_after_minimizing() {
+    let mut workspace = Workspace::new(None, false);
+    let id = SessionId(23);
+    let mut video = window(Size::new(106, 16));
+    video.launch = WindowLaunch::for_builtin("video").unwrap();
+    workspace.windows.insert(id, video);
+    workspace.selection.open(id);
+    workspace.selection.open(SessionId(24));
+    let path = PathBuf::from("月光.mp4");
+    workspace
+        .open_video(vec![path.clone()], None, None)
+        .unwrap();
+    assert_eq!(workspace.windows.len(), 1);
+    assert_eq!(workspace.selection.focused(), Some(id));
+    assert_eq!(
+        workspace.windows[&id].queued.back(),
+        Some(&ShellToApp::OpenVideo(vec![NativePath(path)]))
+    );
+}
+
+#[test]
 fn music_shortcuts_share_one_registered_player_and_skip_closing_windows() {
     let mut workspace = Workspace::new(None, false);
     let id = SessionId(1);
@@ -1574,9 +1595,9 @@ fn mini_player_follows_start_and_resume_but_ignores_other_windows_progress() {
     state.window_owner = window_launch::WindowOwner::Shell;
     let mut workspace = Workspace::new(None, false);
     let (old, new) = (SessionId(1), SessionId(2));
-    for id in [old, new] {
+    for (id, name) in [(old, "video"), (new, "music")] {
         let mut player = window(Size::new(106, 16));
-        player.launch = WindowLaunch::for_builtin("music").unwrap();
+        player.launch = WindowLaunch::for_builtin(name).unwrap();
         workspace.windows.insert(id, player);
         workspace.selection.open(id);
     }
