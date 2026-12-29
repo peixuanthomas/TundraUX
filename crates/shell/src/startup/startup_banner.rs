@@ -39,16 +39,6 @@ impl StartupBannerTiming {
 
 /// Plays the production startup sequence: frost crystallization, a two-second
 /// readable hold, and frost sublimation.
-pub fn display_startup_banner(output: &mut impl Write) -> io::Result<()> {
-    display_startup_banner_colored(output, Color::White)
-}
-
-/// Plays the production frost sequence using `color` for every logo frame.
-pub fn display_startup_banner_colored(output: &mut impl Write, color: Color) -> io::Result<()> {
-    let ascii_assets = ui::RuntimeAsciiAssets::load_default().map_err(asset_io_error)?;
-    display_startup_banner_with_assets_colored(output, &ascii_assets, color)
-}
-
 pub fn display_startup_banner_with_assets(
     output: &mut impl Write,
     ascii_assets: &ui::RuntimeAsciiAssets,

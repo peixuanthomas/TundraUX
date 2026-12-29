@@ -41,6 +41,22 @@ fn frost_holds_the_complete_banner_at_minimum_terminal_size() {
 }
 
 #[test]
+fn failed_initial_size_check_writes_no_banner() {
+    let mut output = Vec::new();
+
+    display_startup_banner_with_timing_and_size_check(
+        &mut output,
+        &assets(),
+        StartupBannerTiming::ZERO,
+        Color::White,
+        || Err(io::Error::other("terminal is too small")),
+    )
+    .expect_err("failed initial size check prevents the frost sequence");
+
+    assert!(output.is_empty());
+}
+
+#[test]
 fn startup_animation_stops_when_terminal_size_check_fails() {
     let assets = assets();
     let mut output = Vec::new();

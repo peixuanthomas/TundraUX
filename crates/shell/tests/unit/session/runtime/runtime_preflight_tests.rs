@@ -761,25 +761,6 @@ fn configured_operating_system_time_uses_platform_boundary() {
 }
 
 #[test]
-fn failed_terminal_preflight_writes_no_banner_or_fullscreen_sequence() {
-    let fail = || Err(io::Error::other("terminal is too small"));
-
-    let mut static_output = Vec::new();
-    assert!(run_not_fullscreen_without_animation_with_loader(&mut static_output, fail).is_err());
-    assert!(static_output.is_empty());
-
-    let mut animated_output = Vec::new();
-    assert!(run_not_fullscreen_with_loader(&mut animated_output, fail).is_err());
-    assert!(animated_output.is_empty());
-
-    let mut fullscreen_output = Vec::new();
-    assert!(
-        run_fullscreen_once_without_animation_with_loader(&mut fullscreen_output, fail).is_err()
-    );
-    assert!(fullscreen_output.is_empty());
-}
-
-#[test]
 fn theme_reloader_applies_active_user_changes_and_recovers_from_invalid_profiles() {
     let root = std::env::temp_dir().join(format!(
         "tundra-theme-reload-{}-{}",

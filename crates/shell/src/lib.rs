@@ -17,8 +17,6 @@ pub use time::TIME_SYNC_INTERVAL;
 pub const BANNER_ENTER_DURATION: Duration = Duration::from_millis(720);
 pub const BANNER_HOLD_DURATION: Duration = Duration::from_secs(2);
 pub const BANNER_EXIT_DURATION: Duration = Duration::from_millis(560);
-pub const BANNER_DISPLAY_DURATION: Duration = Duration::from_secs(2);
-pub const PASSWORD_REVEAL_DURATION: Duration = Duration::from_secs(5);
 /// Internal CLI-to-Shell request to exercise the real fullscreen panic boundary.
 pub const COMMAND_LINE_PANIC_EXIT_CODE: u32 = 76;
 const BANNER_ASSET_KEY: &str = "tundraux";
@@ -26,7 +24,6 @@ const BANNER_ASSET_KEY: &str = "tundraux";
 // Public models and low-coupling services live in regular modules. Re-exports
 // preserve the crate-root API used by the binary and integration tests.
 pub(crate) use input::input_events;
-pub(crate) use startup::banner;
 pub(crate) use startup::launch_args;
 pub(crate) use terminal_runtime::ansi_foreground;
 mod notification_center;
@@ -39,7 +36,6 @@ pub(crate) use startup::startup_banner;
 pub(crate) use startup::terminal_size;
 pub(crate) use terminal_runtime::session as terminal_session;
 
-pub use banner::*;
 pub use input_events::*;
 pub use launch_args::*;
 pub use notification_center::*;
@@ -55,7 +51,6 @@ pub use terminal_session::{
 };
 pub use terminal_size::{ShellTerminalSizeError, ShellTerminalSizeRequirement};
 
-pub(crate) use banner::asset_io_error;
 pub(crate) use terminal_size::checked_current_terminal_size;
 
 #[doc(hidden)]

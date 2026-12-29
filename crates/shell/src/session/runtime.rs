@@ -14,47 +14,6 @@ use watchdog::{
 const COMMAND_LINE_REFRESH_INTERVAL: Duration = Duration::from_millis(16);
 const BACKGROUND_POLL_INTERVAL: Duration = Duration::from_millis(250);
 
-pub fn run_without_animation(output: &mut impl Write) -> io::Result<()> {
-    run_not_fullscreen_without_animation(output)
-}
-
-pub fn run_not_fullscreen_without_animation(output: &mut impl Write) -> io::Result<()> {
-    run_not_fullscreen_without_animation_with_loader(output, load_validated_runtime_ascii_assets)
-}
-
-pub(super) fn run_not_fullscreen_without_animation_with_loader(
-    output: &mut impl Write,
-    load_assets: impl FnOnce() -> io::Result<ui::RuntimeAsciiAssets>,
-) -> io::Result<()> {
-    let ascii_assets = load_assets()?;
-    render_static_banner_with_assets(output, &ascii_assets)?;
-    write_smoke_loop_message(output)
-}
-
-pub fn run_with_banner_animation(output: &mut impl Write) -> io::Result<()> {
-    run_not_fullscreen(output)
-}
-
-pub fn run_not_fullscreen(output: &mut impl Write) -> io::Result<()> {
-    run_not_fullscreen_with_loader(output, load_validated_runtime_ascii_assets)
-}
-
-pub(super) fn run_not_fullscreen_with_loader(
-    output: &mut impl Write,
-    load_assets: impl FnOnce() -> io::Result<ui::RuntimeAsciiAssets>,
-) -> io::Result<()> {
-    let ascii_assets = load_assets()?;
-    run_not_fullscreen_with_assets(output, &ascii_assets)
-}
-
-pub(super) fn run_not_fullscreen_with_assets(
-    output: &mut impl Write,
-    ascii_assets: &ui::RuntimeAsciiAssets,
-) -> io::Result<()> {
-    display_startup_banner_with_assets(output, ascii_assets)?;
-    write_smoke_loop_message(output)
-}
-
 pub fn run_shell_blocking(output: &mut impl Write) -> io::Result<()> {
     let process = ProcessWatchdog::global().ok_or_else(|| {
         io::Error::other("the process watchdog must be installed before starting tundra-shell")
@@ -90,21 +49,6 @@ pub fn run_shell_blocking_managed_with_outcome(
     process: ProcessWatchdog,
 ) -> io::Result<ShellRunOutcome> {
     run_fullscreen_blocking_managed_with_outcome(output, process)
-}
-
-pub fn run_fullscreen_once_without_animation(output: &mut impl Write) -> io::Result<()> {
-    run_fullscreen_once_without_animation_with_loader(output, load_validated_runtime_ascii_assets)
-}
-
-pub(super) fn run_fullscreen_once_without_animation_with_loader(
-    output: &mut impl Write,
-    load_assets: impl FnOnce() -> io::Result<ui::RuntimeAsciiAssets>,
-) -> io::Result<()> {
-    let ascii_assets = load_assets()?;
-    with_fullscreen(output, |output| {
-        render_static_banner_with_assets(output, &ascii_assets)?;
-        write_smoke_loop_message(output)
-    })
 }
 
 pub fn run_fullscreen_blocking(output: &mut impl Write) -> io::Result<()> {
@@ -2725,13 +2669,6 @@ where
     W: Write,
 {
     platform::with_terminal_fullscreen(output, body)
-}
-
-pub(super) fn write_smoke_loop_message(output: &mut impl Write) -> io::Result<()> {
-    for line in startup_lines() {
-        writeln!(output, "{line}")?;
-    }
-    writeln!(output, "Entering smoke loop")
 }
 
 #[cfg(test)]

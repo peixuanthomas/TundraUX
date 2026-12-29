@@ -80,7 +80,6 @@ startup-brand-reset-help = 用法：{ $command }
     请先使用 debug paths 备份显示的配置和状态目录。只重置单个设置时，可使用 config reset <field>。
 startup-brand-reset-cancelled = 已取消重置。
 startup-brand-reset-prompt = 输入 RESET 清除 TundraUX 数据，或按回车取消：
-startup-brand-smoke = TundraUX Shell 初步测试
 startup-brand-shell = TundraUX Shell
 startup-brand-macos-trash = TundraUX 文件管理器需要访问系统废纸篓。请在“系统设置 > 隐私与安全性 > 完全磁盘访问权限”中启用 TundraUX，然后退出并重新打开应用。
 startup-brand-macos-access-title = TundraUX 需要完全磁盘访问权限

@@ -1,29 +1,6 @@
 use std::io::{self, Write};
 
-use shell::{
-    ENTER_FULLSCREEN_SEQUENCE, EXIT_FULLSCREEN_SEQUENCE, banner_lines, render_static_banner,
-};
-
-#[test]
-fn static_banner_renders_the_complete_logo_and_resets_color() {
-    let mut output = Vec::new();
-    let expected_lines = banner_lines().expect("banner asset should load");
-
-    render_static_banner(&mut output).expect("banner should render");
-
-    let output = String::from_utf8(output).expect("banner should be utf8");
-    assert!(output.starts_with("\x1B[97m"));
-    assert!(output.ends_with("\x1B[0m"));
-    let visible_output = output
-        .strip_prefix("\x1B[97m")
-        .and_then(|output| output.strip_suffix("\x1B[0m"))
-        .expect("static banner should wrap its output in white and reset ANSI sequences");
-    let actual_lines = visible_output
-        .lines()
-        .map(str::to_string)
-        .collect::<Vec<String>>();
-    assert_eq!(actual_lines, expected_lines);
-}
+use shell::{ENTER_FULLSCREEN_SEQUENCE, EXIT_FULLSCREEN_SEQUENCE};
 
 #[test]
 fn fullscreen_mode_enters_and_restores_the_terminal() {

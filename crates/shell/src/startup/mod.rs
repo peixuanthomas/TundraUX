@@ -1,4 +1,3 @@
-pub(crate) mod banner;
 pub(crate) mod launch_args;
 #[cfg(target_os = "linux")]
 pub(crate) mod linux_startup;
@@ -11,6 +10,10 @@ use platform::{
 };
 use std::path::PathBuf;
 use storage::{StorageError, StorageLoadReport, StorageManager};
+
+pub(crate) fn asset_io_error(error: ui::AssetError) -> std::io::Error {
+    std::io::Error::other(error.to_string())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HomeModeOverride {

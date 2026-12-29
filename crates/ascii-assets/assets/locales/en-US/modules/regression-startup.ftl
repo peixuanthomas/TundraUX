@@ -86,7 +86,6 @@ startup-brand-reset-help = Usage: { $command }
     First use debug paths and back up the displayed config/state directories. To reset one setting, use config reset <field>.
 startup-brand-reset-cancelled = Reset cancelled.
 startup-brand-reset-prompt = Type RESET to erase TundraUX data, or press Enter to cancel:{ " " }
-startup-brand-smoke = TundraUX shell - Phase 0 smoke
 startup-brand-shell = TundraUX Shell
 startup-brand-macos-trash = TundraUX Explorer needs access to the system Trash. Enable TundraUX in System Settings > Privacy & Security > Full Disk Access, then quit and reopen the application.
 startup-brand-macos-access-title = TundraUX needs Full Disk Access
