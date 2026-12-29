@@ -279,23 +279,17 @@ fn source_updates_build_vim_only_when_its_pin_changes_or_no_complete_engine_exis
 #[cfg(any(windows, target_os = "linux"))]
 fn vim_transaction(name: &str, had_previous: bool) -> (PathBuf, PathBuf, TransactionManifest) {
     let (root, path, mut manifest) = transaction_fixture(name);
-    write_bundle(&manifest.transaction_dir.join("new/vim"), b"new Vim");
-    if had_previous {
-        write_bundle(&manifest.install_dir.join("vim"), b"old Vim");
-    } else {
+    if !had_previous {
         fs::remove_dir_all(manifest.install_dir.join("vim")).unwrap();
+        manifest.vim.had_previous = false;
+        write_manifest(&path, &manifest).unwrap();
     }
-    manifest.vim = Some(VimTransaction {
-        had_previous,
-        replaced: false,
-    });
-    write_manifest(&path, &manifest).unwrap();
     (root, path, manifest)
 }
 
 #[cfg(any(windows, target_os = "linux"))]
 #[test]
-fn vim_runtime_commits_with_both_programs_and_rolls_back_on_startup_failure() {
+fn vim_runtime_commits_with_shell_and_rolls_back_on_startup_failure() {
     for had_previous in [false, true] {
         for failure in [TransactionFailure::None, TransactionFailure::NewLaunch] {
             let (root, path, mut manifest) = vim_transaction("vim-transaction", had_previous);
@@ -421,28 +415,17 @@ fn vim_recovery_handles_a_publish_before_its_journal_write() {
 }
 
 #[test]
-fn current_update_protocol_rejects_a_missing_vim_transaction() {
-    let root = update_test_root("vim-required-journal");
-    let install = root.join("install");
-    let transaction_dir = install.join(".tundra-update/tx");
-    fs::create_dir_all(&transaction_dir).unwrap();
-    mark_portable_fixture(&install);
-    let path = transaction_dir.join("transaction.json");
-    let manifest = TransactionManifest {
-        protocol: UPDATE_PROTOCOL_VERSION,
-        target_sha: "a".repeat(40),
-        install_dir: install,
-        transaction_dir,
-        state: TransactionState::Prepared,
-        shell_replaced: false,
-        vim: None,
-    };
-    write_manifest(&path, &manifest).unwrap();
-    assert!(
-        load_manifest(&path)
-            .unwrap_err()
-            .to_string()
-            .contains("missing bundled Vim")
-    );
+fn current_update_protocol_requires_vim_state_in_every_transaction() {
+    let (root, path, manifest) = transaction_fixture("vim-required-journal");
+    let mut missing = serde_json::to_value(&manifest).unwrap();
+    missing.as_object_mut().unwrap().remove("vim");
+    let mut null = missing.clone();
+    null["vim"] = serde_json::Value::Null;
+    for invalid in [missing, null] {
+        fs::write(&path, serde_json::to_vec(&invalid).unwrap()).unwrap();
+        let error = load_manifest(&path).unwrap_err().to_string();
+        assert!(error.contains("invalid update transaction"), "{error}");
+    }
+    assert_old_install_preserved(&manifest);
     fs::remove_dir_all(root).unwrap();
 }

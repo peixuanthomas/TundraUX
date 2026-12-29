@@ -8,7 +8,7 @@ Build identity follows the Git checkout and its index, including linked worktree
 
 Update and rollback restarts carry the active Shell username, configuration file and temporary settings into the replacement process.
 
-Updates prepare Shell and the complete `vim/` together, validate the Vim bundle, and roll back on failure or startup timeout. On Windows and portable Linux, [v2.3.0 can install v3 in place](docs/update.md#installing-v3-after-v2). Both versions use the same user data directories. Linux Release updates unpack the verified archive directly into the installation transaction and flush the complete payload before recording it as ready. Vim installation packages are checked for SHA-256, directory contents, and the pinned version; Windows also checks the iconv DLL, license, and source code.
+Updates prepare Shell and the complete `vim/` together, validate the Vim bundle, and roll back on failure or startup timeout. Every protocol 5 transaction records whether Vim was already installed and whether the update replaced it. Linux Release updates unpack the verified archive directly into the installation transaction and flush the complete payload before recording it as ready. Vim installation packages are checked for SHA-256, directory contents, and the pinned version. Windows also checks the iconv DLL, license, and source code.
 
 The restarted desktop receives the update result and acknowledges startup. On Linux, a successful portable update also installs the target build's `README-LINUX.txt`. A rollback retains the guide for the restored build. New app windows and later desktop restarts start with a fresh environment.
 

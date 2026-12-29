@@ -33,17 +33,9 @@ Build failures include the log path. Open **Logs → Open folder** to find the f
 
 The update helper retains the old Shell and old `vim/`, then removes the backups after the new Shell reports successful startup. Replacement failure, startup failure, or timeout restores Shell and Vim. If the old installation had no Vim, rollback removes the directory added by this update.
 
-After an interrupted update, the next startup continues recovery using the transaction record in the installation directory. The Vim directory must contain the executable, complete runtime, license, and `UPSTREAM.json`.
+After an interrupted update, the next startup continues recovery using the transaction record in the installation directory. The updater accepts only protocol 5 binaries and records. A record must include the Vim installation and replacement state. The Vim directory must contain the executable, complete runtime, license, and `UPSTREAM.json`.
 
-### Installing v3 after v2
-
-On Windows and portable Linux, open **Settings → Update** in v2.3.0 and select v3 when available. From v2.2.1, update to v2.3.0 first. The v2.3.0 helper keeps both v2 programs until v3 starts successfully, then removes `tundra-cli`. Run commands such as `tundra-shell doctor` through the remaining executable.
-
-For a manual installation, close v2 and extract v3 into a new directory. Start v3 with the same system account, profile and custom configuration path. Keep any configuration stored inside the old directory.
-
-The v3 Shell advertises only update protocol 5. The v2.3.0 helper uses protocol 5 for the transition. The v3 updater still rejects protocol 3 binaries and transaction records. On Linux, the portable archive ends in `-linux-x86_64-portable.tar.gz` and the helper installs the new `README-LINUX.txt` after a successful update.
-
-Updates do not replace user data, default themes, custom themes, or local assets. Linux preserves executable permissions; the helper replaces the original process through exec and waits for the new Shell to exit. Windows uses backup copies to handle files still held by running processes and cleans up old backups on subsequent startups.
+Updates preserve user data, default themes, custom themes, and local assets. Linux preserves executable permissions and installs the new `README-LINUX.txt` after a successful update. The Linux helper replaces the original process through exec and waits for the new Shell to exit. Windows uses backup copies to handle files still held by running processes and cleans up old backups on subsequent startups.
 
 ## Cancellation and cleanup
 

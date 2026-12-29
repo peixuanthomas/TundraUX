@@ -264,10 +264,10 @@ fn update_manifest_must_stay_below_the_install_update_directory() {
         transaction_dir: transaction_dir.clone(),
         state: TransactionState::Prepared,
         shell_replaced: false,
-        vim: Some(VimTransaction {
+        vim: VimTransaction {
             had_previous: false,
             replaced: false,
-        }),
+        },
     };
     write_manifest(&path, &manifest).unwrap();
     assert_eq!(load_manifest(&path).unwrap(), manifest);
@@ -428,10 +428,10 @@ fn update_replacement_and_rollback_preserve_default_and_custom_assets() {
         transaction_dir,
         state: TransactionState::Prepared,
         shell_replaced: false,
-        vim: Some(VimTransaction {
+        vim: VimTransaction {
             had_previous: true,
             replaced: false,
-        }),
+        },
     };
     write_manifest(&path, &manifest).unwrap();
     apply_prepared_files(&path, &mut manifest).unwrap();
@@ -546,10 +546,10 @@ fn transaction_fixture(name: &str) -> (PathBuf, PathBuf, TransactionManifest) {
         transaction_dir,
         state: TransactionState::Prepared,
         shell_replaced: false,
-        vim: Some(VimTransaction {
+        vim: VimTransaction {
             had_previous: true,
             replaced: false,
-        }),
+        },
     };
     write_manifest(&manifest_path, &manifest).unwrap();
     (root, manifest_path, manifest)
@@ -644,10 +644,10 @@ fn recovery_scan_fixture(name: &str, state: TransactionState) -> (PathBuf, PathB
         transaction_dir,
         state,
         shell_replaced: false,
-        vim: Some(VimTransaction {
+        vim: VimTransaction {
             had_previous: false,
             replaced: false,
-        }),
+        },
     };
     write_manifest(&manifest_path, &manifest).unwrap();
     (root, install, manifest_path)
@@ -770,11 +770,8 @@ fn linux_recovery_publishes_a_pending_guide_only_for_a_committed_update() {
 fn update_rejects_old_transactions_without_changing_the_installation() {
     let (root, path, manifest) = transaction_fixture("old-protocol");
     let mut old = serde_json::to_value(&manifest).unwrap();
-    for protocol in [4, 3, 1, 2] {
+    for protocol in 1..UPDATE_PROTOCOL_VERSION {
         old["protocol"] = protocol.into();
-        if protocol == 2 {
-            old.as_object_mut().unwrap().remove("vim");
-        }
         fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
         let error = load_manifest(&path).unwrap_err();
         assert!(

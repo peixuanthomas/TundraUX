@@ -98,9 +98,7 @@ Settings -> Update provides two modes:
     make, and ncurses development headers.
 
 Both modes stage Shell and the complete Vim directory together and preserve
-personal data and themes. To upgrade from v2.2.1, update to v2.3.0 first.
-Then select v3 in Settings -> Update. Once v3 starts, use tundra-shell for
-commands previously run with tundra-cli.
+personal data and themes.
 
 Diagnostics and development
 ---------------------------

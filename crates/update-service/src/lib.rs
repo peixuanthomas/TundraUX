@@ -194,8 +194,7 @@ struct TransactionManifest {
     transaction_dir: PathBuf,
     state: TransactionState,
     shell_replaced: bool,
-    #[serde(default)]
-    vim: Option<VimTransaction>,
+    vim: VimTransaction,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1164,10 +1163,10 @@ fn stage_transaction(
             transaction_dir,
             state: TransactionState::Prepared,
             shell_replaced: false,
-            vim: Some(VimTransaction {
+            vim: VimTransaction {
                 had_previous: installed_vim.is_dir(),
                 replaced: false,
-            }),
+            },
         };
         write_manifest(&manifest_path, &manifest)?;
         cancel.check()?;
@@ -1529,11 +1528,6 @@ fn apply_prepared_files_with_operations(
     manifest: &mut TransactionManifest,
     operations: &dyn TransactionOperations,
 ) -> Result<(), UpdateError> {
-    if manifest.vim.is_none() {
-        return Err(UpdateError::new(
-            "new update transactions require the bundled Vim payload",
-        ));
-    }
     let paths = transaction_paths(manifest);
     if paths.ready.exists() {
         fs::remove_file(&paths.ready)?;
@@ -1549,12 +1543,10 @@ fn apply_prepared_files_with_operations(
         .map_err(|error| UpdateError::new(format!("could not replace TundraUX Shell: {error}")))?;
     manifest.shell_replaced = true;
     write_manifest(manifest_path, manifest)?;
-    if let Some(vim) = &mut manifest.vim {
-        operations
-            .replace_directory(&paths.installed_vim, &paths.new_vim, &paths.backup_vim)
-            .map_err(|error| UpdateError::new(format!("could not replace bundled Vim: {error}")))?;
-        vim.replaced = true;
-    }
+    operations
+        .replace_directory(&paths.installed_vim, &paths.new_vim, &paths.backup_vim)
+        .map_err(|error| UpdateError::new(format!("could not replace bundled Vim: {error}")))?;
+    manifest.vim.replaced = true;
     manifest.state = TransactionState::AwaitingReady;
     write_manifest(manifest_path, manifest)
 }
@@ -1577,7 +1569,7 @@ fn launch_and_verify_new_shell_with_operations(
                 "installed Linux guide is not a regular file",
             ));
         }
-        // Older updaters stage only executables and Vim. Their helper carries the target guide.
+        // The helper embeds the guide that matches the newly installed Shell.
         platform::atomic_write_document(
             &manifest.transaction_dir.join(LINUX_GUIDE),
             include_bytes!("../../../docs/packaging/linux/README-LINUX.txt"),
@@ -1597,7 +1589,7 @@ fn publish_linux_guide(manifest: &TransactionManifest) -> Result<(), UpdateError
             File::open(&manifest.install_dir)?.sync_all()?;
             Ok(())
         }
-        // Already published, or a journal from before helpers carried the guide.
+        // Recovery can resume after the guide was already published.
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(UpdateError::new(format!(
             "could not install Linux guide: {error}"
@@ -1657,27 +1649,23 @@ fn rollback_files_with_operations(
     let paths = transaction_paths(manifest);
     fs::create_dir_all(manifest.transaction_dir.join("failed"))?;
 
-    if let Some(vim) = &mut manifest.vim {
-        if paths.backup_vim.is_dir() {
-            operations
-                .replace_directory(&paths.installed_vim, &paths.backup_vim, &paths.failed_vim)
-                .map_err(|error| {
-                    UpdateError::new(format!("could not restore bundled Vim: {error}"))
-                })?;
-            vim.replaced = false;
-            write_manifest(manifest_path, manifest)?;
-        } else if vim.replaced || (!vim.had_previous && !paths.new_vim.exists()) {
-            if vim.had_previous && !paths.failed_vim.is_dir() {
-                return Err(UpdateError::new(
-                    "the Vim rollback backup is missing; transaction files were retained",
-                ));
-            }
-            if !vim.had_previous && paths.installed_vim.exists() {
-                fs::rename(&paths.installed_vim, &paths.failed_vim)?;
-            }
-            vim.replaced = false;
-            write_manifest(manifest_path, manifest)?;
+    if paths.backup_vim.is_dir() {
+        operations
+            .replace_directory(&paths.installed_vim, &paths.backup_vim, &paths.failed_vim)
+            .map_err(|error| UpdateError::new(format!("could not restore bundled Vim: {error}")))?;
+        manifest.vim.replaced = false;
+        write_manifest(manifest_path, manifest)?;
+    } else if manifest.vim.replaced || (!manifest.vim.had_previous && !paths.new_vim.exists()) {
+        if manifest.vim.had_previous && !paths.failed_vim.is_dir() {
+            return Err(UpdateError::new(
+                "the Vim rollback backup is missing; transaction files were retained",
+            ));
         }
+        if !manifest.vim.had_previous && paths.installed_vim.exists() {
+            fs::rename(&paths.installed_vim, &paths.failed_vim)?;
+        }
+        manifest.vim.replaced = false;
+        write_manifest(manifest_path, manifest)?;
     }
 
     if paths.backup_shell.is_file() {
@@ -1841,11 +1829,6 @@ fn validate_manifest_location(
             "unsupported update protocol {}. Install TundraUX in a new directory",
             manifest.protocol
         )));
-    }
-    if manifest.vim.is_none() {
-        return Err(UpdateError::new(
-            "update transaction is missing bundled Vim state",
-        ));
     }
     let expected = manifest.transaction_dir.join("transaction.json");
     let expected_root = manifest.install_dir.join(".tundra-update");
