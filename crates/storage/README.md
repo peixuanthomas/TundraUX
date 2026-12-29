@@ -43,7 +43,7 @@ Session configuration reads reuse the worker's latest successful shared snapshot
 
 An explicit configuration must exist and have a supported schema. Saving updates changed settings and preserves omitted appearance fields and directory permissions. Explicit appearance fields override profile preferences. Temporary launch settings apply to reads; saving other changes preserves the original values on disk. The CLI and Shell use the same public field names, types and defaults.
 
-When a user opens the active configuration from Settings, the host calls `validate_config_edit(path, text)` before saving. It checks the draft’s schema, TOML types, keys, numeric limits and association rules. Syntax and type errors include the TOML location. Invalid values and newly added unknown fields report their field paths. The validator compares with the bounded on-disk document so an unchanged extension field can survive unrelated edits. Adding, changing or deleting a field locked by `--set` reports the locked field’s path. Validation leaves both the file and the running session untouched. The returned preview includes defaults, legacy normalization and the current run’s `--set` values.
+When a user opens the active configuration from Settings, the host calls `validate_config_edit(path, text)` before saving. It checks the draft’s schema, TOML types, keys, numeric limits and association rules. Syntax and type errors include the TOML location. Invalid values and newly added unknown fields report their field paths. The validator compares with the bounded on-disk document so an unchanged extension field can survive unrelated edits. Adding, changing or deleting a field locked by `--set` reports the locked field’s path. Validation leaves both the file and the running session untouched. The returned preview includes defaults, normalized settings and the current run’s `--set` values.
 
 ## Safe saving and recovery
 
@@ -91,13 +91,13 @@ An empty map leaves Explorer’s defaults in effect. Local HTML pages open in Br
 
 - `[launcher].show_example` controls Example App visibility. It defaults to `false` for new and existing configurations and returns to `false` when settings are reset.
 - `[automation].enabled` stores Shell UI commands, defaulting to `false`.
-- `[top_bar]` stores `status_alignment` (`left`, `center`, or `right`) and the `show_help`, `show_time`, and `show_esc` preferences. The defaults center the status and show Help, time, and Back when available. Older configurations with `show_tasks` still load. Tasks is available from the title's power menu.
+- `[top_bar]` stores `status_alignment` (`left`, `center`, or `right`) and the `show_help`, `show_time`, and `show_esc` preferences. The defaults center the status and show Help, time, and Back when available. Tasks is available from the title's power menu.
 - `[appearance].icon_display_mode` defaults to `ascii` on Linux and `image` on other platforms. User profiles use the same default when the field is missing.
 - `appearance.color_mode` in a user profile accepts `full` (default) or `classic`. Starting in a terminal with limited colors preserves this preference.
 - `screen_timeout_seconds` stores the idle-weather timeout; `0` means never, and the default is 300 seconds.
 - `[explorer].reopen_last_directory` defaults to `false`. Explorer records the last closed folder in a separate atomic file per account, preserving native path names.
 - `[editor].vim_mode_enabled` stores the default for newly opened editor sessions, disabled by default. F8 changes only the current editor session.
-- The legacy `[editor].explorer_open_extensions` default includes Office files and raster images such as HEIC for read-only previews. On upgrade, a list matching the previous version's defaults switches to the current defaults. Storage saves only customized lists so default associations follow future updates.
+- The default `[editor].explorer_open_extensions` list includes Office files and raster images such as HEIC for read-only previews. Storage upgrades exact defaults marked with the V3.0–V3.2 list versions. It preserves custom and unversioned lists and omits the current defaults when saving.
 - `[command_line].shell` selects the interpreter for new Command Line sessions. Its default is `default`. Windows accepts `cmd`, `powershell`, and `pwsh`. macOS and Linux accept `sh`, `bash`, `zsh`, and `fish`.
 - `[command_line].launcher_shell` accepts the same choices. Missing or `default` follows `shell` each time a custom Launcher command starts.
 - `animation_timings` stores separate acceleration, constant-speed, and deceleration durations for page/dialog/menu animations, each from 1 to 2000ms.

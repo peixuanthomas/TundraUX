@@ -98,9 +98,6 @@ fn check_fields(
                     format!("{key}.{name}")
                 };
                 let before = original.and_then(|v| v.get(name));
-                if field == "top_bar.show_tasks" {
-                    continue;
-                }
                 let Some(known) = normalized.get(name) else {
                     if before == Some(value) {
                         continue;

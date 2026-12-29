@@ -474,7 +474,6 @@ pub const DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS: &[&str] = &[
     "zon",
     "zsh",
     "zshrc",
-    // Older releases persisted these entries plus html in this order.
     "doc",
     "dot",
     "docm",
@@ -533,7 +532,6 @@ pub struct EditorConfig {
     #[serde(skip_serializing_if = "uses_default_editor_explorer_extensions")]
     pub explorer_open_extensions: Vec<String>,
     /// Distinguishes explicit suffix choices from older persisted defaults.
-    #[serde(default)]
     pub explorer_open_extensions_version: u8,
     pub cursor_acceleration_enabled: bool,
     pub cursor_acceleration_delay_ms: u32,
@@ -563,32 +561,16 @@ impl Default for EditorConfig {
 impl EditorConfig {
     fn normalize(&mut self) -> bool {
         let version = self.explorer_open_extensions_version;
-        let needs_upgrade = version < EDITOR_EXTENSIONS_VERSION;
+        let needs_upgrade = matches!(version, 3 | 4);
         if needs_upgrade {
             self.explorer_open_extensions_version = EDITOR_EXTENSIONS_VERSION;
-            // Compare the exact historical order so a custom HTML association survives.
+            // V3.0 and V3.1 included HTML, and V3.2 still included video.
             let mut previous = DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS.to_vec();
             previous.extend_from_slice(tundra_sdk::associations::VIDEO_EXTENSIONS);
-            if version == 4 && self.explorer_open_extensions == previous {
-                self.explorer_open_extensions = Self::default().explorer_open_extensions;
-                return true;
+            if version == 3 {
+                previous.insert(48, "html");
             }
-            previous.insert(48, "html");
-            let before_office = previous[..108]
-                .iter()
-                .copied()
-                .filter(|ext| !matches!(*ext, "docx" | "xlsx"));
-            if (version <= 3 && self.explorer_open_extensions == previous)
-                || (version <= 2 && self.explorer_open_extensions == previous[..141])
-                || (version <= 1 && self.explorer_open_extensions == previous[..140])
-                || (version == 0
-                    && (self.explorer_open_extensions == previous[..108]
-                        || self
-                            .explorer_open_extensions
-                            .iter()
-                            .map(String::as_str)
-                            .eq(before_office)))
-            {
+            if self.explorer_open_extensions == previous {
                 self.explorer_open_extensions = Self::default().explorer_open_extensions;
                 return true;
             }

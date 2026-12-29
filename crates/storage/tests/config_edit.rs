@@ -7,23 +7,18 @@ fn validate(text: &str) -> Result<StorageConfig, StorageError> {
 }
 
 #[test]
-fn complete_sparse_and_legacy_documents_are_accepted() {
+fn complete_and_sparse_documents_are_accepted() {
     let defaults = StorageConfig::default();
     assert_eq!(
         validate(&toml::to_string_pretty(&defaults).unwrap()).unwrap(),
         defaults
-    );
-    let legacy = validate(include_str!("fixtures/pre-office-editor.toml")).unwrap();
-    assert_eq!(
-        legacy.editor.explorer_open_extensions,
-        defaults.editor.explorer_open_extensions
     );
     let draft = validate(
         r#"
         schema_version = 3
         language = "zh-Hans"
         [top_bar]
-        show_tasks = false
+        show_time = false
         [shortcuts]
         "editor.save" = "Ctrl+S"
         [file_associations]
@@ -35,6 +30,7 @@ fn complete_sparse_and_legacy_documents_are_accepted() {
     )
     .unwrap();
     assert_eq!(draft.language, "zh-CN");
+    assert!(!draft.top_bar.show_time);
     assert_eq!(draft.editor.explorer_open_extensions, ["md", "html"]);
     assert_eq!(draft.shortcuts["editor.save"], "Ctrl+S");
     assert_eq!(draft.file_associations["d.ts"], FileHandler::Editor);
@@ -91,6 +87,7 @@ fn toml_errors_show_localized_positions_even_after_multibyte_text() {
 fn invalid_fields_are_identified_before_automatic_normalization() {
     for (input, field) in [
         ("[apearance]\ncolor_mode = 'full'", "apearance"),
+        ("top_bar.show_tasks = true", "top_bar.show_tasks"),
         ("[editor]\nvim_mod_enabled = true", "editor.vim_mod_enabled"),
         (
             "[[launcher.entries]]\nnmae = 'tool'",

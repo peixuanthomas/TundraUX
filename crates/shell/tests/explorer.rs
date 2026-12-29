@@ -1016,7 +1016,7 @@ fn configured_suffix_opens_in_editor_from_explorer() {
 }
 
 #[test]
-fn explorer_opens_document_and_image_previews_with_pre_office_defaults() {
+fn explorer_opens_document_and_image_previews_with_default_associations() {
     for (name, bytes, valid) in [
         (
             "报告.DoCx",
@@ -1050,15 +1050,9 @@ fn explorer_opens_document_and_image_previews_with_pre_office_defaults() {
         ("损坏.heic", b"\0\0\0\x18ftypheic".as_slice(), false),
     ] {
         for double_click in [true, false] {
-            let fixture = FixtureRoot::new("pre-office-explorer");
+            let fixture = FixtureRoot::new("default-explorer-previews");
             let platform = mock_platform(fixture.path()).with_kind(PlatformKind::Macos);
             initialize_system_profile(&platform);
-            let layout = storage::StorageLayout::from_app_paths(&platform.app_paths().unwrap());
-            fs::write(
-                layout.config_path,
-                include_str!("../../storage/tests/fixtures/pre-office-editor.toml"),
-            )
-            .unwrap();
             fs::write(fixture.path().join("Documents").join(name), bytes).unwrap();
             let mut state = system_home(&platform);
             open_home_entry(&mut state, &platform, "explorer");

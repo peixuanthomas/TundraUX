@@ -304,55 +304,15 @@ fn reopening_storage_tightens_only_owned_paths() {
 }
 
 #[test]
-fn pre_office_editor_defaults_upgrade_once_and_subsequent_opt_outs_persist() {
-    let base = unique_temp_root("pre-office-editor");
-    let paths = app_paths(&base);
-    let layout = StorageLayout::from_app_paths(&paths);
-    let legacy = include_str!("fixtures/pre-office-editor.toml");
-    fs::create_dir_all(layout.config_path.parent().unwrap()).unwrap();
-    fs::write(&layout.config_path, legacy).unwrap();
-    let old_config: StorageConfig = toml::from_str(legacy).unwrap();
-
-    let opened = StorageManager::open(paths.clone()).unwrap();
-    let mut config = opened.manager.load_config().unwrap();
-    assert_eq!(
-        config.editor.explorer_open_extensions,
-        EditorConfig::default().explorer_open_extensions
-    );
-    assert!(config.editor.vim_mode_enabled);
-    assert_eq!(opened.report.migrated_files, [layout.config_path.clone()]);
-    let persisted: toml::Table =
-        toml::from_str(&fs::read_to_string(&layout.config_path).unwrap()).unwrap();
-    assert!(
-        persisted["editor"]
-            .get("explorer_open_extensions")
-            .is_none()
-    );
-    assert!(
-        StorageManager::open(paths.clone())
-            .unwrap()
-            .report
-            .migrated_files
-            .is_empty()
-    );
-
-    config.editor.explorer_open_extensions = old_config.editor.explorer_open_extensions;
-    opened.manager.save_config(&config).unwrap();
-    let reopened = StorageManager::open(paths).unwrap();
-    assert_eq!(reopened.manager.load_config().unwrap(), config);
-    cleanup(&base);
-}
-
-#[test]
 fn editor_suffixes_preserve_explicit_lists() {
-    let mut pre_office: StorageConfig =
-        toml::from_str(include_str!("fixtures/pre-office-editor.toml")).unwrap();
-    pre_office.editor.explorer_open_extensions.pop();
+    let mut without_heic = EditorConfig::default().explorer_open_extensions;
+    without_heic.retain(|s| s != "heic");
     for (case, extensions) in [
         ("custom", vec!["txt".to_string(), "rs".to_string()]),
         ("empty", Vec::new()),
         ("default", EditorConfig::default().explorer_open_extensions),
-        ("one-removed", pre_office.editor.explorer_open_extensions),
+        ("one-removed", without_heic),
+        ("explicit-html-and-video", previous_editor_extensions()),
     ] {
         let base = unique_temp_root(case);
         let paths = app_paths(&base);
@@ -371,15 +331,16 @@ fn editor_suffixes_preserve_explicit_lists() {
         assert_eq!(persisted, config, "{case}");
         assert!(opened.report.migrated_files.is_empty(), "{case}");
 
-        let mut legacy = toml::Table::try_from(&config).unwrap();
-        let editor = legacy.get_mut("editor").unwrap().as_table_mut().unwrap();
+        let mut draft = toml::Table::try_from(&config).unwrap();
+        let editor = draft.get_mut("editor").unwrap().as_table_mut().unwrap();
         editor.remove("explorer_open_extensions_version");
         editor.insert(
             "explorer_open_extensions".into(),
             toml::Value::try_from(&config.editor.explorer_open_extensions).unwrap(),
         );
-        fs::write(&layout.config_path, toml::to_string(&legacy).unwrap()).unwrap();
+        fs::write(&layout.config_path, toml::to_string(&draft).unwrap()).unwrap();
         let reopened = StorageManager::open(paths).unwrap();
+        assert!(reopened.report.migrated_files.is_empty(), "{case}");
         assert_eq!(reopened.manager.load_config().unwrap(), config, "{case}");
         cleanup(&base);
     }
@@ -395,72 +356,6 @@ fn previous_editor_extensions() -> Vec<String> {
     let hxx = extensions.iter().position(|ext| ext == "hxx").unwrap();
     extensions.insert(hxx, "html".into());
     extensions
-}
-
-#[test]
-fn pre_heic_editor_defaults_upgrade_once_and_allow_removing_heic() {
-    let base = unique_temp_root("pre-heic-default");
-    let paths = app_paths(&base);
-    let manager = StorageManager::open(paths.clone()).unwrap().manager;
-    let mut config = manager.load_config().unwrap();
-    config.editor.explorer_open_extensions_version = 1;
-    config.editor.explorer_open_extensions = previous_editor_extensions();
-    config.editor.explorer_open_extensions.truncate(140);
-    let previous = config.editor.explorer_open_extensions.clone();
-    let path = &manager.layout().config_path;
-    fs::write(path, toml::to_string(&config).unwrap()).unwrap();
-
-    let mut upgraded = StorageManager::open(paths.clone())
-        .unwrap()
-        .manager
-        .load_config()
-        .unwrap();
-    assert_eq!(
-        upgraded.editor.explorer_open_extensions,
-        EditorConfig::default().explorer_open_extensions
-    );
-    upgraded.editor.explorer_open_extensions = previous.clone();
-    manager.save_config(&upgraded).unwrap();
-    let opted_out = StorageManager::open(paths)
-        .unwrap()
-        .manager
-        .load_config()
-        .unwrap();
-    assert_eq!(opted_out.editor.explorer_open_extensions, previous);
-    cleanup(&base);
-}
-
-#[test]
-fn video_defaults_upgrade_existing_associations_without_restoring_a_removed_heic() {
-    for (count, upgrade) in [(141, true), (140, false)] {
-        let base = unique_temp_root("pre-video-default");
-        let paths = app_paths(&base);
-        let manager = StorageManager::open(paths.clone()).unwrap().manager;
-        let mut config = manager.load_config().unwrap();
-        config.editor.explorer_open_extensions_version = 2;
-        config.editor.explorer_open_extensions = previous_editor_extensions();
-        config.editor.explorer_open_extensions.truncate(count);
-        fs::write(
-            &manager.layout().config_path,
-            toml::to_string(&config).unwrap(),
-        )
-        .unwrap();
-        let upgraded = StorageManager::open(paths)
-            .unwrap()
-            .manager
-            .load_config()
-            .unwrap();
-        let expected = if upgrade {
-            EditorConfig::default()
-        } else {
-            config.editor
-        };
-        assert_eq!(
-            upgraded.editor.explorer_open_extensions,
-            expected.explorer_open_extensions
-        );
-        cleanup(&base);
-    }
 }
 
 #[test]
@@ -533,10 +428,8 @@ fn missing_top_bar_preferences_use_current_defaults() {
             show_esc: true,
         }
     );
-    let partial: StorageConfig = toml::from_str(&format!(
-        "{legacy}\n[top_bar]\nshow_time = false\nshow_tasks = true"
-    ))
-    .unwrap();
+    let partial: StorageConfig =
+        toml::from_str(&format!("{legacy}\n[top_bar]\nshow_time = false")).unwrap();
     assert_eq!(
         partial.top_bar,
         storage::TopBarConfig {
