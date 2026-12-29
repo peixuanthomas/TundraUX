@@ -37,6 +37,7 @@ file-operation-no-original-path = 此废纸篓项目没有记录原始路径，�
 file-operation-clipboard-empty = 剪贴板为空
 file-operation-drag-no-destination = 拖动操作没有有效的目标位置
 file-operation-absolute-path-required = 路径必须是绝对路径
+file-operation-no-longer-file = { $path } 已经不是普通文件。请刷新文件夹并重新选择。
 file-operation-restore-before-open = 请先恢复废纸篓中的项目，再打开它们
 file-operation-selected-no-parent = 所选项目没有父目录
 file-operation-restore-absolute-required = 恢复目标必须是绝对路径

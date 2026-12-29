@@ -47,9 +47,81 @@ fn shared_picker_fixture(
 }
 
 #[test]
+fn opening_selected_tracks_requests_one_terminal_with_paths_in_display_order() {
+    use crate::session::window_launch::{WindowApplication, WindowOwner};
+    use tundra_sdk::associations::FileHandler;
+    let (mut state, platform, _guard) = explorer_terminal_test_fixture();
+    state.window_owner = WindowOwner::View(WindowApplication::Explorer);
+    state.storage_manager = Some(
+        StorageManager::open(platform.app_paths().unwrap())
+            .unwrap()
+            .manager,
+    );
+    let root = state.app.explorer_state().unwrap().current_path.clone();
+    let second = root.join("track2 你好.mp3");
+    let tenth = root.join("track10.FLAC");
+    std::fs::rename(root.join("first.txt"), &tenth).unwrap();
+    std::fs::rename(root.join("second.txt"), &second).unwrap();
+    let mut config = state.app.storage_config().clone();
+    for suffix in ["mp3", "flac"] {
+        config.file_associations.insert(
+            suffix.into(),
+            FileHandler::Command("mpv --no-video {file} --quiet".into()),
+        );
+    }
+    state.replace_storage_config(config);
+    state.apply_explorer_command(ExplorerCommand::Refresh, &platform);
+    state.set_explorer_focus(ui::ExplorerFocus::Files);
+    assert!(state.select_explorer_path(&second));
+    state.open_selected_download(&platform);
+    assert!(state.window_launches.is_empty());
+
+    state.apply_explorer_command(ExplorerCommand::SelectAll, &platform);
+    assert!(
+        state
+            .to_explorer_layout_view_model()
+            .toolbar
+            .buttons
+            .iter()
+            .any(|button| { button.action == ui::ExplorerToolbarAction::Open && button.enabled })
+    );
+    state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
+    let Some(WindowRequest::Open {
+        launch:
+            WindowLaunch::CommandLine {
+                external: Some(launch),
+                launcher_id: None,
+                ..
+            },
+        new_session: true,
+    }) = state.window_launches.pop_front()
+    else {
+        panic!("expected a new terminal window");
+    };
+    assert_eq!(launch.program, PathBuf::from("mpv"));
+    assert_eq!(
+        launch.args,
+        [
+            "--no-video".into(),
+            second.into_os_string(),
+            tenth.into_os_string(),
+            "--quiet".into(),
+        ]
+    );
+    assert!(state.window_launches.is_empty());
+    assert_eq!(state.active_screen(), ShellScreen::Explorer);
+}
+
+#[test]
 fn shared_picker_enter_uses_the_selected_file_after_focus_moves_to_a_folder() {
     for save in [false, true] {
         let (mut state, platform, _guard, root) = shared_picker_fixture(save);
+        let mut config = state.app.storage_config().clone();
+        config.file_associations.insert(
+            "mp3".into(),
+            tundra_sdk::associations::FileHandler::Command("player".into()),
+        );
+        state.replace_storage_config(config);
         state.apply_input_with_platform(
             InputEvent::key_with_modifiers(InputKey::Up, InputModifiers::CTRL),
             &platform,
@@ -59,6 +131,7 @@ fn shared_picker_enter_uses_the_selected_file_after_focus_moves_to_a_folder() {
         assert_eq!(explorer.single_selected_entry().unwrap().name, "first.mp3");
         state.apply_input_with_platform(InputEvent::key(InputKey::Enter), &platform);
         assert_eq!(state.active_screen(), ShellScreen::Explorer);
+        assert!(state.window_launches.is_empty());
         if save {
             assert_eq!(
                 state
@@ -1473,6 +1546,12 @@ fn archive_dialog_creates_from_selection_retries_password_and_never_opens_the_os
     assert!(state.pages.explorer.archive_dialog.is_none());
 
     let damaged = directory.join("damaged.zip");
+    let mut config = state.app.storage_config().clone();
+    config.file_associations.insert(
+        "zip".into(),
+        tundra_sdk::associations::FileHandler::SystemDefault,
+    );
+    state.replace_storage_config(config);
     std::fs::write(&damaged, b"invalid ZIP file").unwrap();
     choose(&mut state, &damaged);
     let row = explorer_test_layout(&state)

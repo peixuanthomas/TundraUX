@@ -1,3 +1,5 @@
+mod default_apps;
+
 use crate::composition as ui;
 
 use crate::support::terminal_output;
@@ -8,12 +10,12 @@ use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ui::{
     HomeDisplayMode, NotificationTone, SettingsCardViewModel, SettingsCategory,
-    SettingsColorEditorViewModel, SettingsControlKind, SettingsField,
-    SettingsFileExtensionsEditorViewModel, SettingsHitTarget, SettingsItemViewModel,
-    SettingsPickerKind, SettingsPickerOptionViewModel, SettingsPickerViewModel,
-    SettingsTimeSyncServerEditorViewModel, SettingsUpdateConfirmationViewModel,
-    SettingsUpdatePanel, SettingsUpdateViewModel, SettingsViewModel, ShellChromeViewModel,
-    StatusViewModel, TundraTheme, render_settings, settings_hit_test, settings_layout,
+    SettingsColorEditorViewModel, SettingsControlKind, SettingsField, SettingsHitTarget,
+    SettingsItemViewModel, SettingsPickerKind, SettingsPickerOptionViewModel,
+    SettingsPickerViewModel, SettingsTimeSyncServerEditorViewModel,
+    SettingsUpdateConfirmationViewModel, SettingsUpdatePanel, SettingsUpdateViewModel,
+    SettingsViewModel, ShellChromeViewModel, StatusViewModel, TundraTheme, render_settings,
+    settings_hit_test, settings_layout,
 };
 
 #[test]
@@ -711,42 +713,6 @@ fn color_editor_captures_clicks_above_settings_content() {
 }
 
 #[test]
-fn file_extensions_editor_captures_clicks_and_shows_examples() {
-    let mut model = sample_model();
-    model.file_extensions_editor = Some(SettingsFileExtensionsEditorViewModel {
-        editing: Default::default(),
-        value: ".md, .rs, .d.ts".to_string(),
-        error: None,
-    });
-    let layout = settings_layout(Rect::new(0, 0, 120, 32), &model);
-    let dialog = layout
-        .file_extensions_editor
-        .expect("file extensions editor layout");
-
-    assert_eq!(
-        settings_hit_test(&layout, (dialog.x, dialog.y)),
-        Some(SettingsHitTarget::FileExtensionsEditor)
-    );
-
-    let backend = TestBackend::new(120, 32);
-    let mut terminal = Terminal::new(backend).expect("terminal");
-    terminal
-        .draw(|frame| {
-            render_settings(
-                frame,
-                Rect::new(0, 0, 120, 32),
-                &chrome(),
-                &model,
-                &TundraTheme::default_dark(),
-            );
-        })
-        .expect("render file extensions editor");
-    let output = terminal_output(&terminal);
-    assert!(output.contains("Explorer files opened in Editor"));
-    assert!(output.contains(".md, .rs, .d.ts_"));
-}
-
-#[test]
 fn time_sync_server_editor_shows_validation_state_and_captures_clicks() {
     let mut model = sample_model();
     model.time_sync_server_editor = Some(SettingsTimeSyncServerEditorViewModel {
@@ -912,7 +878,7 @@ fn sample_model() -> SettingsViewModel {
         picker: None,
         color_editor: None,
         weather_location_editor: None,
-        file_extensions_editor: None,
+        default_apps: None,
         time_sync_server_editor: None,
         update: None,
     }

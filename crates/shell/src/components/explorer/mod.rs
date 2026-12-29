@@ -6,6 +6,7 @@ pub use help::help;
 pub(crate) mod archive;
 mod browser;
 pub use browser::{Rules, rules};
+pub(crate) use browser::{association_suffixes, default_handler, effective_handler};
 
 mod commands;
 pub(crate) mod locations;
@@ -77,7 +78,7 @@ impl Explorer {
                     && match state.purpose {
                         Purpose::Folder => true,
                         Purpose::Files { multiple: true } => state.selected > 0,
-                        Purpose::Browse if state.selected > 1 => state.can_play_selection,
+                        Purpose::Browse if state.selected > 1 => state.can_open_selection,
                         _ => state.selected == 1,
                     }
             }

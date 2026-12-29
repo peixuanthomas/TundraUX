@@ -675,7 +675,7 @@ fn settings_checkbox_reports_the_saved_value_separately_from_focus() {
             picker: None,
             color_editor: None,
             weather_location_editor: None,
-            file_extensions_editor: None,
+            default_apps: None,
             time_sync_server_editor: None,
             update: None,
         };

@@ -422,7 +422,7 @@ fn reduced_cleanup_invalidates_completed_exit_before_same_id_reopens() {
         picker: None,
         color_editor: None,
         weather_location_editor: None,
-        file_extensions_editor: None,
+        default_apps: None,
         time_sync_server_editor: None,
         time_sync_validation_request_id: None,
     });
@@ -1138,7 +1138,7 @@ fn post_mutation_outgoing_does_not_lock_subsequent_navigation() {
         }),
         color_editor: None,
         weather_location_editor: None,
-        file_extensions_editor: None,
+        default_apps: None,
         time_sync_server_editor: None,
         time_sync_validation_request_id: None,
     });

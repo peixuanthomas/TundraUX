@@ -931,7 +931,7 @@ fn closing_during_startup_reaps_the_child_before_finishing_its_history() {
     let (program, args) = ("/bin/sh", vec!["-c", "echo $$ > pid; read -r line"]);
     let launch = ExternalTerminalLaunch {
         program: program.into(),
-        args: args.into_iter().map(String::from).collect(),
+        args: args.into_iter().map(Into::into).collect(),
         wait_for_enter: None,
     };
     host.ensure_started_recorded(

@@ -4,6 +4,8 @@ File operations, archive codecs, permission checks, directory scans and transfer
 
 The directory projection exposes a revision for the current listing so a capture made before a sort, filter or reload can be discarded. File selection and transfer requests carry native paths. Opening a local HTML page requires the same file read permission as opening a document in Editor.
 
+The controller passes the user's suffix overrides and saved Editor extensions to Explorer. A selection can open together if every row uses Music or every row has the same command and arguments. Before handing a command to Shell, the service checks read, external-open and command-line permissions and rechecks the file type and platform policy for every path. A failed check cancels the whole request. The paths remain in display order.
+
 Subfolder scans skip directory links and honor read permissions. `ExplorerTaskEngine` provides cancellation, checkpoints and recovery for lengthy file operations. [Platform](../platform/README.md) implements native path operations.
 
 Copy planning rejects special files such as named pipes and sockets, including inside selected folders. Unix copy sources are opened without following final symlinks or waiting for a pipe writer. Explorer checks the opened handle is a regular file before it writes a staged copy.

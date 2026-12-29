@@ -5,6 +5,7 @@ use tundra_sdk::settings::forms::Reset as SettingsReset;
 mod animation;
 mod applications;
 mod background;
+mod default_apps;
 mod form_dialog;
 mod forms;
 mod number;
@@ -103,7 +104,7 @@ impl ShellSession {
             picker: None,
             color_editor: None,
             weather_location_editor: None,
-            file_extensions_editor: None,
+            default_apps: None,
             time_sync_server_editor: None,
             time_sync_validation_request_id: None,
         });
@@ -170,7 +171,9 @@ impl ShellSession {
             .as_ref()
             .is_some_and(|state| {
                 state.time_sync_server_editor.is_some()
-                    || state.file_extensions_editor.is_some()
+                    || state.default_apps.as_ref().is_some_and(|page| {
+                        page.editor.is_some() || page.interaction.search_focused()
+                    })
                     || state.weather_location_editor.is_some()
                     || state.color_editor.is_some()
                     || state.picker.is_some()
@@ -214,6 +217,10 @@ impl ShellSession {
             .is_some_and(|state| state.picker.is_some())
         {
             self.handle_settings_picker_key(key);
+            return;
+        }
+        if self.default_apps_focused() {
+            self.handle_default_apps_input(InputEvent::Key(key.clone()));
             return;
         }
         if key.has_non_shift_modifier() {
@@ -390,6 +397,12 @@ impl ShellSession {
                 return;
             };
             let point = input.coordinates();
+            if let Some(apps) = &layout.default_apps
+                && rect_contains(apps.area, point)
+            {
+                self.handle_default_apps_event(InputEvent::Mouse(input), apps);
+                return;
+            }
             if let Some(picker) = &layout.picker {
                 if rect_contains(picker.list, point) {
                     self.handle_touch_pages_pointer(input);
@@ -445,6 +458,12 @@ impl ShellSession {
         };
         let layout = ui::settings_layout(self.touch_main(), &model);
         match ui::settings_hit_test(&layout, coordinates) {
+            Some(ui::SettingsHitTarget::DefaultApps) => {
+                if let Some(apps) = &layout.default_apps {
+                    self.handle_default_apps_event(InputEvent::Mouse(input), apps);
+                }
+                return;
+            }
             Some(ui::SettingsHitTarget::Application(application)) => {
                 self.select_settings_application(application)
             }
@@ -515,7 +534,6 @@ impl ShellSession {
                 ui::SettingsHitTarget::NumberEditor
                 | ui::SettingsHitTarget::ColorEditor
                 | ui::SettingsHitTarget::WeatherLocationEditor
-                | ui::SettingsHitTarget::FileExtensionsEditor
                 | ui::SettingsHitTarget::TimeSyncServerEditor,
             )
             | None => {}
@@ -577,7 +595,8 @@ impl ShellSession {
             state.picker = None;
             state.color_editor = None;
             state.weather_location_editor = None;
-            state.file_extensions_editor = None;
+            state.default_apps =
+                (category == ui::SettingsCategory::DefaultApps).then(Default::default);
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
         }
@@ -632,6 +651,9 @@ impl ShellSession {
             };
             state.focus = ui::SettingsFocus::Content;
             state.selected_field = field;
+            if let Some(page) = &mut state.default_apps {
+                page.interaction.focus_search();
+            }
         }
         if let Some(layout) = self.current_settings_layout()
             && let Some(state) = self.pages.settings.settings_state.as_mut()
@@ -664,6 +686,9 @@ impl ShellSession {
                     .collect();
                 if model.selected_category == ui::SettingsCategory::Applications {
                     fields.insert(0, ui::SettingsField::ApplicationList);
+                }
+                if model.selected_category == ui::SettingsCategory::DefaultApps {
+                    fields.push(ui::SettingsField::FileAssociations);
                 }
                 if let Some(update) = model.update {
                     if let ui::SettingsUpdatePanel::Source { history, .. } = update.panel
@@ -738,7 +763,6 @@ impl ShellSession {
             ui::SettingsField::AnimationAdvanced => self.open_settings_animation(),
             ui::SettingsField::TimeSyncServer => self.open_settings_time_sync_server(),
             ui::SettingsField::WeatherLocation => self.open_settings_weather_location(),
-            ui::SettingsField::ExplorerOpenExtensions => self.open_settings_file_extensions(),
             ui::SettingsField::ResetAnimationSpeed => self.reset_settings_animation_speed(),
             ui::SettingsField::RestoreDefaults => self.request_settings_restore_defaults(),
             ui::SettingsField::ResetAllSettings => {
@@ -880,6 +904,9 @@ impl ShellSession {
                         settings.picker = None;
                         settings.number_editor = None;
                     }
+                }
+                if same && field == ui::SettingsField::FileAssociations {
+                    state.finish_association_save();
                 }
                 state.notify_status(settings_saved_field(field));
             }
@@ -1163,12 +1190,21 @@ impl ShellSession {
             }
             ui::SettingsCategory::Applications => match application {
                 ui::SettingsApplication::FileExplorer => config.explorer = defaults.explorer,
-                ui::SettingsApplication::Editor => config.editor = defaults.editor,
+                ui::SettingsApplication::Editor => {
+                    config.editor = storage::EditorConfig {
+                        explorer_open_extensions: config.editor.explorer_open_extensions,
+                        explorer_open_extensions_version: config
+                            .editor
+                            .explorer_open_extensions_version,
+                        ..defaults.editor
+                    };
+                }
                 ui::SettingsApplication::CommandLine => config.command_line = defaults.command_line,
                 ui::SettingsApplication::Browser => return,
             },
             ui::SettingsCategory::Appearance => unreachable!(),
             ui::SettingsCategory::Update
+            | ui::SettingsCategory::DefaultApps
             | ui::SettingsCategory::Reset
             | ui::SettingsCategory::Sound
             | ui::SettingsCategory::Display

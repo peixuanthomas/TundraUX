@@ -417,6 +417,7 @@ impl SessionState {
     pub fn explorer_controller(&self) -> ExplorerController {
         ExplorerController::new(self.explorer_files.clone())
             .with_editor_extensions(self.storage_config.editor.explorer_open_extensions.clone())
+            .with_file_associations(self.storage_config.file_associations.clone())
     }
 
     pub fn apply_shared_explorer_snapshot(

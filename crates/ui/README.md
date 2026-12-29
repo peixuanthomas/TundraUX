@@ -68,6 +68,8 @@ The dashboard uses SDK process sort keys and converts diagnostic row states to S
 
 Settings and dashboard pickers use the same first visible row for drawing and hit testing when the wheel scrolls the selection offscreen. [Settings picker geometry](src/screens/settings/picker.rs) provides the search text area, choices and scrollbar to the renderer, automation and pointer handlers. The Apply button uses the selected option’s availability for drawing, hit testing and automation, even if the option is offscreen. Page keys use the measured list height or the visible height of Settings content.
 
+[Settings → Default apps](src/screens/settings/default_apps.rs) lists one file extension per row. Search matches extensions, apps and commands. Enter edits the current match. In the list, Space starts a batch and toggles individual extensions. Changing the search clears checked items. The layout uses extension IDs for the pointer, keyboard and automation, even when scrolling or resizing. Shell supplies the edit form and saves changes.
+
 Settings shows all switches with a known state as `[x]` for on and `[ ]` for off. The same state controls the checkbox in automation. File Explorer includes **Reopen last folder** in the Startup card.
 
 The package SDK host shares the AutoAdmin layout for both manual approval and target confirmation. Pointer input and scrolling use the dialog's window-local area.

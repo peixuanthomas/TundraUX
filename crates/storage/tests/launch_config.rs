@@ -81,6 +81,12 @@ fn sparse_file_and_temporary_settings_preserve_each_others_values() {
     let mut config = store.load_config().unwrap();
     assert_eq!(config.language, "zh-CN");
     config.editor.vim_mode_enabled = true;
+    fields::set(
+        &mut config,
+        "file_associations",
+        Some(r#"{ "d.ts" = "editor", mp3 = { command = "mpv {file}" } }"#),
+    )
+    .unwrap();
     store.save_config(&config).unwrap();
     let profile = store
         .update_profile("demo", |p| {
@@ -93,6 +99,8 @@ fn sparse_file_and_temporary_settings_preserve_each_others_values() {
     assert_eq!(profile.appearance.animation_speed_percent, 150);
     let raw = fs::read_to_string(&path).unwrap();
     assert!(raw.contains("vim_mode_enabled"));
+    let persisted: StorageConfig = toml::from_str(&raw).unwrap();
+    assert_eq!(persisted.file_associations, config.file_associations);
     for omitted in ["language", "border_shape", "animation_speed_percent"] {
         assert!(!raw.contains(omitted));
     }

@@ -227,7 +227,7 @@ impl Explorer {
             return None;
         }
         Some(match id {
-            "extract" => self.activate(Action::Open),
+            "extract" => Effect::Extract,
             "compress" => Effect::Compress,
             "add-to-launcher" => Effect::AddLauncher,
             "properties" => Effect::Properties,

@@ -539,6 +539,7 @@ fn category_navigation_keeps_application_list_and_content_arrows() {
         SettingsCategory::RegionTime,
         SettingsCategory::System,
         SettingsCategory::Applications,
+        SettingsCategory::DefaultApps,
         SettingsCategory::Update,
         SettingsCategory::Appearance,
     ] {
@@ -581,12 +582,12 @@ fn category_navigation_keeps_application_list_and_content_arrows() {
     let editor = state.to_settings_view_model().unwrap();
     assert_eq!(editor.selected_category, SettingsCategory::Applications);
     assert_eq!(editor.selected_application, SettingsApplication::Editor);
-    assert_eq!(editor.selected_field, SettingsField::ExplorerOpenExtensions);
+    assert_eq!(editor.selected_field, SettingsField::CursorAcceleration);
 
     press(&mut state, &platform, "Down");
     let editor = state.to_settings_view_model().unwrap();
     assert_eq!(editor.selected_category, SettingsCategory::Applications);
-    assert_eq!(editor.selected_field, SettingsField::CursorAcceleration);
+    assert_eq!(editor.selected_field, SettingsField::CursorDelay);
 }
 
 #[cfg(target_os = "linux")]
@@ -809,7 +810,7 @@ fn application_list_switches_with_pointer_without_changing_saved_settings() {
             first,
             match application {
                 SettingsApplication::FileExplorer => SettingsField::ShowHidden,
-                SettingsApplication::Editor => SettingsField::ExplorerOpenExtensions,
+                SettingsApplication::Editor => SettingsField::CursorAcceleration,
                 SettingsApplication::CommandLine => SettingsField::CommandLineShell,
                 SettingsApplication::Browser =>
                     SettingsField::Browser(tundra_sdk::settings::BrowserField::SearchEngine),
@@ -857,6 +858,11 @@ fn restore_application_defaults_changes_only_the_selected_application() {
     let mut config = manager.load_config().unwrap();
     config.explorer.show_hidden = true;
     config.editor.cursor_acceleration_delay_ms += 100;
+    config.editor.explorer_open_extensions.clear();
+    config.file_associations.insert(
+        "mp3".into(),
+        tundra_sdk::associations::FileHandler::Command("player".into()),
+    );
     manager.save_config(&config).unwrap();
     let mut state = start_as_system_user(&platform, "AdminUser");
     open_settings_from_home(&mut state, &platform);
@@ -871,7 +877,14 @@ fn restore_application_defaults_changes_only_the_selected_application() {
         press(&mut state, &platform, key);
     }
     let saved = manager.load_config().unwrap();
-    assert_eq!(saved.editor, storage::EditorConfig::default());
+    assert_eq!(
+        saved.editor,
+        storage::EditorConfig {
+            explorer_open_extensions: Vec::new(),
+            ..storage::EditorConfig::default()
+        }
+    );
+    assert_eq!(saved.file_associations, config.file_associations);
     assert_eq!(saved.explorer, storage::ExplorerConfig::default());
     assert_eq!(
         state.to_settings_view_model().unwrap().selected_application,
@@ -1492,53 +1505,198 @@ fn malformed_time_server_shows_error_and_does_not_save() {
     );
 }
 
+fn default_apps(state: &ShellSession) -> ui::DefaultAppsViewModel {
+    state
+        .to_settings_view_model()
+        .unwrap()
+        .default_apps
+        .unwrap()
+}
+
+fn click_default_action(state: &mut ShellSession, platform: &MockPlatform, id: &str) {
+    let layout = settings_layout_for_test(state).default_apps.unwrap();
+    let button = layout
+        .buttons
+        .actions
+        .iter()
+        .find(|b| b.id.as_str() == id)
+        .unwrap();
+    assert!(button.enabled, "{id} is not enabled");
+    let point = (button.area.x, button.area.y);
+    state.apply_input_with_platform(
+        InputEvent::mouse_down(ui::MouseButton::Left, point),
+        platform,
+    );
+    state.apply_input_with_platform(InputEvent::mouse_up(ui::MouseButton::Left, point), platform);
+}
+
 #[test]
-fn editor_settings_save_normalized_explorer_open_suffixes() {
-    let fixture = FixtureRoot::new("editor-open-suffixes");
+fn default_apps_accepts_one_normalized_suffix_and_validates_command_before_saving() {
+    use tundra_sdk::associations::FileHandler;
+    let fixture = FixtureRoot::new("default-apps-add");
+    let platform = mock_platform(fixture.path());
+    let manager = initialize_profiles(&platform);
+    let original = manager.load_config().unwrap();
+    let mut state = start_as_system_user(&platform, "AdminUser");
+    open_settings_from_home(&mut state, &platform);
+    select_category(&mut state, &platform, SettingsCategory::DefaultApps);
+    let model = default_apps(&state);
+    assert!(model.writable && model.state.search_focused());
+    assert!(
+        model
+            .rows
+            .windows(2)
+            .all(|rows| rows[0].suffix < rows[1].suffix)
+    );
+    for (suffix, handler) in [
+        ("mp3", "Music"),
+        ("html", "Browser"),
+        ("txt", "Built-in editor"),
+        ("pdf", "Built-in editor"),
+        ("tar.gz", "Extract archive"),
+    ] {
+        let row = model.rows.iter().find(|row| row.suffix == suffix).unwrap();
+        assert!(!row.modified);
+        assert_eq!(row.handler, handler);
+    }
+    click_default_action(&mut state, &platform, "add");
+    state.apply_input_with_platform(InputEvent::Paste("bad/name".into()), &platform);
+    press(&mut state, &platform, "Enter");
+    assert!(
+        default_apps(&state)
+            .form
+            .unwrap()
+            .message
+            .contains("Invalid suffix")
+    );
+    press(&mut state, &platform, "Ctrl+A");
+    state.apply_input_with_platform(InputEvent::Paste(".Mp3".into()), &platform);
+    press(&mut state, &platform, "Enter");
+    assert!(default_apps(&state).form.is_none());
+    assert!(state.status().contains(".mp3"));
+    assert_eq!(manager.load_config().unwrap(), original);
+
+    click_default_action(&mut state, &platform, "add");
+    state.apply_input_with_platform(InputEvent::Paste(" .My.RS ".into()), &platform);
+    for key in ["Enter", "End", "Enter"] {
+        press(&mut state, &platform, key);
+    }
+    let edit = default_apps(&state).form.unwrap();
+    assert!(edit.title.contains(".my.rs"));
+    assert_eq!(edit.selected, 1);
+    assert!(edit.message.contains("mpv --no-video {file}"));
+    state.apply_input_with_platform(InputEvent::Paste("tool {file} {file}".into()), &platform);
+    press(&mut state, &platform, "Enter");
+    let edit = default_apps(&state).form.unwrap();
+    assert_eq!(edit.fields[1].value, "tool {file} {file}");
+    assert!(edit.message.contains("at most once"));
+    assert_eq!(manager.load_config().unwrap(), original);
+    press(&mut state, &platform, "Ctrl+A");
+    state.apply_input_with_platform(InputEvent::Paste("tui --new".into()), &platform);
+    press(&mut state, &platform, "Enter");
+    assert!(default_apps(&state).form.is_none());
+    let mut expected = original.clone();
+    expected
+        .file_associations
+        .insert("my.rs".into(), FileHandler::Command("tui --new".into()));
+    assert_eq!(manager.load_config().unwrap(), expected);
+    press(&mut state, &platform, "Enter");
+    assert_eq!(
+        default_apps(&state).form.unwrap().fields[1].value,
+        "tui --new"
+    );
+    press(&mut state, &platform, "Esc");
+    click_default_action(&mut state, &platform, "restore");
+    press(&mut state, &platform, "Enter");
+    assert_eq!(
+        manager.load_config().unwrap(),
+        expected,
+        "cancel is the safe default"
+    );
+    click_default_action(&mut state, &platform, "restore");
+    press(&mut state, &platform, "Left");
+    press(&mut state, &platform, "Enter");
+    assert_eq!(manager.load_config().unwrap(), original);
+    assert!(
+        !default_apps(&state)
+            .rows
+            .iter()
+            .any(|row| row.suffix == "my.rs")
+    );
+}
+
+#[test]
+fn default_apps_bulk_edit_then_restore_only_one_extension() {
+    use tundra_sdk::associations::FileHandler;
+    let fixture = FixtureRoot::new("default-apps-bulk");
     let platform = mock_platform(fixture.path());
     let manager = initialize_profiles(&platform);
     let mut state = start_as_system_user(&platform, "AdminUser");
-
     open_settings_from_home(&mut state, &platform);
-    select_category(&mut state, &platform, SettingsCategory::Applications);
-    press(&mut state, &platform, "Down");
-    press(&mut state, &platform, "Enter");
-    assert_eq!(
-        state.to_settings_view_model().unwrap().selected_field,
-        SettingsField::ExplorerOpenExtensions
-    );
-
-    press(&mut state, &platform, "Enter");
-    let existing_len = state
-        .to_settings_view_model()
-        .unwrap()
-        .file_extensions_editor
-        .expect("file suffix editor")
-        .value
-        .chars()
-        .count();
-    for _ in 0..existing_len {
-        press(&mut state, &platform, "Backspace");
+    select_category(&mut state, &platform, SettingsCategory::DefaultApps);
+    state.apply_input_with_platform(InputEvent::Paste("Music".into()), &platform);
+    let audio = default_apps(&state)
+        .rows
+        .into_iter()
+        .filter(|row| row.handler == "Music")
+        .map(|row| row.suffix)
+        .collect::<Vec<_>>();
+    let layout = settings_layout_for_test(&state).default_apps.unwrap();
+    assert_eq!(layout.total, audio.len());
+    press(&mut state, &platform, "Tab");
+    for (index, _) in audio.iter().enumerate() {
+        if index > 0 {
+            press(&mut state, &platform, "Down");
+        }
+        press(&mut state, &platform, " ");
     }
-    for character in ".RS, rs; .d.ts".chars() {
-        press(&mut state, &platform, &character.to_string());
+    click_default_action(&mut state, &platform, "edit");
+    for key in ["End", "Enter"] {
+        press(&mut state, &platform, key);
     }
+    let form = default_apps(&state).form.unwrap();
+    for suffix in &audio {
+        assert!(form.message.contains(&format!(".{suffix}")));
+    }
+    let command = "mpv --no-video {file}";
+    state.apply_input_with_platform(InputEvent::Paste(command.into()), &platform);
     press(&mut state, &platform, "Enter");
-
+    let config = manager.load_config().unwrap();
+    assert_eq!(config.file_associations.len(), audio.len());
+    for suffix in &audio {
+        assert_eq!(
+            config.file_associations[suffix],
+            FileHandler::Command(command.into())
+        );
+    }
+    press(&mut state, &platform, "Esc");
+    state.apply_input_with_platform(InputEvent::Paste("mpv --no-video".into()), &platform);
     assert_eq!(
-        manager
-            .load_config()
-            .unwrap()
-            .editor
-            .explorer_open_extensions,
-        vec!["rs".to_string(), "d.ts".to_string()]
+        settings_layout_for_test(&state).default_apps.unwrap().total,
+        audio.len()
     );
-    assert!(
-        state
-            .to_settings_view_model()
+    press(&mut state, &platform, "Esc");
+    state.apply_input_with_platform(InputEvent::Paste(".MP3".into()), &platform);
+    press(&mut state, &platform, "Enter");
+    let form = default_apps(&state).form.unwrap();
+    assert_eq!(form.fields[1].value, command);
+    press(&mut state, &platform, "Ctrl+A");
+    state.apply_input_with_platform(InputEvent::Paste("other".into()), &platform);
+    press(&mut state, &platform, "Esc");
+    assert_eq!(config, manager.load_config().unwrap());
+    click_default_action(&mut state, &platform, "restore");
+    press(&mut state, &platform, "F10");
+    let mut expected = config;
+    expected.file_associations.remove("mp3");
+    assert_eq!(manager.load_config().unwrap(), expected);
+    assert_eq!(
+        default_apps(&state)
+            .rows
+            .iter()
+            .find(|r| r.suffix == "mp3")
             .unwrap()
-            .file_extensions_editor
-            .is_none()
+            .handler,
+        "Music"
     );
 }
 

@@ -1,4 +1,5 @@
 mod animation;
+mod associations;
 mod atomic_write;
 mod browser_document;
 mod clock_document;
@@ -21,6 +22,7 @@ mod state_documents;
 mod trash_document;
 
 pub use animation::{AnimationTimingsConfig, MAX_ANIMATION_PHASE_MS, MIN_ANIMATION_PHASE_MS};
+pub use associations::parse_file_command;
 pub use browser_document::{Bookmark, BrowserData, SearchEngine};
 pub use clock_document::{ClockDocument, ClockEntryRecord, ClockProfile};
 pub use config_document::{

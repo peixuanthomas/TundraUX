@@ -43,6 +43,7 @@ impl ShellSession {
                     | ShellScreen::Browser
                     | ShellScreen::Logs
             )
+            && !(self.active_screen() == ShellScreen::Settings && self.default_apps_focused())
             && self.page_keyboard_identity().is_some()
         {
             self.paste_native_text(value, platform, received_at);
@@ -117,6 +118,14 @@ impl ShellSession {
             InputEvent::Paste(value) if self.interactive_overlays().last().is_some() => self
                 .route_overlay_paste(value)
                 .expect("active overlay owns paste"),
+            InputEvent::Paste(_)
+                if self.active_screen() == ShellScreen::Settings && self.default_apps_focused() =>
+            {
+                (
+                    RoutedTarget::Component(ShellComponent::Settings),
+                    ShellCommand::SettingsFormInput(input.clone()),
+                )
+            }
             InputEvent::Paste(_) if self.active_screen() == ShellScreen::Browser => (
                 RoutedTarget::Component(ShellComponent::Browser),
                 ShellCommand::BrowserInput(input.clone()),
@@ -882,7 +891,11 @@ impl ShellSession {
                 ShellAction::Redraw
             }
             ShellCommand::SettingsFormInput(event) => {
-                self.handle_settings_form_event(event, false);
+                if !self.handle_settings_form_event(event.clone(), false)
+                    && self.default_apps_focused()
+                {
+                    self.handle_default_apps_input(event);
+                }
                 self.refresh_hit_map();
                 ShellAction::Redraw
             }

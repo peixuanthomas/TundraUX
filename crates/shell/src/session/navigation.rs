@@ -545,6 +545,21 @@ impl ShellSession {
                     ShellCommand::BrowserInput(InputEvent::Key(escape.clone())),
                 ))
             }
+            ShellScreen::Settings
+                if self.default_apps_focused()
+                    && self
+                        .pages
+                        .settings
+                        .settings_state
+                        .as_ref()
+                        .and_then(|state| state.default_apps.as_ref())
+                        .is_some_and(|page| page.interaction.can_cancel()) =>
+            {
+                cancel((
+                    RoutedTarget::Component(ShellComponent::Settings),
+                    ShellCommand::SettingsKey(escape.clone()),
+                ))
+            }
             ShellScreen::Editor => self.editor_local_back(&escape),
             ShellScreen::Management => self.management_local_back(&escape),
             ShellScreen::Logs => self.logs_local_back(&escape),

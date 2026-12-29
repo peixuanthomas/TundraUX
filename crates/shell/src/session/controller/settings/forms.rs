@@ -32,7 +32,6 @@ impl ShellSession {
             });
             state.color_editor = None;
             state.weather_location_editor = None;
-            state.file_extensions_editor = None;
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
             self.clamp_settings_scroll();
@@ -518,36 +517,9 @@ impl ShellSession {
             });
             state.picker = None;
             state.color_editor = None;
-            state.file_extensions_editor = None;
             state.time_sync_server_editor = None;
             state.time_sync_validation_request_id = None;
             self.notify_status(i18n::msg!("settings-enter-weather"));
-        }
-    }
-
-    pub(in crate::session) fn open_settings_file_extensions(&mut self) {
-        self.begin_workspace_draft();
-        if !self.can_change_global_settings() {
-            self.set_settings_error(i18n::msg!("settings-admin-required"));
-            return;
-        }
-        let value = settings::forms::format_extensions(
-            &self.app.storage_config().editor.explorer_open_extensions,
-        );
-        if let Some(state) = self.pages.settings.settings_state.as_mut() {
-            state.form_selected = 0;
-            state.form_interaction = Default::default();
-            state.file_extensions_editor = Some(SettingsFileExtensionsEditorState {
-                editing: Default::default(),
-                value,
-                error: None,
-            });
-            state.picker = None;
-            state.color_editor = None;
-            state.weather_location_editor = None;
-            state.time_sync_server_editor = None;
-            state.time_sync_validation_request_id = None;
-            self.notify_status(i18n::msg!("settings-enter-suffixes"));
         }
     }
 
@@ -585,7 +557,6 @@ impl ShellSession {
             state.picker = None;
             state.color_editor = None;
             state.weather_location_editor = None;
-            state.file_extensions_editor = None;
             self.notify_status(i18n::msg!("settings-enter-time-server"));
         }
     }
@@ -628,90 +599,6 @@ impl ShellSession {
             source: storage::TimeSyncSource::NetworkServer,
             server_url: Some(server_url),
         });
-    }
-
-    pub(in crate::session) fn save_settings_file_extensions(&mut self) {
-        if !self.can_change_global_settings() {
-            self.set_settings_error(i18n::msg!("settings-admin-required"));
-            return;
-        }
-        let Some(value) = self
-            .pages
-            .settings
-            .settings_state
-            .as_ref()
-            .and_then(|state| state.file_extensions_editor.as_ref())
-            .map(|editor| editor.value.clone())
-        else {
-            return;
-        };
-        let extensions = match settings::forms::parse_extensions(&value) {
-            Ok(extensions) => extensions,
-            Err(error) => {
-                if let Some(editor) = self
-                    .pages
-                    .settings
-                    .settings_state
-                    .as_mut()
-                    .and_then(|state| state.file_extensions_editor.as_mut())
-                {
-                    editor.error = Some(error);
-                }
-                return;
-            }
-        };
-        let Some(storage) = self.storage_manager.clone() else {
-            self.set_settings_error(i18n::msg!("settings-storage-unavailable"));
-            return;
-        };
-        let mut config = match storage.load_config() {
-            Ok(config) => config,
-            Err(error) => {
-                self.set_settings_error(i18n::msg!(
-                    "settings-load-failed",
-                    reason = error.to_string()
-                ));
-                return;
-            }
-        };
-        config.editor.explorer_open_extensions = extensions;
-        let draft = (
-            self.pages.common.workspace_draft,
-            self.pages.settings.settings_state.clone(),
-        );
-        if self.defer_workspace_config(config.clone(), move |state, result| match result {
-            Ok(config) => {
-                state.replace_storage_config(config);
-                let same = (
-                    state.pages.common.workspace_draft,
-                    state.pages.settings.settings_state.clone(),
-                ) == draft;
-                if let Some(settings) = state.pages.settings.settings_state.as_mut() {
-                    if same {
-                        settings.file_extensions_editor = None;
-                    }
-                }
-                state.notify_status(i18n::msg!("settings-saved-suffixes"));
-            }
-            Err(error) => state.set_settings_error(i18n::msg!(
-                "settings-save-failed",
-                reason = error.to_string()
-            )),
-        }) {
-            return;
-        }
-        if let Err(error) = self.save_settings_config_logged(&storage, &config) {
-            self.set_settings_error(i18n::msg!(
-                "settings-save-failed",
-                reason = error.to_string()
-            ));
-            return;
-        }
-        self.replace_storage_config(config);
-        if let Some(state) = self.pages.settings.settings_state.as_mut() {
-            state.file_extensions_editor = None;
-        }
-        self.notify_status(i18n::msg!("settings-saved-suffixes"));
     }
 
     pub(in crate::session) fn request_settings_weather_location_confirmation(&mut self) {

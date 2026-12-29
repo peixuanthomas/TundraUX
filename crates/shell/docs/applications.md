@@ -38,13 +38,15 @@ The [document engine](../../document-engine/README.md) uses a text buffer and gr
 
 - Opening and saving use background tasks. Save snapshots are tied to an exact revision, so older tasks cannot clear newer changes.
 - Each document has its own recovery ID, process file lock, and throttled writes; drafts are claimed individually after an abnormal exit.
-- Explorer's defaults combine the suffixes in `storage::DEFAULT_EDITOR_EXPLORER_OPEN_EXTENSIONS` with the filenames and paths recognized by LSH. A custom or empty suffix list takes precedence.
+- Explorer tries the longest matching entry in `file_associations` first. Its fallback still honors custom or empty editor extension lists. The standard editor list also recognizes filenames and paths supported by LSH.
 - LSH provides syntax highlighting, with selection styling taking precedence. Display choices do not affect file contents.
 - Line-change markers compare the current text with the text from the most recent successful save, independently of Git.
 
 For complete controls, see [Editor and script workspace](../../../docs/source-editor.md).
 
 ## Settings and management pages
+
+**Default apps** uses the same file rules as Explorer. Each action identifies the selected suffixes, and the form offers only handlers supported by every target. Saving a batch writes one configuration revision. The Editor reset only resets its own preferences.
 
 Settings describes the selectable commits by SHA. The graph skips connector lines and scrolls according to the measured row count. The application compares versions and decides whether installation can be offered. The host verifies the request before invoking the update service.
 

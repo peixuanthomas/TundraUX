@@ -13,6 +13,7 @@ launch-invalid-user = 用户名不能包含控制字符。
 launch-setting-syntax = 请使用 --set 字段=值。
 launch-unknown-setting = 未知配置字段 { $field }。
 launch-invalid-setting = 配置字段 { $field } 的值无效。
+launch-invalid-file-command = 请检查 { $field } 中的程序名和引号。{ $slot } 最多出现一次，需作为独立参数。命令中不能含控制字符。
 launch-linux-only = { $field } 仅适用于 Linux。
 launch-locked = 由启动参数指定
 cli-startup-summary = 不指定命令时打开桌面。启动时，守护进程启动 Shell、共享服务和各窗口的应用进程。

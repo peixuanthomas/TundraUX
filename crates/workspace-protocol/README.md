@@ -2,7 +2,7 @@
 
 Private IPC messages and framing for the workspace guardian, Shell, app hosts, and shared services. The crate depends on neither terminal rendering nor application state. The external CLI `ui` commands continue to use [shell-control](../shell-control/README.md).
 
-Private protocol version 14 carries typed launch parameters, open requests and notification reports. The window envelopes are generic so the executable supplies the concrete types at the transport boundary. The receiving workspace identifies the sender by its connection. Setup, Home and Launcher use the same viewport, input, frame and close messages as ordinary windows.
+Private protocol version 15 carries typed launch parameters, open requests and notification reports. Terminal launches preserve the native argument strings of associated files, including non-Unicode paths. The window envelopes are generic so the executable supplies the concrete types at the transport boundary. The receiving workspace identifies the sender by its connection. Setup, Home and Launcher use the same viewport, input, frame and close messages as ordinary windows.
 
 Command Line can request a session shutdown or reboot through the SDK’s [SessionLifecycle](../sdk/src/terminal.rs), re-exported with the same wire format. The workspace uses normal window closing and carries explicit replacement arguments to the guardian in `RestartWithArguments` when the request completes.
 
@@ -53,7 +53,7 @@ Window frames also carry styled Markdown headings as text and geometry. The rece
 
 ## Window initialization and input receipts
 
-The current private protocol version is **14**. The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames send ordinary status text and an optional window-local report ID. Shell looks up the message and severity by window and report ID for the header and notification panel. Dismissing a report restores the ordinary status immediately and tells the originating window which report to dismiss.
+The public watchdog CLI protocol remains at version **1**. App hosts send each localizable warning, error, or critical report as a control message, including while hidden. Frames send ordinary status text and an optional window-local report ID. Shell looks up the message and severity by window and report ID for the header and notification panel. Dismissing a report restores the ordinary status immediately and tells the originating window which report to dismiss.
 
 Window actions and Shell completion messages carry the reset scope. A settings reset identifies the signed-in account whose preferences should return to defaults. A full user data reset covers all application-owned storage.
 

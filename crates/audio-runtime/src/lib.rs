@@ -18,7 +18,7 @@ pub fn is_audio_path(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| {
-            ["mp3", "wav", "flac", "ogg", "m4a", "aac"]
+            tundra_sdk::associations::AUDIO_EXTENSIONS
                 .iter()
                 .any(|candidate| ext.eq_ignore_ascii_case(candidate))
         })

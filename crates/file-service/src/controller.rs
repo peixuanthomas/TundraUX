@@ -9,6 +9,7 @@ impl ExplorerController {
                 .map(|value| (*value).to_owned())
                 .collect(),
             default_associations: true,
+            overrides: BTreeMap::new(),
         }
     }
 
@@ -27,15 +28,25 @@ impl ExplorerController {
         self
     }
 
+    pub fn with_file_associations(mut self, overrides: BTreeMap<String, FileHandler>) -> Self {
+        self.overrides = overrides;
+        self
+    }
+
     pub fn associations(&self) -> Associations<'_> {
         Associations {
             extensions: &self.editor_extensions,
             defaults: self.default_associations,
+            overrides: &self.overrides,
         }
     }
 
     pub fn can_open_music_queue(&self, state: &ExplorerState) -> bool {
-        state.rules.can_play(
+        self.batch_target(state) == Some(ExplorerOpenTarget::Music)
+    }
+
+    pub fn batch_target(&self, state: &ExplorerState) -> Option<ExplorerOpenTarget> {
+        state.rules.batch_target(
             state,
             Directory {
                 len: state.entries.len(),
@@ -61,7 +72,9 @@ impl ExplorerController {
             | ExplorerCommand::OpenParent
             | ExplorerCommand::OpenBack
             | ExplorerCommand::OpenForward => Some("navigate"),
-            ExplorerCommand::OpenSelected | ExplorerCommand::OpenSelectedInEditor => Some("open"),
+            ExplorerCommand::OpenSelected
+            | ExplorerCommand::OpenSelectedInEditor
+            | ExplorerCommand::ExtractSelected => Some("open"),
             ExplorerCommand::NewFolder(_) => Some("create_directory"),
             ExplorerCommand::NewTextFile(_) => Some("create_file"),
             ExplorerCommand::Rename(_) => Some("rename"),
@@ -202,14 +215,31 @@ impl ExplorerController {
                 }
                 ExplorerEffect::None
             }
-            BrowserEffect::Open { editor_requested } => {
-                if !editor_requested && self.can_open_music_queue(state) {
+            BrowserEffect::Open(intent) => {
+                if intent == OpenIntent::Default
+                    && let Some(target) = self.batch_target(state)
+                {
                     let paths = state.effective_selected_paths();
-                    for path in &paths {
-                        self.file_service
-                            .authorize(session, PermissionAction::ReadFile, path)?;
-                    }
-                    return Ok(ExplorerEffect::PlayFiles(paths));
+                    return Ok(match target {
+                        ExplorerOpenTarget::Music => {
+                            for path in &paths {
+                                self.file_service.authorize(
+                                    session,
+                                    PermissionAction::ReadFile,
+                                    path,
+                                )?;
+                            }
+                            ExplorerEffect::PlayFiles(paths)
+                        }
+                        ExplorerOpenTarget::Command(command) => {
+                            for path in &paths {
+                                self.file_service
+                                    .authorize_command(session, platform, path)?;
+                            }
+                            ExplorerEffect::OpenCommand { command, paths }
+                        }
+                        _ => ExplorerEffect::None,
+                    });
                 }
                 let Some(entry) = state.single_selected_entry().cloned() else {
                     return Ok(ExplorerEffect::None);
@@ -221,7 +251,7 @@ impl ExplorerController {
                     storage,
                     &entry,
                     self.associations(),
-                    editor_requested,
+                    intent,
                 )?
             }
             BrowserEffect::NewFolder(name) => {

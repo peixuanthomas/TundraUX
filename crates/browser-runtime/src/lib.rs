@@ -32,8 +32,11 @@ enum Source {
 }
 
 pub fn is_html_path(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+    path.extension().is_some_and(|ext| {
+        tundra_sdk::associations::HTML_EXTENSIONS
+            .iter()
+            .any(|suffix| ext.eq_ignore_ascii_case(suffix))
+    })
 }
 
 impl Browser {

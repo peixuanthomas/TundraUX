@@ -264,7 +264,7 @@ fn all_pages_and_page_overlays_leave_global_chrome_to_the_compositor() {
         picker: None,
         color_editor: None,
         weather_location_editor: None,
-        file_extensions_editor: None,
+        default_apps: None,
         time_sync_server_editor: None,
         update: None,
     };

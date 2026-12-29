@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+pub mod associations;
 pub mod clock;
 pub mod dashboard;
 pub mod document;

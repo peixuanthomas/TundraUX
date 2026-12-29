@@ -27,7 +27,6 @@ settings-images-unavailable = Image icons are unavailable in this terminal; usin
 settings-invalid-color-option = Invalid color option
 settings-saved-region = Saved region and time
 settings-enter-weather = Enter an English weather location
-settings-enter-suffixes = Enter Explorer file suffixes
 settings-network-source-required = Choose Network server as the time source first
 settings-enter-time-server = Enter a time synchronization server
 settings-validation-running = A time sync validation is already running
@@ -38,7 +37,6 @@ settings-update-started = Update started. TundraUX will restart automatically.
 settings-sync-test-failed = Time synchronization test failed
 settings-sync-review-error = Synchronization failed; review the error dialog
 settings-saved-time-sync = Saved time synchronization settings
-settings-saved-suffixes = Saved Explorer file suffixes
 settings-save = Save
 settings-cancel = Cancel
 settings-saved-weather = Saved weather location
@@ -123,7 +121,6 @@ settings-sort-field = Sort field
 settings-sort-direction = Sort direction
 settings-delete-confirmation = Delete confirmation
 settings-conflict-confirmation = Conflict confirmation
-settings-explorer-suffixes = Explorer file suffixes
 settings-cursor-delay = Cursor delay
 settings-cursor-ramp = Cursor ramp
 settings-speed-default = Animation defaults
@@ -171,7 +168,7 @@ settings-field-name =
         [SortDirection] { settings-sort-direction }
         [ConfirmDelete] { settings-delete-confirmation }
         [ConfirmNameConflicts] { settings-conflict-confirmation }
-        [ExplorerOpenExtensions] { settings-explorer-suffixes }
+        [FileAssociations] { ui-settings-default-apps }
         [CursorAcceleration] { settings-cursor-acceleration }
         [CursorDelay] { settings-cursor-delay }
         [CursorRamp] { settings-cursor-ramp }
@@ -224,6 +221,7 @@ settings-category-name =
         [RegionTime] { ui-settings-region-time }
         [System] { ui-settings-system }
         [Applications] { ui-settings-applications }
+        [DefaultApps] { ui-settings-default-apps }
         [FileExplorer] { ui-settings-file-explorer }
         [Editor] { ui-settings-editor }
         [CommandLine] { shell-command-line }
@@ -393,9 +391,6 @@ settings-confirm-delete = Confirm delete
 settings-confirm-delete-help = Ask before moving items to Trash.
 settings-confirm-conflicts = Confirm name conflicts
 settings-confirm-conflicts-help = Ask how to resolve duplicate names.
-settings-explorer-opening = Explorer file opening
-settings-open-editor = Open in Editor
-settings-open-editor-help = Choose which file types open in the built-in editor.
 settings-cursor-acceleration-help = Move the cursor faster as you hold an arrow key.
 settings-start-delay = Start delay
 settings-cursor-delay-help = Delay before acceleration begins.
@@ -416,7 +411,6 @@ settings-size = Size
 settings-modified = Modified
 settings-ascending = Ascending
 settings-descending = Descending
-settings-more-suffixes = { $suffixes }, +{ $count } more
 settings-value-ms = { $value } ms
 settings-value-cells = { $value } cells
 settings-value-lines = { $value } lines

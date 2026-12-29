@@ -99,11 +99,17 @@ pub(super) struct SettingsWeatherLocationEditorState {
     pub(super) error: Option<i18n::LocalizedText>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct SettingsDefaultAppsState {
+    pub(super) interaction: ui::DefaultAppsState,
+    pub(super) editor: Option<SettingsAssociationEditor>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct SettingsFileExtensionsEditorState {
-    pub(super) editing: ui::components::TextEditState,
-    pub(super) value: String,
-    pub(super) error: Option<i18n::LocalizedText>,
+pub(super) struct SettingsAssociationEditor {
+    pub(super) form: ui::components::FormDialog,
+    pub(super) action: ui::DefaultAppsAction,
+    pub(super) command: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,7 +153,7 @@ pub(super) struct SettingsState {
     pub(super) picker: Option<SettingsPickerState>,
     pub(super) color_editor: Option<SettingsColorEditorState>,
     pub(super) weather_location_editor: Option<SettingsWeatherLocationEditorState>,
-    pub(super) file_extensions_editor: Option<SettingsFileExtensionsEditorState>,
+    pub(super) default_apps: Option<SettingsDefaultAppsState>,
     pub(super) time_sync_server_editor: Option<SettingsTimeSyncServerEditorState>,
     pub(super) time_sync_validation_request_id: Option<u64>,
 }

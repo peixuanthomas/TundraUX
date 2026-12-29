@@ -35,6 +35,10 @@ impl ShellSession {
             } else {
                 self.notify_status(page.status);
             }
+        } else if category == ui::SettingsCategory::DefaultApps
+            && launch_locked(ui::SettingsField::FileAssociations)
+        {
+            self.notify_status(i18n::msg!("launch-locked"));
         } else if !self.can_change_global_settings()
             && category != ui::SettingsCategory::Appearance
             && !category.is_system_device()
@@ -156,16 +160,6 @@ impl ShellSession {
                     .map(i18n::LocalizedText::render_current),
             }
         });
-        let file_extensions_editor = state.file_extensions_editor.as_ref().map(|editor| {
-            ui::SettingsFileExtensionsEditorViewModel {
-                editing: editor.editing.clone(),
-                value: editor.value.clone(),
-                error: editor
-                    .error
-                    .as_ref()
-                    .map(i18n::LocalizedText::render_current),
-            }
-        });
         let time_sync_server_editor = state.time_sync_server_editor.as_ref().map(|editor| {
             ui::SettingsTimeSyncServerEditorViewModel {
                 editing: editor.editing.clone(),
@@ -219,7 +213,15 @@ impl ShellSession {
             picker,
             color_editor,
             weather_location_editor,
-            file_extensions_editor,
+            default_apps: state
+                .default_apps
+                .as_ref()
+                .map(|page| ui::DefaultAppsViewModel {
+                    rows: default_apps::rows(config),
+                    state: page.interaction.clone(),
+                    writable: global_enabled && !launch_locked(ui::SettingsField::FileAssociations),
+                    form: page.editor.as_ref().map(|editor| editor.form.clone()),
+                }),
             time_sync_server_editor,
             update,
         })
@@ -458,7 +460,6 @@ pub(in crate::session) fn settings_cards(
                 ),
             },
             ui::SettingsApplication::Editor => Section::Editor {
-                extensions: config.editor.explorer_open_extensions.clone(),
                 accelerated: config.editor.cursor_acceleration_enabled,
                 delay: config.editor.cursor_acceleration_delay_ms,
                 ramp: config.editor.cursor_acceleration_ramp_ms,
@@ -467,6 +468,7 @@ pub(in crate::session) fn settings_cards(
             },
         },
         ui::SettingsCategory::Update
+        | ui::SettingsCategory::DefaultApps
         | ui::SettingsCategory::Sound
         | ui::SettingsCategory::Display
         | ui::SettingsCategory::Wifi

@@ -195,7 +195,7 @@ pub(super) fn pty_config(
     config.columns = size.0;
     config.rows = size.1;
     let prompt = if let Some(external) = external {
-        config.args = external.args.iter().map(Into::into).collect();
+        config.args.clone_from(&external.args);
         None
     } else {
         config.args = vec!["repl".into(), "--embedded".into()];

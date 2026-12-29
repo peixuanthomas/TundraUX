@@ -4,7 +4,7 @@ Multi-selection applies where one operation can act on several objects at once. 
 
 ## Common operations
 
-Packages, services, processes, scheduled tasks, and file management provide Select Multiple / Finish Selection controls, checkboxes, and a selection count.
+Default apps, packages, services, processes, scheduled tasks and file management provide Select Multiple / Finish Selection controls, checkboxes, and a selection count.
 
 - Tapping a row toggles its checkbox; arrow keys move the current position; Enter or Space toggles the current row.
 - Leaving selection mode clears the batch and restores single selection of the current row. Batch operations refuse an empty selection.
@@ -33,6 +33,7 @@ Services support batch start, stop, restart, reload, enable, and disable. Proces
 | Networks, disks, SSH, system settings | Single | Each configuration uses separate parameters and checks |
 | Configuration files and configuration backups | Single | Edit or restore one configuration at a time |
 | Launcher applications and shortcuts | Single | Opening, ordering, and editing concern one item |
+| Settings → Default apps | Multiple | Edit or restore checked extensions together. Each extension keeps its own rule. |
 | Settings categories, application lists, and field options | Single | Checkboxes can still be toggled individually |
 | Logs, log files, and incident reports | Single | Open details, follow, and inspect |
 | Diagnostic checks and repair previews | Single | Supports repairing the current item or all items |

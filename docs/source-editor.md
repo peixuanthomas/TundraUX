@@ -37,7 +37,7 @@ Markdown, CSV, TSV, HTML, XML and SVG open as editable source. RTF and OpenDocum
 
 Open a local video with Enter or a double click in Explorer, or press **Ctrl+O** in Editor. Playback starts in a read-only window. TundraUX uses an existing FFmpeg and FFprobe installation when available. Otherwise it unpacks the built-in pair into your cache on first use. This works offline. The built-in decoder supports common formats such as H.264, HEVC and VP9. Some formats, including AV1, require a system installation that supports them.
 
-Default associations include `.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi`, `.mpg`, `.mpeg`, `.wmv`, `.flv`, `.3gp`, `.mts`, `.m2ts` and `.ogv`. If you customized the editor suffix list, use **Open in Editor** or add the desired suffixes to it.
+Default associations include `.mp4`, `.m4v`, `.mov`, `.mkv`, `.webm`, `.avi`, `.mpg`, `.mpeg`, `.wmv`, `.flv`, `.3gp`, `.mts`, `.m2ts` and `.ogv`. Use **Open in Editor** to open a file once or choose **Built-in editor** for its extension in [Settings → Default apps](user-guide.md#choose-default-apps).
 
 | Action | Controls |
 | --- | --- |
@@ -51,7 +51,7 @@ Hidden video windows suspend playback until shown again. If the audio device is 
 
 ## PDF preview
 
-Open a PDF with Enter or a double click in Explorer, or choose it with **File → Open** in Editor. PDFs always open in TundraUX's read-only preview. Use **Previous page** and **Next page** or Page Up and Page Down to move through the document. At 100% zoom the current page fits the window automatically as its size changes.
+Open a PDF with Enter or a double click in Explorer, or choose it with **File → Open** in Editor. Editor displays PDFs in a read-only preview. Use **Previous page** and **Next page** or Page Up and Page Down to move through the document. At 100% zoom the current page fits the window automatically as its size changes.
 
 Choose **Go to page** or press Ctrl+G to enter a page number. **Rotate** or `R` turns the preview 90° clockwise. Use **Zoom in** and **Zoom out** or press `+` and `-` to change the zoom. The preview starts at the center after each zoom change. Use the arrow keys to inspect the edges of the enlarged page.
 

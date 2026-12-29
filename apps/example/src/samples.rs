@@ -3,7 +3,7 @@ mod playback;
 mod services;
 
 use super::Outcome;
-use tundra_sdk::{Choice, Selection, grid, help, msg, settings, wizard};
+use tundra_sdk::{Choice, Selection, associations, grid, help, msg, wizard};
 
 pub(super) struct Demo {
     pub id: &'static str,
@@ -75,7 +75,7 @@ pub(super) const DEMOS: &[Demo] = &[
     demo(
         "settings",
         "interface",
-        "settings::normalize_editor_explorer_open_extension",
+        "associations::normalize_extension",
         extension,
     ),
     demo(
@@ -101,6 +101,12 @@ pub(super) const DEMOS: &[Demo] = &[
         "documents",
         "files::valid_child_name",
         documents::filename,
+    ),
+    demo(
+        "associations",
+        "documents",
+        "associations::FileHandler · associations::match_extension",
+        documents::associations,
     ),
     demo(
         "archive",
@@ -375,7 +381,7 @@ fn wizard_choice(locked: bool) -> Outcome {
 
 fn extension(invalid: bool) -> Outcome {
     let input = if invalid { "a..b" } else { " .MD " };
-    settings::normalize_editor_explorer_open_extension(input)
+    associations::normalize_extension(input)
         .map(|value| msg!("app-example-settings-result", value = value).into())
         .ok_or_else(|| msg!("app-example-settings-invalid").into())
 }

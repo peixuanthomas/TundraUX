@@ -1,4 +1,5 @@
 //! Native file facts and window-local state shared by the file service and its browser.
+use crate::associations::FileHandler;
 use crate::settings::{ExplorerConfig, ExplorerSortField};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -76,7 +77,7 @@ pub enum ExplorerConflictAction {
     Skip,
     Cancel,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExplorerOpenTarget {
     Music,
     Html,
@@ -84,6 +85,27 @@ pub enum ExplorerOpenTarget {
     Editor,
     Launcher,
     Archive,
+    Command(String),
+}
+
+impl From<FileHandler> for ExplorerOpenTarget {
+    fn from(handler: FileHandler) -> Self {
+        match handler {
+            FileHandler::Editor => Self::Editor,
+            FileHandler::Html => Self::Html,
+            FileHandler::Music => Self::Music,
+            FileHandler::Archive => Self::Archive,
+            FileHandler::SystemDefault => Self::SystemDefault,
+            FileHandler::Command(command) => Self::Command(command),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenIntent {
+    Default,
+    Editor,
+    Extract,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileSelection {
@@ -98,6 +120,7 @@ pub enum FileSelection {
 pub enum ExplorerCommand {
     OpenSelected,
     OpenSelectedInEditor,
+    ExtractSelected,
     OpenParent,
     OpenBack,
     OpenForward,
@@ -203,7 +226,7 @@ pub enum OpenPolicy {
     Script,
     Launcher,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenDecision {
     RestoreFirst,
     Blocked,
@@ -225,12 +248,13 @@ pub struct FileTypes {
 pub struct Associations<'a> {
     pub extensions: &'a [String],
     pub defaults: bool,
+    pub overrides: &'a BTreeMap<String, FileHandler>,
 }
 #[derive(Debug, Clone, Copy)]
 pub struct OpenFile<'a> {
     pub row: FileRow<'a>,
     pub associations: Associations<'a>,
-    pub editor_requested: bool,
+    pub intent: OpenIntent,
     pub archive: bool,
     pub trash: bool,
 }
@@ -294,9 +318,7 @@ pub enum BrowserEffect {
         mode: ExplorerTransferMode,
         destination: PathBuf,
     },
-    Open {
-        editor_requested: bool,
-    },
+    Open(OpenIntent),
     Refresh,
     NewFolder(String),
     NewTextFile(String),
@@ -378,12 +400,13 @@ pub trait BrowserRules: std::fmt::Debug + Send + Sync {
     ) -> SearchMatch;
     fn editor_document(&self, path: &Path, associations: Associations<'_>) -> bool;
     fn route(&self, file: OpenFile<'_>) -> OpenDecision;
-    fn can_play(
+    /// A batch is valid only when every selected file uses the same multi-file opener.
+    fn batch_target(
         &self,
         state: &BrowserState,
         entries: Directory<'_>,
         associations: Associations<'_>,
-    ) -> bool;
+    ) -> Option<ExplorerOpenTarget>;
 }
 
 impl PartialEq for dyn BrowserRules {

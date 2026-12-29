@@ -36,9 +36,11 @@ use platform::{
     TrashEntryId, TrashRestoreTarget,
 };
 use storage::{ExplorerConfig, StorageError, StorageManager};
+use tundra_sdk::associations::FileHandler;
 use tundra_sdk::files::{
     Associations, BrowserEffect, BrowserRules, BrowserState, ConflictQueue, ConflictStep,
-    Directory, FileRow, Navigation, OpenDecision, OpenFile, OpenPolicy, SearchMatch, Selected,
+    Directory, FileRow, Navigation, OpenDecision, OpenFile, OpenIntent, OpenPolicy, SearchMatch,
+    Selected,
 };
 pub use tundra_sdk::files::{
     ExplorerCommand, ExplorerConflict, ExplorerConflictAction, ExplorerEntryKind, ExplorerLocation,
@@ -377,6 +379,10 @@ pub enum ExplorerEffect {
     None,
     OpenRequested(ExplorerOpenRequest),
     PlayFiles(Vec<PathBuf>),
+    OpenCommand {
+        command: String,
+        paths: Vec<PathBuf>,
+    },
     PersistConfig(ExplorerConfig),
 }
 
@@ -385,6 +391,7 @@ pub struct ExplorerController {
     file_service: ExplorerFileService,
     editor_extensions: Vec<String>,
     default_associations: bool,
+    overrides: BTreeMap<String, FileHandler>,
 }
 
 impl Default for ExplorerController {

@@ -133,12 +133,12 @@ impl ExplorerFileService {
         storage: &StorageManager,
         entry: &ExplorerEntry,
         associations: Associations<'_>,
-        editor_requested: bool,
+        intent: OpenIntent,
     ) -> Result<ExplorerEffect, ExplorerError> {
         let decision = state.rules.route(OpenFile {
             row: entry.row(),
             associations,
-            editor_requested,
+            intent,
             archive: archive::is_recognized_archive(&entry.path),
             trash: state.current_location.is_trash(),
         });
@@ -183,22 +183,59 @@ impl ExplorerFileService {
             }
         }
 
-        let permission = if matches!(
-            target,
-            ExplorerOpenTarget::Editor
-                | ExplorerOpenTarget::Archive
-                | ExplorerOpenTarget::Music
-                | ExplorerOpenTarget::Html
-        ) {
-            PermissionAction::ReadFile
-        } else {
-            PermissionAction::OpenExternal
-        };
-        self.authorize(session, permission, &entry.path)?;
+        match target {
+            ExplorerOpenTarget::Command(_) => {
+                self.authorize_command(session, platform, &entry.path)?
+            }
+            ExplorerOpenTarget::SystemDefault | ExplorerOpenTarget::Launcher => {
+                self.authorize(session, PermissionAction::OpenExternal, &entry.path)?;
+            }
+            _ => self.authorize(session, PermissionAction::ReadFile, &entry.path)?,
+        }
         Ok(ExplorerEffect::OpenRequested(ExplorerOpenRequest {
             path: entry.path.clone(),
             target,
         }))
+    }
+
+    pub(super) fn authorize_command(
+        &self,
+        session: Option<&AuthSession>,
+        platform: &dyn Platform,
+        path: &Path,
+    ) -> Result<(), ExplorerError> {
+        for action in [
+            PermissionAction::ReadFile,
+            PermissionAction::OpenExternal,
+            PermissionAction::ExecuteCommandLine,
+        ] {
+            self.authorize(session, action, path)?;
+        }
+        if !path.is_absolute() {
+            return Err(ExplorerError::Localized(LocalizedError::new(
+                "EXPLORER_INVALID_OPERATION",
+                msg!("file-operation-absolute-path-required"),
+            )));
+        }
+        // A selected file can be replaced between listing and activation.
+        platform::validate_no_follow_path(path, true)?;
+        let attributes = platform.file_attributes(path)?;
+        if !attributes.is_file {
+            return Err(ExplorerError::Localized(LocalizedError::new(
+                "EXPLORER_INVALID_OPERATION",
+                msg!(
+                    "file-operation-no-longer-file",
+                    path = path.display().to_string()
+                ),
+            )));
+        }
+        if let Some(reason) = platform
+            .external_open_policy(path, &attributes)
+            .blocked_reason()
+        {
+            return Err(ExplorerError::BlockedPath(reason.to_owned()));
+        }
+        Ok(())
     }
 
     pub(super) fn create_folder(

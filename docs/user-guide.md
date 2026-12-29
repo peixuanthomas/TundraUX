@@ -70,6 +70,20 @@ Use **Ctrl+C**, **Ctrl+X**, and **Ctrl+V** in the ordinary editor, a search box,
 
 Open a local video in Explorer for [read-only playback in Editor](source-editor.md#video-playback). The built-in decoder works offline, including on first use. Use Space to pause, the arrow keys to seek or set the volume, and `[` or `]` to adjust playback speed.
 
+### Choose default apps
+
+Open **Settings → Default apps**. Search for a suffix such as `.mp3`, an app name or part of a command. Press **Enter** or click a row to change it. Choose **Add extension** for a new suffix. A leading dot is optional, and `.MP3` and `.mp3` refer to the same entry. For a file such as `notes.d.ts`, an explicit `.d.ts` rule takes precedence over `.ts`.
+
+To use a terminal player for several formats, follow these steps.
+
+1. Search for **Music** and choose **Select Multiple**. Check `.mp3`, `.flac` and `.wav`. You can also use **Ctrl/Cmd+click**, **Shift+click** or **Shift+Enter**.
+2. Choose **Edit → Custom command** and enter `mpv --no-video {file}`. Press **Enter** to save. You can change each suffix separately later.
+3. In Explorer, select the tracks and press **Enter**. If all use the same command, it starts once in a new terminal with the paths in list order. A successful exit closes the terminal. If the program fails, the terminal retains its output.
+
+Use a program installed on your computer. Quote arguments containing spaces and use `{file}` at most once as a separate argument. Omitting it appends all paths. The command runs directly, without shell expansion. Only enter commands you trust.
+
+**Restore defaults** applies to the selected rows. By default, HTML pages open in Browser, supported audio in Music, archives in the extraction dialog and supported documents in Editor. Other files open with the system default. These choices apply inside TundraUX. Existing custom editor associations remain in effect until changed.
+
 ## Listen to music and browse the web
 
 Open **Browser** from Home and **Music** from Launcher. If either shortcut is missing from Home, use **Add to Home** in Launcher.

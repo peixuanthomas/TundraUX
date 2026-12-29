@@ -14,6 +14,7 @@ Shell checks its selected configuration on disk before accepting UI commands, in
 | [`descriptors`](src/descriptors.rs), [`schema`](src/schema.rs) | Define filenames, formats, and schema versions and check that documents use a supported schema. |
 | [`document_io`](src/document_io.rs), [`atomic_write`](src/atomic_write.rs) | Parse and validate JSON/TOML; create private directories and save through the platform's atomic writing path. |
 | [`config_document`](src/config_document.rs), [`animation`](src/animation.rs) | Define settings, defaults, validation and normalization, including appearance and transition timings. |
+| [`associations`](src/associations.rs) | Normalize file association overrides and validate command templates. |
 | [`profile_document`](src/profile_document.rs), [dashboard layout](../sdk/src/dashboard/layout.rs), [`clock_document`](src/clock_document.rs) | Store per-user appearance, dashboard widgets and placements, and alarms/timers. |
 | [`browser_document`](src/browser_document.rs) | Saves each user's bookmarks, browsing history, saved download paths, preferred search engine and optional list of tabs to reopen. |
 | [`state_documents`](src/state_documents.rs), [`trash_document`](src/trash_document.rs) | Represent general state, recent files, recoverable sessions, and trash metadata. |
@@ -55,6 +56,33 @@ Browser tab restoration defaults to off, including for older records. When enabl
 
 Browser preferences are created only on the first save. Searches default to Google. The browser ignores legacy `graphics` and `view_selected` fields and omits them on the next save. Each window takes its initial view from the global icon setting. The provider selected in Browser settings is saved independently for each account. The browser rejects invalid files on both load and save, leaving the original bytes in place. Explicit personal data deletion checks both account paths for links and removes the private profile and record even if the JSON is damaged. It never deletes files from the saved path list. A conditional write checks that the file has not changed since validation. Each filename uses the SHA-256 digest of the account ID so names cannot introduce path components. `StorageManager::browser_profile` uses the same account key for a separate `browser-<user hash>/` directory holding Chromium's site data and temporary downloads.
 
+## Default apps
+
+Settings → Default apps stores overrides in `[file_associations]`. Each key is an extension without its leading dot. Quote compound extensions so TOML keeps the dots in the key. Explorer matches the longest suffix first and ignores ASCII case.
+
+```toml
+[file_associations]
+mp3 = { command = "mpv --no-video {file}" }
+flac = { command = "mpv --no-video" }
+"d.ts" = "editor"
+htm = "html"
+wav = "music"
+"tar.gz" = "archive"
+pdf = "system_default"
+```
+
+`parse_file_command` uses shell-style quoting to split a program and its arguments. The host passes file paths as separate arguments at the single `{file}` position, appending them when the placeholder is omitted. The program name cannot contain the placeholder. Repeated or embedded placeholders, control characters and unmatched quotes are invalid. The original command text is preserved. Shell expansion is disabled. When all selected files use the same command, the host starts one process with paths in list order.
+
+The CLI reads, replaces and resets the whole table. A temporary `--set file_associations=…` locks that field for the current run. Saving other settings preserves the table on disk, including in a sparse `--config` file.
+
+```sh
+tundra-shell config get file_associations
+tundra-shell config set file_associations '{ mp3 = { command = "mpv --no-video {file}" }, "d.ts" = "editor" }'
+tundra-shell config reset file_associations
+```
+
+An empty map leaves Explorer’s defaults in effect. Local HTML pages open in Browser, audio files in Music, archives in the extraction flow and documents in Editor. Other files use the system default. Existing custom `[editor].explorer_open_extensions` lists still apply when there is no matching override, including an empty list or a user choice to open HTML in Editor.
+
 ## Configuration notes
 
 - `[launcher].show_example` controls Example App visibility. It defaults to `false` for new and existing configurations and returns to `false` when settings are reset.
@@ -65,8 +93,7 @@ Browser preferences are created only on the first save. Searches default to Goog
 - `screen_timeout_seconds` stores the idle-weather timeout; `0` means never, and the default is 300 seconds.
 - `[explorer].reopen_last_directory` defaults to `false`. Explorer records the last closed folder in a separate atomic file per account, preserving native path names.
 - `[editor].vim_mode_enabled` stores the default for newly opened editor sessions, disabled by default. F8 changes only the current editor session.
-- HTML files open in a separate web view by default. Older default lists migrate automatically. A custom list containing `html` or `htm` still opens those files in Editor.
-- `[editor].explorer_open_extensions` controls the suffixes handed to the built-in editor. The default includes Office files, raster images such as HEIC and common videos such as MP4, WebM, MOV and MKV for read-only previews. On upgrade, a list matching the previous version's defaults switches to the current defaults. Storage saves only customized lists, including an empty list, so default associations follow future updates. The SDK supplies the suffix limits and single-suffix normalization used by storage, file operations and the Settings form.
+- The legacy `[editor].explorer_open_extensions` default includes Office files, raster images such as HEIC and common videos such as MP4, WebM, MOV and MKV for read-only previews. On upgrade, a list matching the previous version's defaults switches to the current defaults. Storage saves only customized lists so default associations follow future updates.
 - `[command_line].shell` selects the interpreter for new Command Line sessions. Its default is `default`. Windows accepts `cmd`, `powershell`, and `pwsh`. macOS and Linux accept `sh`, `bash`, `zsh`, and `fish`.
 - `[command_line].launcher_shell` accepts the same choices. Missing or `default` follows `shell` each time a custom Launcher command starts.
 - `animation_timings` stores separate acceleration, constant-speed, and deceleration durations for page/dialog/menu animations, each from 1 to 2000ms.

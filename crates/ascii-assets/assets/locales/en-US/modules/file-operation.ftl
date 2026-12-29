@@ -37,6 +37,7 @@ file-operation-no-original-path = This Trash item has no recorded original path;
 file-operation-clipboard-empty = clipboard is empty
 file-operation-drag-no-destination = drag has no valid destination
 file-operation-absolute-path-required = path must be absolute
+file-operation-no-longer-file = { $path } is no longer a regular file. Refresh the folder and select again.
 file-operation-restore-before-open = Restore Trash items before opening them
 file-operation-selected-no-parent = selected item has no parent
 file-operation-restore-absolute-required = restore target must be absolute

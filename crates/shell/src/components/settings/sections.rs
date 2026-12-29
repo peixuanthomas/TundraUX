@@ -755,26 +755,12 @@ impl Sections for super::Settings {
                 ]
             }
             Section::Editor {
-                extensions,
                 accelerated,
                 delay,
                 ramp,
                 horizontal_step,
                 vertical_step,
             } => vec![
-                Card::new(
-                    msg!("app-settings-explorer-opening").render_current(),
-                    vec![
-                        Item::new(
-                            Field::ExplorerOpenExtensions,
-                            msg!("app-settings-open-editor").render_current(),
-                            editor_extensions_summary(&extensions),
-                            msg!("app-settings-open-editor-help").render_current(),
-                            Kind::Picker,
-                        )
-                        .enabled(global_enabled),
-                    ],
-                ),
                 Card::new(
                     msg!("app-settings-cursor-acceleration").render_current(),
                     vec![
@@ -870,21 +856,6 @@ fn animation(enabled: bool, speed: u16) -> Vec<Item> {
             Kind::Action,
         ),
     ]
-}
-
-fn editor_extensions_summary(extensions: &[String]) -> String {
-    if extensions.is_empty() {
-        return msg!("app-settings-system-default").render_current();
-    }
-    if extensions.len() <= 4 {
-        return super::forms::format_extensions(extensions);
-    }
-    msg!(
-        "app-settings-more-suffixes",
-        suffixes = super::forms::format_extensions(&extensions[..3]),
-        count = extensions.len() - 3
-    )
-    .render_current()
 }
 
 fn size_format_label(value: ExplorerSizeFormat) -> String {

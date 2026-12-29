@@ -1,5 +1,6 @@
 #![doc = include_str!("README.md")]
 
+pub(crate) mod associations;
 pub(crate) mod forms;
 mod help;
 pub(crate) mod system_time;

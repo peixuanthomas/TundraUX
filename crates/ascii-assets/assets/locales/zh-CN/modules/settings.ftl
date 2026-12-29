@@ -27,7 +27,6 @@ settings-images-unavailable = 此终端不支持图像图标，将使用 ASCII �
 settings-invalid-color-option = 无效的颜色选项
 settings-saved-region = 已保存区域与时间设置
 settings-enter-weather = 请输入英文天气地点
-settings-enter-suffixes = 请输入文件管理器使用的文件后缀
 settings-network-source-required = 请先将时间来源设为网络服务器
 settings-enter-time-server = 请输入时间同步服务器
 settings-validation-running = 时间同步验证正在进行
@@ -38,7 +37,6 @@ settings-update-started = 更新已开始，TundraUX 将自动重启
 settings-sync-test-failed = 时间同步测试失败
 settings-sync-review-error = 同步失败，请查看错误对话框
 settings-saved-time-sync = 已保存时间同步设置
-settings-saved-suffixes = 已保存文件管理器的文件后缀
 settings-save = 保存
 settings-cancel = 取消
 settings-saved-weather = 已保存天气地点
@@ -123,7 +121,6 @@ settings-sort-field = 排序字段
 settings-sort-direction = 排序方向
 settings-delete-confirmation = 删除确认
 settings-conflict-confirmation = 冲突确认
-settings-explorer-suffixes = 文件管理器的文件后缀
 settings-cursor-delay = 光标延迟
 settings-cursor-ramp = 光标加速时间
 settings-speed-default = 动画默认值
@@ -171,7 +168,7 @@ settings-field-name =
         [SortDirection] { settings-sort-direction }
         [ConfirmDelete] { settings-delete-confirmation }
         [ConfirmNameConflicts] { settings-conflict-confirmation }
-        [ExplorerOpenExtensions] { settings-explorer-suffixes }
+        [FileAssociations] { ui-settings-default-apps }
         [CursorAcceleration] { settings-cursor-acceleration }
         [CursorDelay] { settings-cursor-delay }
         [CursorRamp] { settings-cursor-ramp }
@@ -224,6 +221,7 @@ settings-category-name =
         [RegionTime] { ui-settings-region-time }
         [System] { ui-settings-system }
         [Applications] { ui-settings-applications }
+        [DefaultApps] { ui-settings-default-apps }
         [FileExplorer] { ui-settings-file-explorer }
         [Editor] { ui-settings-editor }
         [CommandLine] { shell-command-line }
@@ -393,9 +391,6 @@ settings-confirm-delete = 确认删除
 settings-confirm-delete-help = 移至回收站前询问。
 settings-confirm-conflicts = 确认名称冲突
 settings-confirm-conflicts-help = 询问如何处理重名项。
-settings-explorer-opening = 文件管理器的文件打开方式
-settings-open-editor = 在编辑器中打开
-settings-open-editor-help = 选择哪些类型的文件用内置编辑器打开。
 settings-cursor-acceleration-help = 长按方向键时，让光标越移越快。
 settings-start-delay = 启动延迟
 settings-cursor-delay-help = 开始加速前的等待时间。
@@ -416,7 +411,6 @@ settings-size = 大小
 settings-modified = 修改时间
 settings-ascending = 升序
 settings-descending = 降序
-settings-more-suffixes = { $suffixes }，另有 { $count } 个
 settings-value-ms = { $value } 毫秒
 settings-value-cells = { $value } 格
 settings-value-lines = { $value } 行

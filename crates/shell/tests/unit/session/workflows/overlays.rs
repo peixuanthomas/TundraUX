@@ -753,7 +753,7 @@ fn settings_editor_identities_distinguish_variants_without_mutable_content() {
         picker: None,
         color_editor: None,
         weather_location_editor: None,
-        file_extensions_editor: None,
+        default_apps: None,
         time_sync_server_editor: None,
         time_sync_validation_request_id: None,
     });
@@ -829,15 +829,18 @@ fn settings_editor_identities_distinguish_variants_without_mutable_content() {
         .settings_state
         .as_mut()
         .expect("settings")
-        .file_extensions_editor = Some(SettingsFileExtensionsEditorState {
-        editing: Default::default(),
-        value: "md".into(),
-        error: None,
+        .default_apps = Some(SettingsDefaultAppsState {
+        editor: Some(SettingsAssociationEditor {
+            form: Default::default(),
+            action: ui::DefaultAppsAction::Add,
+            command: String::new(),
+        }),
+        ..Default::default()
     });
     ids.push(
         state
             .active_overlay_descriptor()
-            .expect("extensions editor")
+            .expect("file association editor")
             .id,
     );
     state
@@ -846,7 +849,7 @@ fn settings_editor_identities_distinguish_variants_without_mutable_content() {
         .settings_state
         .as_mut()
         .expect("settings")
-        .file_extensions_editor = None;
+        .default_apps = None;
     state
         .pages
         .settings

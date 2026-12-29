@@ -13,7 +13,9 @@ temporary profile, checks the protocol version and runs a script on a blank
 page to verify that the sandboxed renderer also starts.
 
 `Browser::open_html` uses the same sandboxed engine and input loop for one
-local `.html` or `.htm` file. It turns the absolute path into a file URL so
+local `.html` or `.htm` file. The runtime and the Default apps page share the
+[SDK list of HTML extensions](../sdk/src/associations.rs).
+It turns the absolute path into a file URL so
 Chromium resolves relative resources from the document directory. Each window
 uses a temporary profile, denies downloads and closes extra tabs. The regular
 browser address bar and navigation commands still reject file URLs.

@@ -2,6 +2,10 @@ mod animation;
 pub use animation::{SettingsAnimationEditorViewModel, SettingsAnimationLayout};
 mod applications;
 pub use applications::{SettingsApplication, SettingsApplicationsLayout};
+mod default_apps;
+pub use default_apps::{
+    DefaultAppRow, DefaultAppsAction, DefaultAppsLayout, DefaultAppsState, DefaultAppsViewModel,
+};
 mod forms;
 mod number;
 mod picker;
@@ -38,16 +42,18 @@ pub enum SettingsCategory {
     Wifi,
     Bluetooth,
     Applications,
+    DefaultApps,
     Update,
     Reset,
 }
 
 impl SettingsCategory {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Appearance,
         Self::RegionTime,
         Self::System,
         Self::Applications,
+        Self::DefaultApps,
         Self::Update,
         Self::Reset,
     ];
@@ -69,6 +75,7 @@ impl SettingsCategory {
             Self::Wifi => i18n::tr!("ui-settings-wifi"),
             Self::Bluetooth => i18n::tr!("ui-settings-bluetooth"),
             Self::Applications => i18n::tr!("ui-settings-applications"),
+            Self::DefaultApps => i18n::tr!("ui-settings-default-apps"),
             Self::Update => i18n::tr!("ui-settings-update"),
             Self::Reset => i18n::tr!("settings-reset"),
         }
@@ -84,6 +91,7 @@ impl SettingsCategory {
             Self::Wifi => i18n::tr!("ui-settings-wifi-description"),
             Self::Bluetooth => i18n::tr!("ui-settings-bluetooth-description"),
             Self::Applications => i18n::tr!("ui-settings-applications-description"),
+            Self::DefaultApps => i18n::tr!("ui-settings-default-apps-description"),
             Self::Update => i18n::tr!("ui-settings-version-commits-and-source-updates"),
             Self::Reset => i18n::tr!("settings-reset-description"),
         }
@@ -187,13 +195,6 @@ pub struct SettingsWeatherLocationEditorViewModel {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SettingsFileExtensionsEditorViewModel {
-    pub editing: crate::components::TextEditState,
-    pub value: String,
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsTimeSyncServerEditorViewModel {
     pub editing: crate::components::TextEditState,
     pub system_server_label: Option<String>,
@@ -218,7 +219,7 @@ pub struct SettingsViewModel {
     pub picker: Option<SettingsPickerViewModel>,
     pub color_editor: Option<SettingsColorEditorViewModel>,
     pub weather_location_editor: Option<SettingsWeatherLocationEditorViewModel>,
-    pub file_extensions_editor: Option<SettingsFileExtensionsEditorViewModel>,
+    pub default_apps: Option<DefaultAppsViewModel>,
     pub time_sync_server_editor: Option<SettingsTimeSyncServerEditorViewModel>,
     pub update: Option<SettingsUpdateViewModel>,
 }
@@ -248,7 +249,7 @@ pub enum SettingsHitTarget {
     PickerSearch(Rect),
     ColorEditor,
     WeatherLocationEditor,
-    FileExtensionsEditor,
+    DefaultApps,
     TimeSyncServerEditor,
     NumberEditor,
     UpdateCommit(String),
@@ -285,7 +286,7 @@ pub struct SettingsLayout {
     pub selected_field_height: u16,
     pub color_editor: Option<Rect>,
     pub weather_location_editor: Option<Rect>,
-    pub file_extensions_editor: Option<Rect>,
+    pub default_apps: Option<DefaultAppsLayout>,
     pub time_sync_server_editor: Option<Rect>,
     pub update_confirmation: Option<Rect>,
     pub update_confirm_button: Option<Rect>,
@@ -552,7 +553,12 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
         }) || model
             .time_sync_server_editor
             .as_ref()
-            .is_some_and(|editor| editor.validating),
+            .is_some_and(|editor| editor.validating)
+            || model
+                .default_apps
+                .as_ref()
+                .and_then(|apps| apps.form.as_ref())
+                .is_some_and(|form| form.submit_disabled),
         overlay_cancel: overlay_buttons.map(|buttons| buttons[1]),
         category_cards,
         cards,
@@ -567,14 +573,14 @@ pub fn settings_layout(area: Rect, model: &SettingsViewModel) -> SettingsLayout 
             .weather_location_editor
             .as_ref()
             .and(form_layout.as_ref().map(|layout| layout.form)),
-        file_extensions_editor: model
-            .file_extensions_editor
-            .as_ref()
-            .and(form_layout.as_ref().map(|layout| layout.form)),
         time_sync_server_editor: model
             .time_sync_server_editor
             .as_ref()
             .and(form_layout.as_ref().map(|layout| layout.form)),
+        default_apps: model
+            .default_apps
+            .as_ref()
+            .map(|apps| DefaultAppsLayout::new(detail_area, apps, form_layout)),
         update_confirmation,
         update_confirm_button,
         update_cancel_button,
@@ -629,6 +635,14 @@ pub fn settings_hit_test(layout: &SettingsLayout, point: (u16, u16)) -> Option<S
         }
         return None;
     }
+    if layout
+        .default_apps
+        .as_ref()
+        .and_then(|apps| apps.form.as_ref())
+        .is_some_and(|form| form.choice_panel.is_some())
+    {
+        return None;
+    }
     if !layout.overlay_apply_disabled
         && layout
             .overlay_apply
@@ -646,11 +660,6 @@ pub fn settings_hit_test(layout: &SettingsLayout, point: (u16, u16)) -> Option<S
         && contains(area, point)
     {
         return Some(SettingsHitTarget::TimeSyncServerEditor);
-    }
-    if let Some(area) = layout.file_extensions_editor
-        && contains(area, point)
-    {
-        return Some(SettingsHitTarget::FileExtensionsEditor);
     }
     if let Some(area) = layout.weather_location_editor
         && contains(area, point)
@@ -672,10 +681,18 @@ pub fn settings_hit_test(layout: &SettingsLayout, point: (u16, u16)) -> Option<S
     }
     if layout.color_editor.is_some()
         || layout.weather_location_editor.is_some()
-        || layout.file_extensions_editor.is_some()
+        || layout
+            .default_apps
+            .as_ref()
+            .is_some_and(|apps| apps.form.is_some())
         || layout.time_sync_server_editor.is_some()
     {
         return None;
+    }
+    if let Some(apps) = &layout.default_apps
+        && contains(apps.area, point)
+    {
+        return Some(SettingsHitTarget::DefaultApps);
     }
     if let Some(applications) = &layout.applications
         && let Some((application, _)) = applications
@@ -752,6 +769,10 @@ pub fn render_settings_content(
         .render_frame(frame, track, context);
     }
 
+    if let (Some(layout), Some(apps)) = (&layout.default_apps, &model.default_apps) {
+        layout.render(frame, apps, model.focus == SettingsFocus::Content, context);
+        return;
+    }
     if let Some(applications) = &layout.applications {
         applications.render(frame, model, context);
     }

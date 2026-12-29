@@ -84,7 +84,9 @@ The file browser accepts native paths for replacing, toggling and extending a se
 
 The SDK defines the file browser's location, property and archive contracts. The host supplies live directory, volume and file facts. The Explorer component supplies the policy, localized archive labels and save picker messages.
 
-`FileTypes::html` identifies local web documents. The `ExplorerOpenTarget::Html` decision sends the selected native path to a standalone page window.
+[File associations](src/associations.rs) map normalized suffixes to a `FileHandler`. Use `normalize_extension` to validate each key and `FileHandler::supports_extension` to check reader compatibility. `match_extension` checks only the file name and returns the longest matching suffix’s handler, ignoring ASCII case. A rule for `live.mp3` therefore wins over `mp3` for `Demo.LIVE.MP3`. The [Default apps example](../../apps/example/src/samples/documents.rs) previews both inputs in memory.
+
+Explorer combines these overrides with host file recognizers and the existing editor preferences. `FileTypes::html` identifies local web documents. The `ExplorerOpenTarget::Html` decision sends the selected native path to a standalone page window. `ExplorerOpenTarget::Command` carries the command template to the host, which validates the request and supplies native file paths as separate arguments.
 
 Document rules carry file decisions, dialog schemas and search policy. Replacement previews keep both the document generation and revision. Document rules accept search results and table changes and return localized feedback. Each document page provides the localization keys for search options. The host can reuse the same bar with another document application or a new language.
 

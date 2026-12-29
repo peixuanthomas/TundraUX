@@ -242,6 +242,86 @@ impl Drop for User {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn default_apps_updates_a_running_explorer_and_launches_one_terminal_per_selection() {
+    let user = User::new("file-apps");
+    let folder = user.root.join("test audio");
+    fs::create_dir_all(&folder).unwrap();
+    let paths = [folder.join("01 first.flac"), folder.join("02 second's.mp3")];
+    for path in &paths {
+        fs::write(path, "").unwrap();
+    }
+    let script = user.root.join("record arguments.sh");
+    fs::write(
+        &script,
+        "printf 'start\\n' >> \"$0.log\"\nprintf '%s\\n' \"$@\" >> \"$0.log\"\n",
+    )
+    .unwrap();
+    let command = format!(
+        "/bin/sh {} {{file}}",
+        shell_words::quote(script.to_str().unwrap())
+    );
+    let config = user.root.join("selected.toml");
+    fs::write(&config, "schema_version = 3\n").unwrap();
+    let _terminal = user.start(Some(&config));
+    user.home();
+    user.open("Explorer", false);
+    user.until("Explorer", |frame| frame["page"] == "Explorer");
+    user.ui(&["key", "l", "--modifiers", "ctrl"]);
+    user.ui(&["key", "a", "--modifiers", "ctrl"]);
+    user.ui(&["text", folder.to_str().unwrap()]);
+    user.ui(&["key", "Enter"]);
+    let tracks = |f: &Value| f["page"] == "Explorer" && f["lines"].to_string().contains("01 first");
+    user.until("audio files", tracks);
+    user.open("Minimize", false);
+    user.home();
+    user.open("Settings", false);
+    user.open("Default apps", false);
+    user.ui(&["key", "Enter"]);
+    user.ui(&["text", "Music"]);
+    user.until("filtered audio formats", |frame| {
+        frame["lines"].to_string().contains(".mp3")
+    });
+    user.ui(&["key", "Tab"]);
+    for (index, _) in tundra_sdk::associations::AUDIO_EXTENSIONS
+        .iter()
+        .enumerate()
+    {
+        if index > 0 {
+            user.ui(&["key", "Down"]);
+        }
+        user.ui(&["key", "Space"]);
+    }
+    assert_eq!(
+        user.ui(&["click", "--id", "page/settings.default-apps.edit"])["ok"],
+        true
+    );
+    user.ui(&["key", "End"]);
+    user.ui(&["key", "Enter"]);
+    user.ui(&["text", &command]);
+    user.ui(&["key", "Enter"]);
+    user.until("saved associations", |_| {
+        let data = fs::read_to_string(&config).unwrap();
+        let settings: storage::StorageConfig = toml::from_str(&data).unwrap();
+        settings.file_associations.len() == tundra_sdk::associations::AUDIO_EXTENSIONS.len()
+    });
+    user.open("Minimize", false);
+    user.home();
+    user.open("Explorer", false);
+    user.until("previous folder", tracks);
+    user.ui(&["key", "a", "--modifiers", "ctrl"]);
+    user.ui(&["key", "Enter"]);
+    let output = user.root.join("record arguments.sh.log");
+    user.until("command completion", |frame| {
+        output.is_file() && tracks(frame)
+    });
+    assert_eq!(
+        fs::read_to_string(output).unwrap(),
+        format!("start\n{}\n{}\n", paths[0].display(), paths[1].display())
+    );
+}
+
 #[test]
 fn command_line_opens_new_windows_and_keeps_the_original_prompt() {
     let user = User::new("open");

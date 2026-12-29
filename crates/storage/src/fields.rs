@@ -24,6 +24,7 @@ pub fn values(config: &StorageConfig) -> Value {
     tree["appearance"]["color_scheme"] = json!(config.appearance.color_scheme);
     tree["time_sync"]["server_url"] = json!(config.time_sync.server_url);
     tree["editor"]["explorer_open_extensions"] = json!(config.editor.explorer_open_extensions);
+    tree["file_associations"] = json!(config.file_associations);
     tree["weather_location"] = json!(config.weather_location);
     tree
 }
@@ -60,7 +61,10 @@ pub(crate) fn put(tree: &mut Value, path: &str, value: Option<&Value>) {
 pub fn fields() -> &'static [String] {
     static LIST: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
         fn visit(prefix: &str, value: &Value, keys: &mut Vec<String>) {
-            if let Some(table) = value.as_object().filter(|_| prefix != "shortcuts") {
+            if let Some(table) = value
+                .as_object()
+                .filter(|_| !matches!(prefix, "shortcuts" | "file_associations"))
+            {
                 for (key, val) in table {
                     let key = if prefix.is_empty() {
                         key.clone()
@@ -114,6 +118,9 @@ pub fn options(key: &str) -> String {
         "explorer.date_zone" => "configured_timezone | utc",
         "explorer.sort_field" => "name | type | size | modified",
         "explorer.sort_direction" => "ascending | descending",
+        "file_associations" => {
+            r#"{ "d.ts" = "editor", htm = "html", wav = "music", zip = "archive", pdf = "system_default", mp3 = { command = "mpv {file}" } }"#
+        }
         _ => "",
     };
     let defaults = values(&StorageConfig::default());
@@ -177,11 +184,16 @@ pub fn set(config: &mut StorageConfig, name: &str, input: Option<&str>) -> Resul
     put(&mut tree, key, val.as_ref());
     let mut changed: StorageConfig =
         serde_json::from_value(tree).map_err(|e| format!("{key}: {e}"))?;
-    changed.normalize();
+    changed.normalize_checked()?;
     let normalized = values(&changed);
     if at(&normalized, key) != val.as_ref()
-        && key != "language"
-        && !matches!(key, "appearance.border_color" | "appearance.accent_color")
+        && !matches!(
+            key,
+            "language"
+                | "file_associations"
+                | "appearance.border_color"
+                | "appearance.accent_color"
+        )
     {
         return Err(i18n::tr!("launch-invalid-setting", field = key));
     }

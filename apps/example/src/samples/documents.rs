@@ -1,6 +1,6 @@
 use super::Outcome;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::Path,
     time::{Duration, Instant},
 };
@@ -33,6 +33,32 @@ pub(super) fn filename(invalid: bool) -> Outcome {
         Ok(msg!("app-example-files-result", name = name).into())
     } else {
         Err(msg!("app-example-files-invalid", name = name).into())
+    }
+}
+
+pub(super) fn associations(single_suffix: bool) -> Outcome {
+    use tundra_sdk::associations::{FileHandler, match_extension};
+    let rules = BTreeMap::from([
+        ("mp3".into(), FileHandler::Music),
+        (
+            "live.mp3".into(),
+            FileHandler::Command("mpv --no-video {file}".into()),
+        ),
+    ]);
+    let name = if single_suffix {
+        "Demo.mp3"
+    } else {
+        "Demo.LIVE.MP3"
+    };
+    match match_extension(Path::new(name), &rules) {
+        Some(FileHandler::Command(command)) => Ok(msg!(
+            "app-example-associations-command",
+            name = name,
+            command = command.as_str()
+        )
+        .into()),
+        Some(FileHandler::Music) => Ok(msg!("app-example-associations-music", name = name).into()),
+        _ => unreachable!(),
     }
 }
 

@@ -3,6 +3,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use tundra_sdk::associations::FileHandler;
 
 use crate::schema::{SCHEMA_VERSION, VersionedDocument};
 
@@ -55,6 +56,8 @@ pub struct StorageConfig {
     pub appearance: AppearanceConfig,
     #[serde(default)]
     pub explorer: ExplorerConfig,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub file_associations: BTreeMap<String, FileHandler>,
     #[serde(default)]
     pub editor: EditorConfig,
     #[serde(default)]
@@ -69,6 +72,11 @@ pub struct StorageConfig {
 
 impl StorageConfig {
     pub fn normalize(&mut self) -> bool {
+        // Loading keeps usable entries. Explicit edits report any rule that would be dropped.
+        self.normalize_checked().unwrap_or(true)
+    }
+
+    pub(crate) fn normalize_checked(&mut self) -> Result<bool, String> {
         let mut changed = false;
         changed |= self.editor.normalize();
         changed |= self.time_sync.normalize();
@@ -82,7 +90,8 @@ impl StorageConfig {
                 changed = true;
             }
         }
-        changed
+        changed |= crate::associations::normalize(&mut self.file_associations)?;
+        Ok(changed)
     }
 }
 
@@ -105,6 +114,7 @@ impl Default for StorageConfig {
             shortcuts: BTreeMap::new(),
             appearance: AppearanceConfig::default(),
             explorer: ExplorerConfig::default(),
+            file_associations: BTreeMap::new(),
             editor: EditorConfig::default(),
             command_line: CommandLineConfig::default(),
             launcher: LauncherConfig::default(),

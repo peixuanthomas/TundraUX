@@ -277,7 +277,12 @@ impl ShellSession {
                 if self.active_screen() == ShellScreen::Settings
                     && self.interactive_overlays().is_empty()
                 {
-                    self.current_update_graph()?.button_at(point)
+                    let layout = self.current_settings_layout()?;
+                    if let Some(page) = layout.default_apps {
+                        page.button_at(point)
+                    } else {
+                        layout.update_content?.graph?.button_at(point)
+                    }
                 } else {
                     None
                 }
@@ -313,6 +318,7 @@ impl ShellSession {
                     .find(|button| {
                         button.id.as_str() != "editor.markdown-reading-toggle"
                             && !button.id.as_str().starts_with("settings.update.commit.")
+                            && !button.id.as_str().starts_with("settings.default-apps.")
                             && !button.id.as_str().starts_with("explorer.selection.")
                             && !button.id.as_str().starts_with("explorer.toolbar.")
                             && !button.id.as_str().starts_with("explorer.quick.")

@@ -3,6 +3,7 @@ mod open;
 mod selection;
 #[cfg(test)]
 mod tests;
+pub(crate) use open::{association_suffixes, default_handler, effective_handler};
 
 use std::path::{Path, PathBuf};
 use tundra_sdk::files::*;
@@ -146,13 +147,13 @@ impl BrowserRules for Rules {
         self.open(file)
     }
 
-    fn can_play(
+    fn batch_target(
         &self,
         state: &BrowserState,
         entries: Directory<'_>,
         associations: Associations<'_>,
-    ) -> bool {
-        self.playable(state, entries, associations)
+    ) -> Option<ExplorerOpenTarget> {
+        self.batch(state, entries, associations)
     }
 
     fn arrived(
@@ -279,11 +280,9 @@ impl BrowserRules for Rules {
                 return Do::Navigate(ExplorerLocation::Directory(path), Navigation::New);
             }
             NavigateTrash => return Do::Navigate(ExplorerLocation::Trash, Navigation::New),
-            OpenSelected | OpenSelectedInEditor => {
-                return Do::Open {
-                    editor_requested: command == OpenSelectedInEditor,
-                };
-            }
+            OpenSelected => return Do::Open(OpenIntent::Default),
+            OpenSelectedInEditor => return Do::Open(OpenIntent::Editor),
+            ExtractSelected => return Do::Open(OpenIntent::Extract),
             Refresh => return Do::Refresh,
             NewFolder(name) => return Do::NewFolder(name),
             NewTextFile(name) => return Do::NewTextFile(name),

@@ -45,7 +45,7 @@ fn prepare_page(state: &mut ShellSession, screen: ShellScreen) {
             picker: None,
             color_editor: None,
             weather_location_editor: None,
-            file_extensions_editor: None,
+            default_apps: None,
             time_sync_server_editor: None,
             time_sync_validation_request_id: None,
         });

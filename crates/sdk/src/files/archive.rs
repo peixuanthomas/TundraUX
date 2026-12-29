@@ -65,16 +65,30 @@ pub fn default_extract_name(path: &Path) -> Option<OsString> {
     (!stem.is_empty() && stem != "." && stem != "..").then(|| stem.to_os_string())
 }
 
+const EXTRACTABLE: &[(ArchiveFormat, &str)] = &[
+    (ArchiveFormat::TarGz, ".tar.gz"),
+    (ArchiveFormat::TarGz, ".tgz"),
+    (ArchiveFormat::Zip, ".zip"),
+    (ArchiveFormat::SevenZip, ".7z"),
+    (ArchiveFormat::Rar, ".rar"),
+    (ArchiveFormat::Tar, ".tar"),
+];
+const OTHER_ARCHIVES: &[&str] = &[
+    "7zip", "ace", "ar", "bz", "bz2", "bzip2", "cab", "cpio", "gz", "gzip", "iso", "lha", "lzh",
+    "lz", "lz4", "lzma", "tbz", "tbz2", "tlz", "txz", "tzst", "xz", "z", "zipx", "zst",
+];
+
+/// All extensions recognized by Explorer, including archives without a built-in decoder.
+pub fn archive_extensions() -> impl Iterator<Item = &'static str> {
+    EXTRACTABLE
+        .iter()
+        .map(|(_, suffix)| &suffix[1..])
+        .chain(OTHER_ARCHIVES.iter().copied())
+}
+
 fn archive_suffix(path: &Path) -> Option<(Option<ArchiveFormat>, &'static str)> {
     let name = path.file_name()?.as_encoded_bytes();
-    for (format, suffix) in [
-        (ArchiveFormat::TarGz, ".tar.gz"),
-        (ArchiveFormat::TarGz, ".tgz"),
-        (ArchiveFormat::Zip, ".zip"),
-        (ArchiveFormat::SevenZip, ".7z"),
-        (ArchiveFormat::Rar, ".rar"),
-        (ArchiveFormat::Tar, ".tar"),
-    ] {
+    for &(format, suffix) in EXTRACTABLE {
         if name.len() >= suffix.len()
             && name[name.len() - suffix.len()..].eq_ignore_ascii_case(suffix.as_bytes())
         {
@@ -82,13 +96,11 @@ fn archive_suffix(path: &Path) -> Option<(Option<ArchiveFormat>, &'static str)> 
         }
     }
     let extension = path.extension()?.to_str()?;
-    [
-        "7zip", "ace", "ar", "bz", "bz2", "bzip2", "cab", "cpio", "gz", "gzip", "iso", "lha",
-        "lzh", "lz", "lz4", "lzma", "tbz", "tbz2", "tlz", "txz", "tzst", "xz", "z", "zipx", "zst",
-    ]
-    .into_iter()
-    .find(|suffix| extension.eq_ignore_ascii_case(suffix))
-    .map(|suffix| (None, suffix))
+    OTHER_ARCHIVES
+        .iter()
+        .copied()
+        .find(|suffix| extension.eq_ignore_ascii_case(suffix))
+        .map(|suffix| (None, suffix))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

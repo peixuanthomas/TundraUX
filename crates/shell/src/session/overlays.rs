@@ -441,8 +441,12 @@ impl ShellSession {
                 ))
             } else if settings.weather_location_editor.is_some() {
                 Some(("settings-editor:weather-location", ShellComponent::Settings))
-            } else if settings.file_extensions_editor.is_some() {
-                Some(("settings-editor:file-extensions", ShellComponent::Settings))
+            } else if settings
+                .default_apps
+                .as_ref()
+                .is_some_and(|page| page.editor.is_some())
+            {
+                Some(("settings-editor:file-association", ShellComponent::Settings))
             } else if settings.animation_editor.is_some() {
                 Some(("settings-editor:animation", ShellComponent::Settings))
             } else if settings.time_sync_server_editor.is_some() {

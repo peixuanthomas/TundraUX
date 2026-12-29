@@ -61,6 +61,21 @@ impl ShellSession {
         self.open_terminal_page(directory, None, None, false);
     }
 
+    pub(in crate::session) fn open_associated_command(
+        &mut self,
+        command: &str,
+        paths: Vec<PathBuf>,
+    ) {
+        let Some(launch) = ExternalTerminalLaunch::associated(command, paths) else {
+            self.notify_page_error(i18n::msg!(
+                "app-settings-invalid-open-command",
+                file = "{file}"
+            ));
+            return;
+        };
+        self.open_terminal_page(None, Some(launch), None, true);
+    }
+
     pub(in crate::session) fn open_terminal_page(
         &mut self,
         directory: Option<PathBuf>,

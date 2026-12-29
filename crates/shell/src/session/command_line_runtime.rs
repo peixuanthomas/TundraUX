@@ -5,6 +5,7 @@ use crate::{InputEvent, InputKey, PageInstanceId};
 use platform::{Platform, SystemCommandShell};
 use ratatui::layout::Rect;
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,11 +31,34 @@ const SCROLL_LINES_PER_NOTCH: usize = 3;
 pub(crate) struct ExternalTerminalLaunch {
     #[serde(with = "workspace_protocol::native_path")]
     pub program: PathBuf,
-    pub args: Vec<String>,
+    pub args: Vec<OsString>,
     pub wait_for_enter: Option<bool>,
 }
 
 impl ExternalTerminalLaunch {
+    pub(super) fn associated(command: &str, paths: Vec<PathBuf>) -> Option<Self> {
+        if paths.is_empty() {
+            return None;
+        }
+        let mut words = storage::parse_file_command(command)?.into_iter();
+        let program = PathBuf::from(words.next()?);
+        let mut args = Vec::with_capacity(words.len() + paths.len() - 1);
+        let mut files = paths.into_iter().map(PathBuf::into_os_string);
+        for word in words {
+            if word == "{file}" {
+                // A path can contain quotes, shell syntax or non-Unicode bytes.
+                args.extend(&mut files);
+            } else {
+                args.push(word.into());
+            }
+        }
+        Some(Self {
+            program,
+            args,
+            wait_for_enter: None,
+        })
+    }
+
     pub(super) fn title(&self) -> String {
         self.program
             .file_name()

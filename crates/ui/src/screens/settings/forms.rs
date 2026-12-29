@@ -7,6 +7,12 @@ impl SettingsViewModel {
             editor.dialog()
         } else if let Some(editor) = &self.animation_editor {
             return Some(editor.clone());
+        } else if let Some(form) = self
+            .default_apps
+            .as_ref()
+            .and_then(|apps| apps.form.as_ref())
+        {
+            return Some(form.clone());
         } else {
             let (id, title, help, value, editing, error, busy) = if let Some(editor) =
                 &self.color_editor
@@ -25,16 +31,6 @@ impl SettingsViewModel {
                     "weather-location-editor",
                     i18n::tr!("ui-settings-weather-location-padded"),
                     i18n::tr!("ui-settings-weather-location-help"),
-                    &editor.value,
-                    &editor.editing,
-                    &editor.error,
-                    false,
-                )
-            } else if let Some(editor) = &self.file_extensions_editor {
-                (
-                    "file-extensions-editor",
-                    i18n::tr!("ui-settings-explorer-files-opened-in-editor-padded"),
-                    i18n::tr!("ui-settings-file-extensions-help"),
                     &editor.value,
                     &editor.editing,
                     &editor.error,
@@ -80,7 +76,7 @@ impl SettingsViewModel {
                 )
             } else if let Some(error) = error {
                 format!("{help}\n{error}")
-            } else if matches!(id, "weather-location-editor" | "file-extensions-editor") {
+            } else if id == "weather-location-editor" {
                 help
             } else {
                 format!("{help}\n")

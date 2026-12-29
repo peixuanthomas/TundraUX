@@ -13,6 +13,7 @@ launch-invalid-user = The user name cannot contain control characters.
 launch-setting-syntax = Use --set field=value.
 launch-unknown-setting = Unknown configuration field { $field }.
 launch-invalid-setting = Invalid value for configuration field { $field }.
+launch-invalid-file-command = Check the program name and quotes in { $field }. You can use { $slot } once as a separate argument. Avoid control characters.
 launch-linux-only = { $field } is available on Linux only.
 launch-locked = Set by launch options
 cli-startup-summary = Without a command the guardian starts the desktop, shared services and one AppHost per window.

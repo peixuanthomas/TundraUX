@@ -7,13 +7,16 @@ impl ShellSession {
         event: InputEvent,
         confirmed_pointer: bool,
     ) -> bool {
-        let Some(mut form) = self
-            .to_settings_view_model()
-            .and_then(|model| model.form_dialog())
-        else {
+        let Some(state) = self.pages.settings.settings_state.as_ref() else {
             return false;
         };
-        let state = self.pages.settings.settings_state.as_ref().unwrap();
+        let form = if let Some(page) = &state.default_apps {
+            page.editor.as_ref().map(|editor| editor.form.clone())
+        } else {
+            self.to_settings_view_model()
+                .and_then(|model| model.form_dialog())
+        };
+        let Some(mut form) = form else { return false };
         let busy = state
             .time_sync_server_editor
             .as_ref()
@@ -31,6 +34,10 @@ impl ShellSession {
             }
             event => form.handle_event(event, self.touch_main()),
         };
+        if state.default_apps.is_some() {
+            self.handle_association_form(form, result);
+            return true;
+        }
         let state = self.pages.settings.settings_state.as_mut().unwrap();
         if state.animation_editor.is_some() && state.number_editor.is_none() {
             state.animation_editor.as_mut().unwrap().form = form;
@@ -75,14 +82,6 @@ impl ShellSession {
                     &mut editor.error,
                     invalid,
                 )
-            } else if let Some(editor) = &mut state.file_extensions_editor {
-                let invalid = settings::forms::validate_extensions(&field.value);
-                (
-                    &mut editor.value,
-                    &mut editor.editing,
-                    &mut editor.error,
-                    invalid,
-                )
             } else {
                 let editor = state.time_sync_server_editor.as_mut().unwrap();
                 let invalid =
@@ -113,8 +112,6 @@ impl ShellSession {
                     self.apply_settings_custom_color();
                 } else if state.weather_location_editor.is_some() {
                     self.request_settings_weather_location_confirmation();
-                } else if state.file_extensions_editor.is_some() {
-                    self.save_settings_file_extensions();
                 } else {
                     self.validate_settings_time_sync_server();
                 }
@@ -126,7 +123,6 @@ impl ShellSession {
                 state.number_editor = None;
                 state.color_editor = None;
                 state.weather_location_editor = None;
-                state.file_extensions_editor = None;
                 state.time_sync_server_editor = None;
                 state.time_sync_validation_request_id = None;
                 self.notify_status(i18n::msg!("settings-ready"));

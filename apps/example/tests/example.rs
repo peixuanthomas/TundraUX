@@ -104,6 +104,24 @@ fn every_demo_runs_both_inputs_in_both_languages() {
 }
 
 #[test]
+fn default_apps_preview_the_longest_matching_rule() {
+    RESOURCES
+        .with_language("en-US", || {
+            let mut app = launch();
+            app.update(Event::Filter("associations::match_extension".into()));
+            assert_eq!(app.page().rows.len(), 1);
+            for (input, expected) in [("default", "mpv --no-video {file}"), ("alternate", "Music")]
+            {
+                app.update(Event::Command("try".into()));
+                let (id, request) = submit(&mut app, Event::Choice(Some(input.into())));
+                app.update(Event::Result(id, request.finish()));
+                assert!(app.page().rows[0].summary.contains(expected));
+            }
+        })
+        .unwrap();
+}
+
+#[test]
 fn cancel_then_retry_ignores_old_responses_and_keeps_windows_independent() {
     RESOURCES
         .with_language("en-US", || {

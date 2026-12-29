@@ -2,7 +2,9 @@
 
 Settings uses the SDK [grouped settings template](../../../../sdk/src/settings.rs). The host supplies current values, platform details, update information and the preference declarations from Shell components and independent applications. Settings chooses the fields, labels, available actions and next values. The host handles focus, layout, system operations and storage.
 
-Settings explains why unavailable sound, display, Wi-Fi and Bluetooth controls are disabled. These categories stay hidden until the system provides device data. The component validates numeric input, keeps critical free-space limits at or below the low-space limits, and checks all nine animation times before the host saves a profile. A failed edit identifies the first field to correct and leaves the saved profile unchanged. The [form rules](forms.rs) also validate color, time server and weather drafts, parse file suffix lists, and supply the timeout choices and confirmations. The suffix summary uses the same formatting as the editable field. Settings also keeps a selected Browser action when it is still visible and chooses its replacement when the engine status changes.
+Settings explains why unavailable sound, display, Wi-Fi and Bluetooth controls are disabled. These categories stay hidden until the system provides device data. The component validates numeric input, keeps critical free-space limits at or below the low-space limits, and checks all nine animation times before the host saves a profile. A failed edit identifies the first field to correct and leaves the saved profile unchanged. The [form rules](forms.rs) also validate color, time server and weather drafts and supply the timeout choices and confirmations. Settings also keeps a selected Browser action when it is still visible and chooses its replacement when the engine status changes.
+
+**Default apps** shows one searchable row per extension. [Association rules](associations.rs) normalize the extension, label each handler and offer only apps supported by every selected extension. The host resolves the current opener with Explorer, validates custom command syntax and stores each choice independently.
 
 [System time](system_time.rs) selects inspection or editing based on the system’s available actions. The summary shows configured sources. Only the server form adds the service restart hint. Changing a server or automatic synchronization preserves the service identity and configuration version supplied by the host.
 
@@ -18,4 +20,4 @@ The [update page](update.rs) supplies the history and tracks the selected SHA. T
 
 Run `cargo test --locked -p shell --lib components::settings::` without a Shell process.
 
-[Keyboard help](help.rs) covers navigating settings, editing numbers and reviewing updates. The bindings cover field activation, value changes and checking for updates. Text entry remains local to the active field.
+[Keyboard help](help.rs) covers navigating settings, selecting multiple extensions, editing numbers and reviewing updates. The bindings cover field activation, value changes and checking for updates. Text entry remains local to the active field.

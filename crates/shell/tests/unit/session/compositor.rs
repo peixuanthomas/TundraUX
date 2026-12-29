@@ -267,7 +267,7 @@ fn animation_settings_session() -> ShellSession {
         picker: None,
         color_editor: None,
         weather_location_editor: None,
-        file_extensions_editor: None,
+        default_apps: None,
         time_sync_server_editor: None,
         time_sync_validation_request_id: None,
     });
@@ -582,7 +582,7 @@ fn aa_keyboard_keeps_background_layout_and_places_one_global_launcher_on_every_p
                     picker: None,
                     color_editor: None,
                     weather_location_editor: None,
-                    file_extensions_editor: None,
+                    default_apps: None,
                     time_sync_server_editor: None,
                     time_sync_validation_request_id: None,
                 });

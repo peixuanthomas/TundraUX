@@ -107,9 +107,9 @@ impl ShellSession {
             busy: state.operation.is_some(),
             empty: state.entries.is_empty(),
             selected,
-            can_play_selection: selected > 1
+            can_open_selection: selected > 1
                 && purpose == Purpose::Browse
-                && self.app.explorer_controller().can_open_music_queue(state),
+                && self.app.explorer_controller().batch_target(state).is_some(),
             clipboard: !self.pages.explorer.explorer_purpose.is_picker()
                 && crate::session_services::SessionServicesClient::current()
                     .map_or(state.clipboard.is_some(), |client| {
@@ -657,6 +657,7 @@ impl ShellSession {
             && (matches!(
                 command,
                 ExplorerCommand::NavigateTrash
+                    | ExplorerCommand::ExtractSelected
                     | ExplorerCommand::Paste
                     | ExplorerCommand::TransferSelection { .. }
             ) || explorer_command_requires_global_settings_permission(&command))
@@ -958,6 +959,9 @@ impl ShellSession {
     ) {
         match effect {
             ExplorerEffect::None => {}
+            ExplorerEffect::OpenCommand { command, paths } => {
+                self.open_associated_command(&command, paths);
+            }
             ExplorerEffect::PlayFiles(paths) => self
                 .window_launches
                 .push_back(WindowRequest::OpenAudio(paths)),
@@ -1011,6 +1015,9 @@ impl ShellSession {
                 }
             },
             ExplorerEffect::OpenRequested(request) => match request.target {
+                ExplorerOpenTarget::Command(command) => {
+                    self.open_associated_command(&command, vec![request.path]);
+                }
                 ExplorerOpenTarget::Html => self.open_html(request.path),
                 ExplorerOpenTarget::Music => {
                     self.window_launches
@@ -1459,6 +1466,9 @@ impl ShellSession {
                 self.open_explorer_popup(ExplorerOverlayMode::Properties, anchor)
             }
             FileEffect::Compress => self.open_archive_creation(),
+            FileEffect::Extract => {
+                self.apply_explorer_command(ExplorerCommand::ExtractSelected, platform);
+            }
             FileEffect::AddLauncher => self.add_selected_explorer_to_launcher(platform),
             FileEffect::Terminal => {
                 if let Some(directory) = self

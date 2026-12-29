@@ -21,6 +21,17 @@ pub fn help() -> Help {
                 ],
             ),
             group(
+                msg!("app-settings-help-default-apps"),
+                vec![
+                    row("Enter", msg!("app-settings-help-search-suffix")),
+                    row(
+                        "Space / Shift+Enter",
+                        msg!("app-settings-help-select-suffix"),
+                    ),
+                    row("Tab / Shift+Tab", msg!("app-settings-help-edit-suffix")),
+                ],
+            ),
+            group(
                 msg!("app-settings-help-number-title"),
                 vec![
                     row("0–9", msg!("app-settings-help-number")),

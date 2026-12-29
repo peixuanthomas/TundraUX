@@ -8,7 +8,7 @@ fn external_shell(script: &str, args: &[&str]) -> ExternalTerminalLaunch {
         args: ["-c", script, "tundra-host-test"]
             .into_iter()
             .chain(args.iter().copied())
-            .map(str::to_string)
+            .map(Into::into)
             .collect(),
         wait_for_enter: None,
     }
@@ -63,6 +63,63 @@ fn wait_for_exit(host: &mut CommandLineHost) -> CommandLineHostEvent {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn associated_command_preserves_native_arguments_through_the_window_and_pty() {
+    use crate::session::window_launch::WindowLaunch;
+    use std::os::unix::ffi::OsStringExt;
+
+    let fixture = PtyFixture::new("file-command");
+    let first = fixture.root.join("one ' \" $(touch unexpected) ; &.mp3");
+    let second = fixture
+        .root
+        .join(OsString::from_vec(b"track-\xff.wav".to_vec()));
+    let files = vec![first.clone(), second.clone()];
+    let launch = ExternalTerminalLaunch::associated(
+        r#"/bin/sh -c 'printf "%s\0" "$@" > arguments' test "two words" {file} after"#,
+        files.clone(),
+    )
+    .unwrap();
+    let window = WindowLaunch::CommandLine {
+        directory: None,
+        external: Some(launch),
+        launcher_id: None,
+    };
+    let message = serde_json::to_vec(&window).unwrap();
+    let WindowLaunch::CommandLine {
+        external: Some(received),
+        ..
+    } = serde_json::from_slice(&message).unwrap()
+    else {
+        panic!("expected external terminal");
+    };
+    let mut host = start_external(&fixture, &received, &fixture.root);
+    assert_eq!(wait_for_exit(&mut host), CommandLineHostEvent::ExitToCaller);
+    let expected = [
+        b"two words\0".as_slice(),
+        first.as_os_str().as_encoded_bytes(),
+        b"\0",
+        second.as_os_str().as_encoded_bytes(),
+        b"\0after\0",
+    ]
+    .concat();
+    assert_eq!(
+        std::fs::read(fixture.root.join("arguments")).unwrap(),
+        expected
+    );
+    assert!(!fixture.root.join("unexpected").exists());
+
+    let implicit = ExternalTerminalLaunch::associated("player --queue", files).unwrap();
+    assert_eq!(
+        implicit.args,
+        [
+            OsString::from("--queue"),
+            first.into_os_string(),
+            second.into_os_string()
+        ]
+    );
+    assert!(ExternalTerminalLaunch::associated("player", Vec::new()).is_none());
 }
 
 #[test]

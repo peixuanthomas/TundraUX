@@ -165,7 +165,7 @@ pub enum Field {
     SortDirection,
     ConfirmDelete,
     ConfirmNameConflicts,
-    ExplorerOpenExtensions,
+    FileAssociations,
     CursorAcceleration,
     CursorDelay,
     CursorRamp,
@@ -482,7 +482,6 @@ pub enum Section {
         launcher: String,
     },
     Editor {
-        extensions: Vec<String>,
         accelerated: bool,
         delay: u32,
         ramp: u32,

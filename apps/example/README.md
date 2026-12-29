@@ -9,6 +9,7 @@ In **Settings → Reset → Debug**, turn on **Show Example App**. Open Launcher
 3. Use **Open details** (F4) to see the result, SDK names and input together. F1 lists the available commands.
 4. Use **Select multiple** and **Run defaults** (F5) to run several demos together. **Clear results** affects only the selected rows.
 5. Run **Cancellable task** and press F10 within three seconds. The host cancels that request and the previous result stays visible.
+6. Search for **Default apps** and try both inputs. `Demo.LIVE.MP3` matches the longer `.live.mp3` rule and previews `mpv --no-video {file}`. `Demo.mp3` matches `.mp3` and previews Music. Neither choice starts a player.
 
 ## What runs
 
@@ -17,7 +18,7 @@ In **Settings → Reset → Debug**, turn on **Show Example App**. Open Launcher
 | Group | Examples | Source |
 | --- | --- | --- |
 | Interface | List selection, grid shortcuts, Launcher command permissions, key bindings, wizard choices, settings and forms | [Catalog and controls](src/samples.rs), [form validation](src/samples/services.rs) |
-| Files and text | Picker availability, file names, archives, transfers, document close, clipboard, search, encoding, cursor controls, scripts, breakpoints, config review and draft recovery | [Documents](src/samples/documents.rs) |
+| Files and text | Picker availability, file names, default apps, archives, transfers, document close, clipboard, search, encoding, cursor controls, scripts, breakpoints, config review and draft recovery | [Documents](src/samples/documents.rs) |
 | Services | Alarms, management actions, logs, dashboard layout, metrics, diagnostics, package approval, updates, progress and terminal exit | [Services](src/samples/services.rs) |
 | Media and web | Queue and device snapshots, seeking, video volume, URL handling, restoring tabs, downloads and engine recovery | [Playback and web](src/samples/playback.rs) |
 

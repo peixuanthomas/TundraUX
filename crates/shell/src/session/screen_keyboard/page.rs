@@ -33,6 +33,20 @@ impl ShellSession {
                             | overlays::ResolvedExplorerOverlay::Archive
                     )
                 ),
+                Some(ShellComponent::Settings) if self.default_apps_focused() => self
+                    .pages
+                    .settings
+                    .settings_state
+                    .as_ref()
+                    .and_then(|state| state.default_apps.as_ref()?.editor.as_ref())
+                    .is_some_and(|editor| {
+                        editor.form.choice.is_some()
+                            || editor
+                                .form
+                                .fields
+                                .get(editor.form.selected)
+                                .is_some_and(|field| field.is_text())
+                    }),
                 Some(ShellComponent::Settings) => {
                     (overlay.id.starts_with("settings-editor:")
                         && (overlay.id != "settings-editor:animation"
@@ -88,6 +102,16 @@ impl ShellSession {
                     _ => None,
                 }
             }
+            ShellScreen::Settings if self.default_apps_focused() => self
+                .pages
+                .settings
+                .settings_state
+                .as_ref()?
+                .default_apps
+                .as_ref()?
+                .interaction
+                .search_focused()
+                .then(|| "settings-default-apps-search".into()),
             ShellScreen::Editor => Some(format!("{:?}", self.active_screen())),
             ShellScreen::Launcher if self.pages.launcher.search.state.focused => {
                 Some("launcher-search".into())
@@ -133,6 +157,20 @@ impl ShellSession {
                 target.push_str(&self.management_keyboard_target());
             }
             ShellScreen::Settings => {
+                if let Some(editor) = self
+                    .pages
+                    .settings
+                    .settings_state
+                    .as_ref()
+                    .and_then(|state| state.default_apps.as_ref()?.editor.as_ref())
+                {
+                    target.push_str(&format!(
+                        ":{}:{}:{}",
+                        editor.form.identity,
+                        editor.form.selected,
+                        editor.form.choice.is_some()
+                    ));
+                }
                 if let Some(editor) = self
                     .pages
                     .settings

@@ -6,6 +6,7 @@ enum TouchScroll {
     SettingsPicker,
     SettingsCategories,
     SettingsUpdateTree,
+    SettingsDefaultApps,
     Clock,
     SetupPage,
     SetupList(tundra_sdk::wizard::Id),
@@ -459,6 +460,15 @@ impl ShellSession {
                             layout.category_capacity,
                             layout.category_window_start,
                         );
+                        if let Some(apps) = layout.default_apps {
+                            add(
+                                TouchScroll::SettingsDefaultApps,
+                                apps.scrollbar,
+                                apps.total,
+                                usize::from(apps.list.height),
+                                apps.offset,
+                            );
+                        }
                         if let Some(graph) = layout.update_content.and_then(|content| content.graph)
                         {
                             add(
@@ -684,6 +694,17 @@ impl ShellSession {
             TouchScroll::Settings => {
                 if let Some(state) = self.pages.settings.settings_state.as_mut() {
                     state.scroll_offset = offset.min(usize::from(u16::MAX)) as u16;
+                }
+            }
+            TouchScroll::SettingsDefaultApps => {
+                if let Some(page) = self
+                    .pages
+                    .settings
+                    .settings_state
+                    .as_mut()
+                    .and_then(|state| state.default_apps.as_mut())
+                {
+                    page.interaction.scroll_to(offset);
                 }
             }
             TouchScroll::SettingsUpdateTree => self.pages.settings.update_history.scroll_to(offset),

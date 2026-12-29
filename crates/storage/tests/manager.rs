@@ -585,6 +585,10 @@ fn toml_and_json_documents_round_trip() {
             sort_field: ExplorerSortField::Modified,
             sort_direction: ExplorerSortDirection::Descending,
         },
+        file_associations: BTreeMap::from([(
+            "mp3".into(),
+            tundra_sdk::associations::FileHandler::Command("mpv {file}".into()),
+        )]),
         editor: EditorConfig {
             vim_mode_enabled: true,
             explorer_open_extensions: vec!["md".to_string(), "rs".to_string()],

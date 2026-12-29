@@ -102,7 +102,10 @@ impl TemplateLayout {
                     .or(layout.animation_editor.as_ref().map(|editor| editor.form))
                     .or(layout.color_editor)
                     .or(layout.weather_location_editor)
-                    .or(layout.file_extensions_editor)
+                    .or_else(|| {
+                        let form = layout.default_apps.as_ref()?.form.as_ref()?;
+                        Some(form.choice_panel.unwrap_or(form.form))
+                    })
                     .or(layout.time_sync_server_editor)
                     .or(layout.update_confirmation)
             }

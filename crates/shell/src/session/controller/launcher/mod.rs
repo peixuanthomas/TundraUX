@@ -600,7 +600,7 @@ impl ShellSession {
                     directory,
                     Some(ExternalTerminalLaunch {
                         program: path,
-                        args,
+                        args: args.into_iter().map(Into::into).collect(),
                         wait_for_enter,
                     }),
                     launcher_id,

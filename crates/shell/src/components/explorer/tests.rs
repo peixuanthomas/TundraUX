@@ -49,7 +49,7 @@ fn commands_use_live_permissions_and_selection() {
     app.update(Event::Listing(Listing {
         selected: 2,
         busy: true,
-        can_play_selection: true,
+        can_open_selection: true,
         ..Default::default()
     }));
     assert!(app.update(Event::Activate(Action::Copy)).is_empty());

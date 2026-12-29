@@ -1,7 +1,12 @@
 use document_engine::is_log_document_path;
-use file_service::{ExplorerController, ExplorerOpenTarget};
+use file_service::{
+    ExplorerCommand, ExplorerController, ExplorerEffect, ExplorerOpenTarget, ExplorerState,
+};
 use std::path::{Path, PathBuf};
-use tundra_sdk::files::{ExplorerEntryKind, FileRow, OpenDecision, OpenFile, OpenPolicy};
+use tundra_sdk::associations::FileHandler;
+use tundra_sdk::files::{
+    ExplorerEntryKind, FileRow, OpenDecision, OpenFile, OpenIntent, OpenPolicy,
+};
 
 fn is_editor_document_path(path: &Path) -> bool {
     shell::explorer_rules().editor_document(path, ExplorerController::default().associations())
@@ -28,7 +33,7 @@ fn route(controller: &ExplorerController, path: &Path) -> ExplorerOpenTarget {
         },
         associations: controller.associations(),
         archive: false,
-        editor_requested: false,
+        intent: OpenIntent::Default,
         trash: false,
     });
     let OpenDecision::Open(target) = decision else {
@@ -193,4 +198,137 @@ fn custom_editor_suffixes_replace_the_default_name_associations() {
         Path::new("Gemfile"),
         &reordered
     ));
+}
+
+#[test]
+fn user_handlers_override_legacy_rules_and_keep_unrelated_special_names() {
+    use ExplorerOpenTarget::*;
+    let overrides = [
+        ("txt".into(), FileHandler::SystemDefault),
+        ("pdf".into(), FileHandler::SystemDefault),
+        ("html".into(), FileHandler::Editor),
+        ("mp3".into(), FileHandler::Music),
+        ("log".into(), FileHandler::Command("less".into())),
+        ("log.2".into(), FileHandler::SystemDefault),
+        ("ts".into(), FileHandler::SystemDefault),
+        ("d.ts".into(), FileHandler::Editor),
+    ]
+    .into();
+    let controller = ExplorerController::default().with_file_associations(overrides);
+    for (name, expected) in [
+        ("data.TXT", SystemDefault),
+        ("document.PDF", SystemDefault),
+        ("index.HTML", Editor),
+        ("index.htm", Html),
+        ("app.log.1", Command("less".into())),
+        ("app.LOG.2", SystemDefault),
+        ("types.D.TS", Editor),
+        ("main.ts", SystemDefault),
+        ("Gemfile", Editor),
+        (".git/config", Editor),
+    ] {
+        assert_eq!(route(&controller, Path::new(name)), expected, "{name}");
+    }
+    let custom = controller.with_editor_extensions(vec!["mp3".into()]);
+    assert_eq!(route(&custom, Path::new("song.MP3")), Music);
+    assert_eq!(route(&custom, Path::new("Gemfile")), SystemDefault);
+}
+
+#[test]
+fn command_selection_requires_matching_handlers_and_rechecks_each_path() {
+    use super::{Fixture, select_name, session};
+    use platform::{ExecutableKind, FileOpenPolicy};
+    let fixture = Fixture::new("command-selection");
+    let storage = fixture.storage();
+    let actor = session();
+    let command = "mpv --no-video {file}";
+    let controller = ExplorerController::default().with_file_associations(
+        [
+            ("mp3".into(), FileHandler::Command(command.into())),
+            ("flac".into(), FileHandler::Command("mpv --no-video".into())),
+            ("ogg".into(), FileHandler::Command("other".into())),
+        ]
+        .into(),
+    );
+    let root = &fixture.documents;
+    for name in [
+        "song2.mp3",
+        "song10.FLAC",
+        "other.ogg",
+        "music.wav",
+        "blocked.mp3",
+        "launcher.mp3",
+    ] {
+        std::fs::write(root.join(name), []).unwrap();
+    }
+    std::fs::create_dir(root.join("dir.mp3")).unwrap();
+    fixture
+        .platform
+        .set_file_open_policy(root.join("blocked.mp3"), FileOpenPolicy::blocked("blocked"));
+    fixture.platform.set_file_open_policy(
+        root.join("launcher.mp3"),
+        FileOpenPolicy::launcher_required(ExecutableKind::NativeBinary, "launcher"),
+    );
+    let mut state = ExplorerState::new(root, false, shell::explorer_rules());
+    let apply = |state: &mut ExplorerState, command, auth| {
+        controller.apply(state, command, auth, &fixture.platform, &storage)
+    };
+    apply(&mut state, ExplorerCommand::Refresh, Some(&actor));
+    select_name(&mut state, "song2.mp3");
+    assert!(matches!(
+        apply(&mut state, ExplorerCommand::OpenSelected, Some(&actor)),
+        ExplorerEffect::OpenRequested(request)
+            if request.path == root.join("song2.mp3")
+                && request.target == ExplorerOpenTarget::Command(command.into())
+    ));
+    assert!(matches!(
+        apply(&mut state, ExplorerCommand::OpenSelectedInEditor, Some(&actor)),
+        ExplorerEffect::OpenRequested(request) if request.target == ExplorerOpenTarget::Editor
+    ));
+    state.selected_paths = [root.join("song2.mp3"), root.join("song10.FLAC")].into();
+    assert_eq!(
+        apply(&mut state, ExplorerCommand::OpenSelected, Some(&actor)),
+        ExplorerEffect::OpenCommand {
+            command: command.into(),
+            paths: vec![root.join("song2.mp3"), root.join("song10.FLAC")],
+        }
+    );
+    assert_eq!(
+        apply(&mut state, ExplorerCommand::OpenSelected, None),
+        ExplorerEffect::None
+    );
+    assert!(state.error.is_some());
+    for name in [
+        "other.ogg",
+        "music.wav",
+        "blocked.mp3",
+        "launcher.mp3",
+        "dir.mp3",
+        "missing.mp3",
+    ] {
+        state.selected_paths.insert(root.join(name));
+        assert_eq!(controller.batch_target(&state), None, "{name}");
+        assert_eq!(
+            apply(&mut state, ExplorerCommand::OpenSelected, Some(&actor)),
+            ExplorerEffect::None
+        );
+        state.selected_paths.remove(&root.join(name));
+    }
+    fixture.platform.set_file_open_policy(
+        root.join("song10.FLAC"),
+        FileOpenPolicy::blocked("changed policy"),
+    );
+    assert_eq!(
+        apply(&mut state, ExplorerCommand::OpenSelected, Some(&actor)),
+        ExplorerEffect::None
+    );
+    assert!(state.error.is_some());
+    select_name(&mut state, "song2.mp3");
+    std::fs::rename(root.join("song2.mp3"), root.join("moved.mp3")).unwrap();
+    std::fs::create_dir(root.join("song2.mp3")).unwrap();
+    assert_eq!(
+        apply(&mut state, ExplorerCommand::OpenSelected, Some(&actor)),
+        ExplorerEffect::None
+    );
+    assert!(state.error.is_some());
 }

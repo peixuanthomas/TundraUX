@@ -127,11 +127,13 @@ impl SidebarWorkspaceLayout {
                 ),
             )
         } else {
+            // Compact the horizontal gaps before the categories use the last content row.
+            let spacing = if area.height <= 3 { 1 } else { 2 };
             let mut x = area.x;
             let mut y = area.y;
             for label in labels {
                 let width = (terminal_width(label) as u16)
-                    .saturating_add(4)
+                    .saturating_add(2 + spacing)
                     .min(area.width);
                 if x > area.x && x.saturating_add(width) > area.right() {
                     x = area.x;
@@ -139,7 +141,7 @@ impl SidebarWorkspaceLayout {
                 }
                 navigation
                     .push(Rect::new(x, y, width, u16::from(y < area.bottom())).intersection(area));
-                x = x.saturating_add(width).saturating_add(2);
+                x = x.saturating_add(width).saturating_add(spacing);
             }
             let bottom = if labels.is_empty() {
                 area.y

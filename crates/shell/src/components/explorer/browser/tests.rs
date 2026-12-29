@@ -116,16 +116,24 @@ fn moving_focus_does_not_select_unchecked_files_and_filtering_drops_stale_paths(
     let defaults = Associations {
         extensions: &[],
         defaults: true,
+        overrides: &Default::default(),
     };
-    assert!(rules.can_play(&state, entries, defaults));
-    assert!(!rules.can_play(
-        &state,
-        entries,
-        Associations {
-            extensions: &["mp3".into()],
-            defaults: false
-        }
-    ));
+    assert_eq!(
+        rules.batch_target(&state, entries, defaults),
+        Some(ExplorerOpenTarget::Music)
+    );
+    assert_eq!(
+        rules.batch_target(
+            &state,
+            entries,
+            Associations {
+                extensions: &["mp3".into()],
+                defaults: false,
+                ..defaults
+            }
+        ),
+        None
+    );
     rules.update(&mut state, entries, ExplorerCommand::Search("other".into()));
     assert_eq!(rules.project(&mut state, entries, None, None), [2]);
     assert_eq!(rules.selected(&state), Selected::Empty);
@@ -152,8 +160,9 @@ fn opening_respects_associations_archives_scripts_and_platform_blocks() {
         associations: Associations {
             extensions: &extensions,
             defaults: true,
+            overrides: &Default::default(),
         },
-        editor_requested: false,
+        intent: OpenIntent::Default,
         archive: false,
         trash: false,
     };
@@ -163,7 +172,7 @@ fn opening_respects_associations_archives_scripts_and_platform_blocks() {
     assert_eq!(
         rules.route(OpenFile {
             archive: true,
-            editor_requested: true,
+            intent: OpenIntent::Editor,
             ..file
         }),
         Open(Archive)
@@ -204,10 +213,130 @@ fn opening_respects_associations_archives_scripts_and_platform_blocks() {
                 policy: OpenPolicy::Blocked,
                 ..script
             },
-            editor_requested: true,
+            intent: OpenIntent::Editor,
             ..file
         }),
         OpenDecision::Blocked
+    );
+}
+
+#[test]
+fn settings_and_explorer_share_effective_suffix_handlers() {
+    use tundra_sdk::associations::FileHandler::*;
+    let mut config = storage::StorageConfig::default();
+    let defaults = &config.editor.explorer_open_extensions;
+    let suffixes = association_suffixes().collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(suffixes.len(), association_suffixes().count());
+    for (suffix, expected) in [
+        ("txt", Editor),
+        ("pdf", Editor),
+        ("html", Html),
+        ("htm", Html),
+        ("mp3", Music),
+        ("flac", Music),
+        ("zip", Archive),
+        ("tar.gz", Archive),
+    ] {
+        assert!(suffixes.contains(suffix));
+        assert_eq!(default_handler(suffix, defaults), expected, "{suffix}");
+    }
+    assert_eq!(default_handler("txt", &[]), SystemDefault);
+    assert_eq!(default_handler("html", &["html".into()]), Editor);
+    config.file_associations = [
+        ("gz".into(), SystemDefault),
+        ("tar.gz".into(), Command("list".into())),
+        ("log".into(), SystemDefault),
+        ("mp3".into(), Editor),
+    ]
+    .into();
+    assert_eq!(
+        effective_handler("backup.tar.gz", &config),
+        Command("list".into())
+    );
+    assert_eq!(effective_handler("other.gz", &config), SystemDefault);
+    assert_eq!(effective_handler("log.1", &config), SystemDefault);
+    assert_eq!(effective_handler("mp3", &config), Editor);
+}
+
+#[test]
+fn commands_respect_explicit_actions_and_platform_open_policies() {
+    use ExplorerOpenTarget::*;
+    use OpenDecision::*;
+    use tundra_sdk::associations::FileHandler;
+    let rules = browser();
+    let command = FileHandler::Command("player".into());
+    let file = OpenFile {
+        row: row("song.mp3"),
+        associations: Associations {
+            extensions: &["mp3".into()],
+            defaults: false,
+            overrides: &[("mp3".into(), command.clone()), ("zip".into(), command)].into(),
+        },
+        intent: OpenIntent::Default,
+        archive: false,
+        trash: false,
+    };
+    assert_eq!(rules.route(file), Open(Command("player".into())));
+    assert_eq!(
+        rules.route(OpenFile {
+            intent: OpenIntent::Editor,
+            ..file
+        }),
+        Open(Editor)
+    );
+    assert_eq!(
+        rules.route(OpenFile {
+            intent: OpenIntent::Extract,
+            ..file
+        }),
+        Blocked
+    );
+    assert_eq!(
+        rules.route(OpenFile {
+            trash: true,
+            ..file
+        }),
+        RestoreFirst
+    );
+    for (kind, policy, expected) in [
+        (ExplorerEntryKind::Directory, OpenPolicy::System, Navigate),
+        (
+            ExplorerEntryKind::Other,
+            OpenPolicy::System,
+            Open(SystemDefault),
+        ),
+        (ExplorerEntryKind::File, OpenPolicy::Blocked, Blocked),
+        (ExplorerEntryKind::File, OpenPolicy::Script, Open(Launcher)),
+        (
+            ExplorerEntryKind::File,
+            OpenPolicy::Launcher,
+            Open(Launcher),
+        ),
+    ] {
+        assert_eq!(
+            rules.route(OpenFile {
+                row: FileRow {
+                    kind,
+                    policy,
+                    ..file.row
+                },
+                ..file
+            }),
+            expected
+        );
+    }
+    let archive = OpenFile {
+        row: row("file.zip"),
+        archive: true,
+        ..file
+    };
+    assert_eq!(rules.route(archive), Open(Command("player".into())));
+    assert_eq!(
+        rules.route(OpenFile {
+            intent: OpenIntent::Extract,
+            ..archive
+        }),
+        Open(Archive)
     );
 }
 

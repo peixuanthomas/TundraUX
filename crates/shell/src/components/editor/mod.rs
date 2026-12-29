@@ -98,7 +98,6 @@ pub const PREFERENCES: tundra_sdk::settings::Preferences = {
         owner: Application::Editor,
         name: "app-editor-name",
         fields: &[
-            Field::ExplorerOpenExtensions,
             Field::CursorAcceleration,
             Field::CursorDelay,
             Field::CursorRamp,

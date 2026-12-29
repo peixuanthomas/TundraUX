@@ -206,7 +206,7 @@ fn saved_settings_and_validation_messages_rerender_with_their_arguments() {
         category = format!("{:?}", ui::SettingsCategory::RegionTime)
     )
     .into();
-    let invalid = settings::forms::parse_extensions("bad/suffix").unwrap_err();
+    let invalid = settings::associations::parse_suffix("bad/suffix").unwrap_err();
     let relation =
         settings::update::update_relation_label(&update_service::UpdateRelation::Diverged {
             remote_ahead: 2,
@@ -447,7 +447,7 @@ fn settings_update_history_keeps_the_selected_sha_and_cancels_an_old_press() {
         picker: None,
         color_editor: None,
         weather_location_editor: None,
-        file_extensions_editor: None,
+        default_apps: None,
         time_sync_server_editor: None,
         time_sync_validation_request_id: None,
     });

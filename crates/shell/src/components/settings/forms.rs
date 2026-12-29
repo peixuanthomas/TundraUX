@@ -1,18 +1,13 @@
 use tundra_sdk::{
     Text, msg,
     settings::{
-        AutoAdminPolicy, BrowserField, DEFAULT_SCREEN_TIMEOUT_SECONDS, Field, Group,
-        MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN, MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS, Picker,
+        AutoAdminPolicy, BrowserField, DEFAULT_SCREEN_TIMEOUT_SECONDS, Field, Group, Picker,
         StatusTextAlignment,
         forms::{PickerAccess, Reset},
-        normalize_editor_explorer_open_extension,
     },
 };
 
 const WEATHER_LOCATION_MAX_LEN: usize = 120;
-// Each suffix can have a leading dot and a comma-space separator.
-const EDITOR_EXTENSIONS_INPUT_MAX_LEN: usize =
-    MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS * (MAX_EDITOR_EXPLORER_OPEN_EXTENSION_LEN + 3);
 pub const SCREEN_TIMEOUT_OPTIONS: &[u64] = &[0, 30, 60, 120, 300, 600, 1800];
 
 pub const TOP_BAR_ALIGNMENTS: [StatusTextAlignment; 3] = [
@@ -97,22 +92,6 @@ pub fn weather_confirmation(input: &str) -> Option<(Text, Text)> {
     ))
 }
 
-pub fn validate_extensions(input: &str) -> Option<Text> {
-    if !input.chars().all(is_editor_extension_input_character) {
-        Some(msg!("app-settings-suffix-characters").into())
-    } else if input.len() > EDITOR_EXTENSIONS_INPUT_MAX_LEN {
-        Some(
-            msg!(
-                "app-settings-suffix-limit",
-                limit = EDITOR_EXTENSIONS_INPUT_MAX_LEN
-            )
-            .into(),
-        )
-    } else {
-        None
-    }
-}
-
 pub fn validate_server(input: &str, limit: usize) -> Option<Text> {
     (input.len() > limit).then(|| msg!("app-settings-server-limit", limit = limit).into())
 }
@@ -173,46 +152,6 @@ fn is_weather_location_character(character: char) -> bool {
         || matches!(character, ' ' | ',' | '.' | '-' | '\'' | '/' | '(' | ')')
 }
 
-fn is_editor_extension_input_character(character: char) -> bool {
-    character.is_ascii_alphanumeric()
-        || character.is_ascii_whitespace()
-        || matches!(character, '.' | ',' | ';' | '_' | '-' | '+')
-}
-
-pub fn parse_extensions(value: &str) -> Result<Vec<String>, Text> {
-    let mut extensions = Vec::new();
-    for raw in value.split(|character: char| {
-        character == ',' || character == ';' || character.is_ascii_whitespace()
-    }) {
-        if raw.is_empty() {
-            continue;
-        }
-        let Some(extension) = normalize_editor_explorer_open_extension(raw) else {
-            return Err(msg!("app-settings-invalid-suffix", suffix = format!("{raw:?}")).into());
-        };
-        if extensions.contains(&extension) {
-            continue;
-        }
-        if extensions.len() >= MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS {
-            return Err(msg!(
-                "app-settings-suffix-count-limit",
-                limit = MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS
-            )
-            .into());
-        }
-        extensions.push(extension);
-    }
-    Ok(extensions)
-}
-
-pub fn format_extensions(extensions: &[String]) -> String {
-    extensions
-        .iter()
-        .map(|extension| format!(".{extension}"))
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
 pub fn storage_key(field: Field) -> Option<&'static str> {
     use Field::*;
     Some(match field {
@@ -248,7 +187,7 @@ pub fn storage_key(field: Field) -> Option<&'static str> {
         SystemLowPercentage => "system_status.low_percentage",
         SystemCriticalAvailable => "system_status.critical_available_gib",
         SystemCriticalPercentage => "system_status.critical_percentage",
-        ExplorerOpenExtensions => "editor.explorer_open_extensions",
+        FileAssociations => "file_associations",
         CursorAcceleration => "editor.cursor_acceleration_enabled",
         CursorDelay => "editor.cursor_acceleration_delay_ms",
         CursorRamp => "editor.cursor_acceleration_ramp_ms",
@@ -277,26 +216,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn extension_list_round_trips_and_counts_unique_normalized_suffixes() {
-        let extensions = parse_extensions(" .MD ; rs, d.ts  md .Rs C++").unwrap();
-        assert_eq!(extensions, ["md", "rs", "d.ts", "c++"]);
-        assert_eq!(
-            parse_extensions(&format_extensions(&extensions)).unwrap(),
-            extensions
-        );
-        assert!(parse_extensions(", ; ").unwrap().is_empty());
-        for suffix in ["a..b", "bad/path", "md."] {
-            assert!(parse_extensions(suffix).is_err());
-        }
-        let full = (0..MAX_EDITOR_EXPLORER_OPEN_EXTENSIONS)
-            .map(|n| n.to_string())
-            .collect::<Vec<_>>()
-            .join(",");
-        assert!(parse_extensions(&format!("{full},.0")).is_ok());
-        assert!(parse_extensions(&format!("{full},extra")).is_err());
-    }
-
-    #[test]
     fn drafts_preserve_partial_values_but_reject_invalid_characters_and_limits() {
         assert!(validate_color("#aBc").is_none());
         assert!(validate_color("#abcdef0").is_some());
@@ -306,9 +225,6 @@ mod tests {
         assert!(validate_weather("Shanghai?").is_some());
         assert!(validate_server("abc", 3).is_none());
         assert!(validate_server("abcd", 3).is_some());
-        assert!(validate_extensions("d.ts;C++, md").is_none());
-        assert!(validate_extensions("/home").is_some());
-        assert!(validate_extensions(&"x".repeat(EDITOR_EXTENSIONS_INPUT_MAX_LEN + 1)).is_some());
     }
 
     #[test]
