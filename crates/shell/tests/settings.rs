@@ -1639,12 +1639,58 @@ fn click_default_action(state: &mut ShellSession, platform: &MockPlatform, id: &
         .find(|b| b.id.as_str() == id)
         .unwrap();
     assert!(button.enabled, "{id} is not enabled");
-    let point = (button.area.x, button.area.y);
+    click_default_control(state, platform, button.area);
+}
+
+fn click_default_control(state: &mut ShellSession, platform: &MockPlatform, area: Rect) {
+    let point = (area.x, area.y);
     state.apply_input_with_platform(
         InputEvent::mouse_down(ui::MouseButton::Left, point),
         platform,
     );
     state.apply_input_with_platform(InputEvent::mouse_up(ui::MouseButton::Left, point), platform);
+}
+
+#[test]
+fn default_apps_picker_returns_to_the_extension_list_on_cancel_or_selection() {
+    use tundra_sdk::associations::FileHandler;
+    let fixture = FixtureRoot::new("default-apps-picker");
+    let platform = mock_platform(fixture.path());
+    let manager = initialize_profiles(&platform);
+    let original = manager.load_config().unwrap();
+    let mut state = start_as_system_user(&platform, "AdminUser");
+    open_settings_from_home(&mut state, &platform);
+    select_category(&mut state, &platform, SettingsCategory::DefaultApps);
+    state.apply_input_with_platform(InputEvent::Paste(".avi".into()), &platform);
+    press(&mut state, &platform, "Tab");
+    let list = default_apps(&state).state;
+
+    for keyboard in [true, false] {
+        press(&mut state, &platform, "Enter");
+        let form = default_apps(&state).form.unwrap();
+        assert!(form.title.contains(".avi") && form.choice.is_some());
+        press(&mut state, &platform, "Down");
+        if keyboard {
+            press(&mut state, &platform, "Esc");
+        } else {
+            let layout = settings_layout_for_test(&state).default_apps.unwrap();
+            click_default_control(&mut state, &platform, layout.form.unwrap().choice_cancel);
+        }
+        let page = default_apps(&state);
+        assert!(page.form.is_none());
+        assert_eq!(page.state, list);
+        assert_eq!(manager.load_config().unwrap(), original);
+    }
+
+    press(&mut state, &platform, "Enter");
+    state.apply_input_with_platform(InputEvent::Paste("System default".into()), &platform);
+    press(&mut state, &platform, "Enter");
+    assert!(default_apps(&state).form.is_none());
+    let mut expected = original;
+    expected
+        .file_associations
+        .insert("avi".into(), FileHandler::SystemDefault);
+    assert_eq!(manager.load_config().unwrap(), expected);
 }
 
 #[test]
@@ -1799,7 +1845,15 @@ fn default_apps_bulk_edit_then_restore_only_one_extension() {
     assert_eq!(form.fields[1].value, command);
     press(&mut state, &platform, "Ctrl+A");
     state.apply_input_with_platform(InputEvent::Paste("other".into()), &platform);
+    press(&mut state, &platform, "Up");
+    press(&mut state, &platform, "Left");
+    assert!(default_apps(&state).form.unwrap().choice.is_some());
     press(&mut state, &platform, "Esc");
+    let form = default_apps(&state).form.unwrap();
+    assert!(form.choice.is_none());
+    assert_eq!(form.fields[1].value, "other");
+    press(&mut state, &platform, "Esc");
+    assert!(default_apps(&state).form.is_none());
     assert_eq!(config, manager.load_config().unwrap());
     click_default_action(&mut state, &platform, "restore");
     press(&mut state, &platform, "F10");

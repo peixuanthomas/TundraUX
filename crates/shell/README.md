@@ -18,7 +18,9 @@ The built-in `/shutdown` and `/reboot` commands request a normal workspace close
 
 ## Opening files and media
 
-[Settings → Default apps](../../docs/user-guide.md#choose-default-apps) lists extensions with their current handlers. Explorer resolves the longest custom suffix first and uses its built-in rules for unconfigured files. A user command runs directly in a separate terminal. The host inserts native paths in list order after parsing arguments and checks access to every target. A shared command runs once for a selection.
+[Settings → Default apps](../../docs/user-guide.md#choose-default-apps) lists extensions with their current handlers. In the app picker, Esc or Cancel returns to the extension list without changing the selection or search. Choosing an app saves it immediately. **Custom command** opens a field for the command before saving.
+
+Explorer resolves the longest custom suffix first and uses its built-in rules for unconfigured files. A user command runs directly in a separate terminal. The host inserts native paths in list order after parsing arguments and checks access to every target. A shared command runs once for a selection.
 
 **Settings → System → Open configuration file** sends the active TOML directly to Editor. The editor validates the draft and submits a conditional write to SessionServices. Successful edits retain the original TOML formatting and propagate through the shared configuration snapshot. Rejected edits leave the document dirty with an explanation.
 

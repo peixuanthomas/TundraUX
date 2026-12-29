@@ -109,7 +109,6 @@ pub(super) struct SettingsDefaultAppsState {
 pub(super) struct SettingsAssociationEditor {
     pub(super) form: ui::components::FormDialog,
     pub(super) action: ui::DefaultAppsAction,
-    pub(super) command: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

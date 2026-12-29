@@ -131,7 +131,6 @@ fn edit_form(suffixes: &[String], config: &storage::StorageConfig) -> FormDialog
         .collect();
     let mut form = FormDialog::new("settings.default-apps.edit", title, vec![field]);
     form.submit_label = Some(i18n::tr!("settings-save"));
-    form.submit_disabled = !same;
     if let FileHandler::Command(command) = current
         && same
     {
@@ -157,15 +156,6 @@ fn help(form: &FormDialog, suffixes: &[String]) -> String {
         lines.push(targets(suffixes));
     }
     lines.join("\n")
-}
-
-fn selected_handler(form: &FormDialog, suffixes: &[String]) -> Option<FileHandler> {
-    let field = &form.fields[0];
-    let index = field
-        .choices
-        .iter()
-        .position(|value| value == &field.value)?;
-    associations::choices(suffixes).nth(index)
 }
 
 impl SettingsAssociationEditor {
@@ -201,27 +191,21 @@ impl SettingsAssociationEditor {
             _ => unreachable!(),
         };
         form.cancel_label = Some(i18n::tr!("settings-cancel"));
-        Self {
-            form,
-            action,
-            command: String::new(),
-        }
+        Self { form, action }
     }
 
-    fn change(&mut self, mut form: FormDialog, result: &FormEvent) {
+    fn change(&mut self, mut form: FormDialog, result: FormEvent) -> FormEvent {
         match &self.action {
             Action::Edit(suffixes) => {
-                let selected = selected_handler(&form, suffixes);
-                form.submit_disabled = selected.is_none();
-                let command = matches!(selected, Some(FileHandler::Command(_)));
-                if command && form.fields.len() == 1 {
-                    form.fields
-                        .push(command_field(std::mem::take(&mut self.command)));
-                    if matches!(result, FormEvent::Choice { .. }) {
-                        form.selected = 1;
-                    }
-                } else if !command && form.fields.len() > 1 {
-                    self.command = form.fields.remove(1).value;
+                if form.choice.is_none() && form.fields.len() == 1 {
+                    return FormEvent::Action(FormAction::Cancel);
+                }
+                if matches!(result, FormEvent::Changed)
+                    && form.fields[0].value != self.form.fields[0].value
+                {
+                    // Arrow keys preview another handler without replacing the command draft.
+                    form.activate_field(0);
+                    form.fields[0].value.clone_from(&self.form.fields[0].value);
                 }
                 if form.fields != self.form.fields {
                     form.message = help(&form, suffixes);
@@ -233,6 +217,7 @@ impl SettingsAssociationEditor {
             _ => {}
         }
         self.form = form;
+        result
     }
 }
 
@@ -287,12 +272,27 @@ impl ShellSession {
         page.editor = Some(editor);
     }
 
-    pub(super) fn handle_association_form(&mut self, form: FormDialog, result: FormEvent) {
+    pub(super) fn handle_association_form(&mut self, mut form: FormDialog, result: FormEvent) {
         let state = self.pages.settings.settings_state.as_mut().unwrap();
         let page = state.default_apps.as_mut().unwrap();
         let editor = page.editor.as_mut().unwrap();
-        editor.change(form, &result);
-        match result {
+        if let FormEvent::Choice { index, .. } = result
+            && let Action::Edit(suffixes) = &editor.action
+        {
+            let handler = associations::choices(suffixes).nth(index).unwrap();
+            if let FileHandler::Command(command) = handler {
+                if form.fields.len() == 1 {
+                    form.fields.push(command_field(command));
+                }
+                form.selected = 1;
+            } else {
+                // Keep the picker visible until the save succeeds.
+                let suffixes = suffixes.clone();
+                self.save_file_associations(suffixes, Some(handler));
+                return;
+            }
+        }
+        match editor.change(form, result) {
             FormEvent::Action(FormAction::Cancel) => {
                 page.editor = None;
                 self.notify_status(i18n::msg!("settings-ready"));
@@ -321,20 +321,15 @@ impl ShellSession {
                 }
             }
             Action::Edit(suffixes) => {
-                let Some(mut handler) = selected_handler(&editor.form, suffixes) else {
+                let command = &editor.form.fields[1].value;
+                if storage::parse_file_command(command).is_none() {
+                    editor.form.message =
+                        i18n::tr!("app-settings-invalid-open-command", file = "{file}");
+                    editor.form.message_scroll = 0;
+                    editor.form.selected = 1;
                     return;
-                };
-                if let FileHandler::Command(command) = &mut handler {
-                    let value = &editor.form.fields[1].value;
-                    if storage::parse_file_command(value).is_none() {
-                        editor.form.message =
-                            i18n::tr!("app-settings-invalid-open-command", file = "{file}");
-                        editor.form.message_scroll = 0;
-                        editor.form.selected = 1;
-                        return;
-                    }
-                    command.clone_from(value);
                 }
+                let handler = FileHandler::Command(command.clone());
                 let suffixes = suffixes.clone();
                 self.save_file_associations(suffixes, Some(handler));
             }
