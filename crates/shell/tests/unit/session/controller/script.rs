@@ -467,7 +467,6 @@ fn wide_detail_tabs_open_and_close_without_hover_and_output_keeps_primary_keyboa
 fn wide_detail_motion_keeps_source_output_and_hits_on_the_same_frame() {
     let mut state = session();
     saved_script(&mut state);
-    state.interaction.pointer_motion = true;
     let mut frame = ui::MotionFrame::default();
     state.advance_script_details(frame);
     let initial = state.script_layout().editor_area;
@@ -505,7 +504,6 @@ fn wide_detail_motion_keeps_source_output_and_hits_on_the_same_frame() {
     state.advance_script_details(frame);
     assert_eq!(state.script_layout().editor_area, before_reverse);
     assert!(state.script_layout().editor_area.width < initial.width);
-    state.interaction.pointer_motion = false;
     assert!(state.advance_script_details(frame));
     assert_eq!(state.script_layout().editor_area, before_reverse);
     frame.now = Duration::from_millis(260);

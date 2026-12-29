@@ -119,51 +119,6 @@ impl PanelMotion {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RevealOrigin {
-    Button(Rect),
-    Right,
-    Center,
-    TopLeft,
-    TopRight,
-    BottomLeft,
-    BottomRight,
-}
-
-impl Default for RevealOrigin {
-    fn default() -> Self {
-        Self::Center
-    }
-}
-
-/// Visible rectangle of a panel; closing uses the same origin in reverse.
-pub fn reveal_rect(area: Rect, amount: u16, origin: RevealOrigin) -> Rect {
-    if let RevealOrigin::Button(button) = origin {
-        use animate::Interpolate;
-        return Rect::lerp(&button, &area, f32::from(amount.min(1_000)) / 1_000.0);
-    }
-    let amount = u32::from(amount.min(1_000));
-    let width = (u32::from(area.width) * amount / 1_000) as u16;
-    let height = if origin == RevealOrigin::Right {
-        area.height
-    } else {
-        (u32::from(area.height) * amount / 1_000) as u16
-    };
-    let x = match origin {
-        RevealOrigin::Right | RevealOrigin::TopRight | RevealOrigin::BottomRight => {
-            area.right() - width
-        }
-        RevealOrigin::Center => area.x + (area.width - width) / 2,
-        _ => area.x,
-    };
-    let y = match origin {
-        RevealOrigin::BottomLeft | RevealOrigin::BottomRight => area.bottom() - height,
-        RevealOrigin::Center => area.y + (area.height - height) / 2,
-        _ => area.y,
-    };
-    Rect::new(x, y, width, height)
-}
-
 /// Grow the trailing pane while folding the adjacent pane along their shared edge.
 pub fn expand_trailing_pane(list: Rect, details: Rect, amount: u16) -> (Rect, Rect) {
     let amount = u32::from(amount.min(1_000));

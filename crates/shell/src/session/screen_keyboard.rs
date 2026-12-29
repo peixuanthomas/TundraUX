@@ -31,7 +31,6 @@ impl ShellSession {
     /// Advance once per rendered frame. Input uses the last painted geometry.
     pub(super) fn advance_input_keyboard(&mut self, frame: ui::MotionFrame) -> bool {
         let target = if self.input_keyboard_open() { 1_000 } else { 0 };
-        let frame = self.interaction_motion_frame(frame);
         let phases = ui::MotionPhases::from_millis(self.animation_timings().page);
         let (moved, animating) = self.screen_keyboard.advance(target, frame, phases);
         if moved {

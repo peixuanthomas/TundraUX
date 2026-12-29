@@ -452,16 +452,15 @@ fn mouse_movement_before_redraw_keeps_keyboard_details_motion() {
 }
 
 #[test]
-fn management_details_animate_all_input_methods_without_requery() {
+fn management_details_respect_reduced_motion_without_requery() {
     for kind in [
         ManagementKind::Services,
         ManagementKind::Packages,
         ManagementKind::Disks,
     ] {
-        for (pointer, reduced) in [(false, false), (true, false), (true, true)] {
+        for reduced in [false, true] {
             let mut session = shortcut_action_state(kind, "inspect");
             let _language = i18n::enter_snapshot(session.language.clone());
-            session.interaction.pointer_motion = pointer;
             session
                 .pages
                 .management

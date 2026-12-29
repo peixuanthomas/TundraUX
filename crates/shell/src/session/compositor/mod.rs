@@ -184,7 +184,7 @@ impl ScreenCompositor {
         self.synchronize_appearance(state, &context);
         let chrome = state.to_shell_chrome_view_model();
         if !state.window_owner.is_view() {
-            self.synchronize_toast(&chrome, state.interaction_motion_frame(context.motion));
+            self.synchronize_toast(&chrome, context.motion);
         }
         let progress_running = self.progress.update(page.as_mut(), context.motion);
         let layout = state.shell_frame_layout(
@@ -307,7 +307,6 @@ impl ScreenCompositor {
             self.motion.cancel_for_bounds_change();
         }
         let mut frame_context = prepared.context.clone();
-        frame_context.motion = state.interaction_motion_frame(frame_context.motion);
         let mut chrome = prepared.chrome.clone();
         if let Some((window, frame)) = workspace
             .as_ref()
@@ -543,7 +542,7 @@ impl ScreenCompositor {
         let content_context =
             button_hover_context(context, content_point.filter(|_| overlays.is_empty()));
         self.motion
-            .update_layout(state, &layout, context.theme, context.motion.reduced_motion);
+            .update_layout(state, &layout, context.motion.reduced_motion);
         ui::components::Surface::new().render_frame(frame, bounds, context);
         let icons = icons.filter(|_| state.graphical_icons_enabled());
         let native_images_allowed = overlays.is_empty()
@@ -1031,10 +1030,7 @@ impl ScreenCompositor {
         self.motion.update_layout(
             state,
             &state.input_keyboard_content_layout(layout),
-            context.theme,
-            state
-                .interaction_motion_frame(context.motion)
-                .reduced_motion,
+            context.motion.reduced_motion,
         );
     }
     pub(super) fn cancel_for_suspend(&mut self, state: &ShellSession) -> Option<RoutedEvent> {

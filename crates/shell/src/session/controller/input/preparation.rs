@@ -37,30 +37,8 @@ impl ShellSession {
             self.handle_home_context_input(input.clone());
         }
         match &input {
-            InputEvent::Mouse(mouse) if matches!(mouse.kind, ui::MouseEventKind::Down(_)) => {
-                self.interaction.motion_origin = Some(
-                    self.button_at(mouse.coordinates())
-                        .map(|button| button.area)
-                        .unwrap_or(Rect::new(mouse.position.column, mouse.position.row, 1, 1)),
-                );
-            }
-            InputEvent::Key(_)
-            | InputEvent::Paste(_)
-            | InputEvent::FocusLost
-            | InputEvent::Resize { .. } => self.interaction.motion_origin = None,
-            _ => {}
-        }
-        match &input {
-            InputEvent::Mouse(mouse)
-                if mouse.kind == ui::MouseEventKind::Moved
-                    && self.interaction.pointer_position == Some(mouse.coordinates()) => {}
-            InputEvent::Mouse(_) => self.interaction.pointer_motion = true,
-            InputEvent::Key(_) | InputEvent::Paste(_) => {
-                self.interaction.pointer_motion = false;
-            }
             InputEvent::FocusLost => {
                 self.pages.editor.script.terminal_clipboard.reset_pointer();
-                self.interaction.pointer_motion = false;
                 self.details_motion = None;
                 self.advance_input_keyboard(ui::MotionFrame::reduced(Duration::ZERO));
                 self.advance_script_details(ui::MotionFrame::reduced(Duration::ZERO));

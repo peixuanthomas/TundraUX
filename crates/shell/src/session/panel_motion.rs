@@ -8,10 +8,6 @@ impl ShellSession {
             .unwrap_or_default()
     }
 
-    pub(super) fn interaction_motion_frame(&self, frame: ui::MotionFrame) -> ui::MotionFrame {
-        frame
-    }
-
     pub(super) fn advance_management_details(&mut self, frame: ui::MotionFrame) -> bool {
         if self.content_screen() != ShellScreen::Management {
             self.details_motion = None;
@@ -36,7 +32,6 @@ impl ShellSession {
         {
             self.details_motion = Some((page, ui::PanelMotion::new(target)));
         }
-        let frame = self.interaction_motion_frame(frame);
         let phases = ui::MotionPhases::from_millis(self.animation_timings().dialog);
         let drag_area = self.management_pointer_drag_area();
         let motion = &mut self.details_motion.as_mut().unwrap().1;

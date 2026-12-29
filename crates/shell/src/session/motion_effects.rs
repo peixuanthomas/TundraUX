@@ -43,7 +43,6 @@ struct CellSnapshot {
 struct BaseFrameSnapshot {
     screen: ShellScreen,
     bounds: Rect,
-    // Page transitions and live overlays retain the same immutable frame.
     cells: Arc<[(Position, Cell)]>,
 }
 
@@ -61,7 +60,6 @@ struct ActiveVisualOutgoing {
     underlay: FrozenUnderlaySnapshot,
     total: Duration,
     remaining: Duration,
-    origin: ui::RevealOrigin,
     reveals_page_overlay: bool,
 }
 
@@ -84,7 +82,7 @@ pub(super) struct ShellMotionEffects {
     manager: EffectManager<MotionEffectId>,
     screen: Option<ShellScreen>,
     overlay: Option<OverlayIdentity>,
-    overlay_frames: Vec<(OverlayIdentity, ui::RevealOrigin)>,
+    overlay_frames: Vec<OverlayIdentity>,
     overlay_snapshot: Option<CellSnapshot>,
     bounds: Option<Rect>,
     reduced: bool,
@@ -96,14 +94,10 @@ pub(super) struct ShellMotionEffects {
     live_base: Arc<Mutex<Option<BaseFrameSnapshot>>>,
     overlay_underlay_snapshot: Option<FrozenUnderlaySnapshot>,
     effects_scheduled_since_process: bool,
-    outgoing_block_remaining: Duration,
     active_visual_outgoing: Option<ActiveVisualOutgoing>,
     exit_confirmation: bool,
     page: Option<PageInstanceId>,
     page_gate: Duration,
-    page_depth: usize,
-    page_origin: Option<Rect>,
-    overlay_origin: ui::RevealOrigin,
     timings: storage::AnimationTimingsConfig,
 }
 
@@ -112,37 +106,14 @@ impl ShellMotionEffects {
         &mut self,
         state: &ShellSession,
         layout: &ui::ShellFrameLayout,
-        theme: ui::ThemeTokens,
         reduced: bool,
     ) {
-        self.update_areas(
-            state,
-            layout.bounds,
-            layout.main,
-            layout.status_message,
-            theme,
-            reduced,
-        );
+        self.update_areas(state, layout.bounds, layout.main, reduced);
     }
 
     #[cfg(test)]
-    fn update(
-        &mut self,
-        state: &ShellSession,
-        full_area: Rect,
-        page_area: Rect,
-        status_area: Option<Rect>,
-        theme: ui::ThemeTokens,
-        reduced: bool,
-    ) {
-        self.update_areas(
-            state,
-            full_area,
-            shell_main_area(page_area),
-            status_area,
-            theme,
-            reduced,
-        );
+    fn update(&mut self, state: &ShellSession, full_area: Rect, page_area: Rect, reduced: bool) {
+        self.update_areas(state, full_area, shell_main_area(page_area), reduced);
     }
 
     fn update_areas(
@@ -150,20 +121,12 @@ impl ShellMotionEffects {
         state: &ShellSession,
         full_area: Rect,
         page_area: Rect,
-        _status_area: Option<Rect>,
-        theme: ui::ThemeTokens,
         reduced: bool,
     ) {
         self.timings = state.animation_timings();
         if reduced {
             if !self.reduced || self.manager.is_running() {
-                let overlay_frames = if self.page == Some(state.content_page_id()) {
-                    std::mem::take(&mut self.overlay_frames)
-                } else {
-                    Vec::new()
-                };
                 self.clear();
-                self.overlay_frames = overlay_frames;
             }
             self.completed_exit = None;
             self.reduced = true;
@@ -179,17 +142,10 @@ impl ShellMotionEffects {
         let screen = state.content_screen();
         let setup_to_home =
             self.screen == Some(ShellScreen::FirstRunSetup) && screen == ShellScreen::Home;
-        let previous_origin = self.page_origin;
-        let returning = state.screen_stack().len() < self.page_depth;
         let page_changed = self.screen.is_some_and(|previous| previous != screen)
             || self
                 .page
                 .is_some_and(|page| page != state.content_page_id());
-        let previous_base = if page_changed {
-            self.base_snapshot.take()
-        } else {
-            None
-        };
         if page_changed {
             // Outgoing closures carry old page cells. Drop them before scheduling
             // the new page reveal, even when terminal geometry did not change.
@@ -211,34 +167,17 @@ impl ShellMotionEffects {
             self.overlay_underlay_snapshot = None;
             self.overlay_gate = Duration::ZERO;
             self.page_gate = Duration::ZERO;
-            self.outgoing_block_remaining = Duration::ZERO;
             self.active_visual_outgoing = None;
         }
-        if !exit_confirmation && !has_overlay && page_changed && !setup_to_home {
-            let area = page_area;
-            if !area.is_empty() {
-                let fx = page_effect(
-                    area,
-                    previous_base,
-                    returning,
-                    ui::MotionPhases::from_millis(self.timings.page),
-                    ui::RevealOrigin::Button(
-                        (if returning {
-                            previous_origin
-                        } else {
-                            state.content_opening_button()
-                        })
-                        .unwrap_or(Rect::new(
-                            area.x + area.width / 2,
-                            area.y + area.height / 2,
-                            0,
-                            0,
-                        )),
-                    ),
-                );
-                self.schedule(MotionEffectId::Page, fx);
-                self.page_gate = ui::MotionPhases::from_millis(self.timings.page).duration();
-            }
+        if !exit_confirmation
+            && !has_overlay
+            && page_changed
+            && !setup_to_home
+            && !page_area.is_empty()
+        {
+            let phases = ui::MotionPhases::from_millis(self.timings.page);
+            self.schedule(MotionEffectId::Page, enter_effect(page_area, phases));
+            self.page_gate = phases.duration();
         }
 
         let overlay = current_overlay(state);
@@ -263,13 +202,9 @@ impl ShellMotionEffects {
                     .iter()
                     .any(|visible| visible.id == old.id)
             });
-            let revealed_origin = overlay.as_ref().and_then(|new| {
-                self.overlay_frames
-                    .iter()
-                    .find(|(previous, _)| previous == new)
-                    .map(|(_, origin)| *origin)
-            });
-            let revealing_overlay = revealed_origin.is_some();
+            let revealing_overlay = overlay
+                .as_ref()
+                .is_some_and(|new| self.overlay_frames.contains(new));
             let completed_old = self.completed_exit.is_some()
                 && self.completed_exit.as_ref() == self.overlay.as_ref();
             let critical = overlay.as_ref().is_some_and(|overlay| overlay.immediate);
@@ -283,7 +218,6 @@ impl ShellMotionEffects {
                 self.overlay_gate = Duration::ZERO;
                 self.completed_exit = None;
                 self.overlay_underlay_snapshot = None;
-                self.outgoing_block_remaining = Duration::ZERO;
                 if let Some(new) = overlay.as_ref().filter(|new| {
                     !revealing_overlay && !new.immediate && new.kind != ui::MotionOverlayKind::Toast
                 }) && let Some(area) = overlay_area(state)
@@ -293,7 +227,7 @@ impl ShellMotionEffects {
                     self.overlay_underlay_snapshot = Some(underlay);
                     self.schedule(
                         MotionEffectId::Overlay,
-                        self.enter_overlay(state, new.kind, area, theme),
+                        enter_effect(area, self.overlay_phases(new.kind)),
                     );
                     self.overlay_gate = self.overlay_duration(new.kind);
                 }
@@ -303,21 +237,19 @@ impl ShellMotionEffects {
                 self.overlay_gate = Duration::ZERO;
                 self.exiting = false;
                 self.overlay_underlay_snapshot = None;
-                self.outgoing_block_remaining = Duration::ZERO;
                 self.active_visual_outgoing = None;
             } else if covering_overlay {
                 // A covered parent stays visible while its child opens.
                 self.manager = EffectManager::default();
                 self.effects_scheduled_since_process = false;
                 self.active_visual_outgoing = None;
-                self.outgoing_block_remaining = Duration::ZERO;
                 self.overlay_snapshot = None;
                 self.overlay_underlay_snapshot = None;
                 self.overlay_gate = Duration::ZERO;
                 if let (Some(new), Some(area)) = (overlay.as_ref(), overlay_area(state)) {
                     self.schedule(
                         MotionEffectId::Overlay,
-                        self.enter_overlay(state, new.kind, area, theme),
+                        enter_effect(area, self.overlay_phases(new.kind)),
                     );
                     self.overlay_gate = self.overlay_duration(new.kind);
                 }
@@ -349,25 +281,22 @@ impl ShellMotionEffects {
                             visual.identity.kind,
                             start_progress,
                             visual.remaining,
-                            visual.origin,
                         );
                         self.schedule(
                             MotionEffectId::Overlay,
                             fx::sequence(&[
                                 outgoing,
-                                self.enter_overlay(state, new.kind, new_area, theme),
+                                enter_effect(new_area, self.overlay_phases(new.kind)),
                             ]),
                         );
                         self.overlay_underlay_snapshot = Some(new_underlay);
                         self.overlay_gate = visual.remaining + self.overlay_duration(new.kind);
-                        self.outgoing_block_remaining = visual.remaining;
                     } else {
                         self.manager.cancel_unique_effect(MotionEffectId::Overlay);
                         self.active_visual_outgoing = None;
                         self.overlay_snapshot = None;
                         self.overlay_underlay_snapshot = None;
                         self.overlay_gate = Duration::ZERO;
-                        self.outgoing_block_remaining = Duration::ZERO;
                     }
                 } else {
                     match (&previous_overlay, &overlay) {
@@ -377,7 +306,6 @@ impl ShellMotionEffects {
                                 && new.kind != ui::MotionOverlayKind::Toast =>
                         {
                             self.overlay_gate = Duration::ZERO;
-                            self.outgoing_block_remaining = Duration::ZERO;
                             let old_snapshot = self.overlay_snapshot.take();
                             let new_area = overlay_area(state);
                             let replacement = old_snapshot.and_then(|old_snapshot| {
@@ -410,7 +338,8 @@ impl ShellMotionEffects {
                                     Some(base.snapshot),
                                     old.kind,
                                 );
-                                let incoming = self.enter_overlay(state, new.kind, new_area, theme);
+                                let incoming =
+                                    enter_effect(new_area, self.overlay_phases(new.kind));
                                 self.schedule(
                                     MotionEffectId::Overlay,
                                     fx::sequence(&[outgoing, incoming]),
@@ -418,14 +347,12 @@ impl ShellMotionEffects {
                                 self.overlay_underlay_snapshot = Some(new_underlay);
                                 self.overlay_gate = self.overlay_duration(old.kind)
                                     + self.overlay_duration(new.kind);
-                                self.outgoing_block_remaining = self.overlay_duration(old.kind);
                                 self.active_visual_outgoing = Some(ActiveVisualOutgoing {
                                     identity: old.clone(),
                                     old: old_snapshot,
                                     underlay: old_underlay,
                                     total: self.overlay_duration(old.kind),
                                     remaining: self.overlay_duration(old.kind),
-                                    origin: self.overlay_origin,
                                     reveals_page_overlay: false,
                                 });
                             } else {
@@ -451,20 +378,17 @@ impl ShellMotionEffects {
                                     ),
                                 );
                                 self.overlay_gate = self.overlay_duration(old.kind);
-                                self.outgoing_block_remaining = self.overlay_duration(old.kind);
                                 self.active_visual_outgoing = Some(ActiveVisualOutgoing {
                                     identity: old.clone(),
                                     old: snapshot,
                                     underlay,
                                     total: self.overlay_duration(old.kind),
                                     remaining: self.overlay_duration(old.kind),
-                                    origin: self.overlay_origin,
                                     reveals_page_overlay: revealing_overlay && is_page_overlay(old),
                                 });
                             } else {
                                 self.manager.cancel_unique_effect(MotionEffectId::Overlay);
                                 self.active_visual_outgoing = None;
-                                self.outgoing_block_remaining = Duration::ZERO;
                             }
                         }
                         (_, Some(new)) if new.kind != ui::MotionOverlayKind::Toast => {
@@ -473,7 +397,7 @@ impl ShellMotionEffects {
                                     self.freeze_underlay(state.content_screen(), full_area, area);
                                 self.schedule(
                                     MotionEffectId::Overlay,
-                                    self.enter_overlay(state, new.kind, area, theme),
+                                    enter_effect(area, self.overlay_phases(new.kind)),
                                 );
                                 self.overlay_gate = self.overlay_duration(new.kind);
                             }
@@ -481,10 +405,6 @@ impl ShellMotionEffects {
                         _ => {}
                     }
                 }
-            }
-            if let (Some(_), Some(area)) = (overlay.as_ref(), overlay_area(state)) {
-                self.overlay_origin =
-                    revealed_origin.unwrap_or_else(|| overlay_origin(state, area));
             }
         }
         self.remember(state, full_area);
@@ -552,9 +472,6 @@ impl ShellMotionEffects {
             .process_effects(effective_delta, buffer, buffer.area);
         self.overlay_gate = self.overlay_gate.saturating_sub(effective_delta);
         self.page_gate = self.page_gate.saturating_sub(effective_delta);
-        self.outgoing_block_remaining = self
-            .outgoing_block_remaining
-            .saturating_sub(effective_delta);
         if let Some(outgoing) = self.active_visual_outgoing.as_mut() {
             outgoing.remaining = outgoing.remaining.saturating_sub(effective_delta);
             if outgoing.remaining == Duration::ZERO {
@@ -616,7 +533,6 @@ impl ShellMotionEffects {
 
     pub(super) fn cancel_for_bounds_change(&mut self) {
         self.clear();
-        self.overlay_origin = ui::RevealOrigin::Center;
     }
 
     pub(super) fn cancel_for_suspend(&mut self, state: &ShellSession) -> Option<RoutedEvent> {
@@ -650,7 +566,6 @@ impl ShellMotionEffects {
             self.effects_scheduled_since_process = false;
             self.overlay_gate = Duration::ZERO;
             self.page_gate = Duration::ZERO;
-            self.outgoing_block_remaining = Duration::ZERO;
             self.active_visual_outgoing = None;
         }
     }
@@ -700,7 +615,6 @@ impl ShellMotionEffects {
                 overlay: overlay.clone(),
             });
             self.overlay_gate = self.overlay_duration(overlay.kind);
-            self.outgoing_block_remaining = self.overlay_duration(overlay.kind);
             self.exiting = true;
             let exit =
                 self.outgoing_snapshot_effect(snapshot, Some(underlay.snapshot), overlay.kind);
@@ -732,23 +646,6 @@ impl ShellMotionEffects {
         None
     }
 
-    fn enter_overlay(
-        &self,
-        state: &ShellSession,
-        kind: ui::MotionOverlayKind,
-        area: Rect,
-        theme: ui::ThemeTokens,
-    ) -> Effect {
-        overlay_enter_effect(
-            kind,
-            area,
-            theme,
-            overlay_origin(state, area),
-            self.live_base.clone(),
-            self.overlay_phases(kind),
-        )
-    }
-
     fn outgoing_snapshot_effect(
         &self,
         snapshot: CellSnapshot,
@@ -761,7 +658,6 @@ impl ShellMotionEffects {
             kind,
             0.0,
             self.overlay_duration(kind),
-            self.overlay_origin,
         )
     }
 
@@ -772,7 +668,6 @@ impl ShellMotionEffects {
         kind: ui::MotionOverlayKind,
         start_progress: f32,
         duration: Duration,
-        origin: ui::RevealOrigin,
     ) -> Effect {
         outgoing_snapshot_effect_from(
             snapshot,
@@ -781,7 +676,6 @@ impl ShellMotionEffects {
             start_progress,
             duration,
             Some(self.live_base.clone()),
-            origin,
             self.overlay_phases(kind),
         )
     }
@@ -809,11 +703,6 @@ impl ShellMotionEffects {
         bounds: Rect,
         area: Rect,
     ) -> Option<FrozenUnderlaySnapshot> {
-        let area = if let ui::RevealOrigin::Button(button) = self.overlay_origin {
-            area.union(button).intersection(bounds)
-        } else {
-            area
-        };
         let base = self.base_snapshot.as_ref()?;
         if base.screen != screen || base.bounds != bounds || area.is_empty() {
             return None;
@@ -839,7 +728,6 @@ impl ShellMotionEffects {
         // the next runtime boundary, exactly once.
         self.exiting = self.deferred_close.is_some();
         self.effects_scheduled_since_process = false;
-        self.outgoing_block_remaining = Duration::ZERO;
         self.base_snapshot = None;
         *self.live_base.lock().expect("motion base lock") = None;
         self.overlay_underlay_snapshot = None;
@@ -848,36 +736,20 @@ impl ShellMotionEffects {
         self.completed_exit = None;
         self.overlay_frames.clear();
         self.page = None;
-        self.page_origin = None;
         self.page_gate = Duration::ZERO;
     }
 
     pub(super) fn remember(&mut self, state: &ShellSession, bounds: Rect) {
         self.screen = Some(state.content_screen());
         self.overlay = current_overlay(state);
-        let previous = std::mem::take(&mut self.overlay_frames);
         self.overlay_frames = state
             .interactive_overlays()
             .into_iter()
-            .map(|overlay| {
-                let identity = OverlayIdentity::from(overlay);
-                let origin = if self.overlay.as_ref() == Some(&identity) {
-                    self.overlay_origin
-                } else {
-                    previous
-                        .iter()
-                        .find(|(old, _)| *old == identity)
-                        .map(|(_, origin)| *origin)
-                        .unwrap_or(ui::RevealOrigin::Center)
-                };
-                (identity, origin)
-            })
+            .map(OverlayIdentity::from)
             .collect();
         self.bounds = Some(bounds);
         self.exit_confirmation = state.active_screen() == ShellScreen::ExitConfirm;
-        self.page_depth = state.screen_stack().len();
         self.page = Some(state.content_page_id());
-        self.page_origin = state.content_opening_button();
     }
 }
 
@@ -897,13 +769,7 @@ fn overlay_duration(kind: ui::MotionOverlayKind) -> Duration {
     })
 }
 
-fn page_effect(
-    area: Rect,
-    _old: Option<BaseFrameSnapshot>,
-    _returning: bool,
-    phases: ui::MotionPhases,
-    _origin: ui::RevealOrigin,
-) -> Effect {
+fn enter_effect(area: Rect, phases: ui::MotionPhases) -> Effect {
     fx::effect_fn_buf(
         (),
         (phases.duration(), Interpolation::Linear),
@@ -924,37 +790,12 @@ fn page_effect(
     .with_area(area)
 }
 
-fn overlay_origin(state: &ShellSession, area: Rect) -> ui::RevealOrigin {
-    ui::RevealOrigin::Button(state.interaction.motion_origin.unwrap_or(Rect::new(
-        area.x + area.width / 2,
-        area.y + area.height / 2,
-        0,
-        0,
-    )))
-}
-
-fn overlay_enter_effect(
-    _kind: ui::MotionOverlayKind,
-    area: Rect,
-    _theme: ui::ThemeTokens,
-    _origin: ui::RevealOrigin,
-    _base: Arc<Mutex<Option<BaseFrameSnapshot>>>,
-    phases: ui::MotionPhases,
-) -> Effect {
-    page_effect(area, None, false, phases, ui::RevealOrigin::Center)
-}
-
 #[cfg(test)]
 fn outgoing_snapshot_effect(
     snapshot: CellSnapshot,
     underlay: Option<CellSnapshot>,
     kind: ui::MotionOverlayKind,
 ) -> Effect {
-    let origin = if kind == ui::MotionOverlayKind::Popover {
-        ui::RevealOrigin::TopLeft
-    } else {
-        ui::RevealOrigin::Center
-    };
     outgoing_snapshot_effect_from(
         snapshot,
         underlay,
@@ -962,7 +803,6 @@ fn outgoing_snapshot_effect(
         0.0,
         overlay_duration(kind),
         None,
-        origin,
         ui::MotionPhases::for_duration(overlay_duration(kind)),
     )
 }
@@ -974,7 +814,6 @@ fn outgoing_snapshot_effect_from(
     start_progress: f32,
     duration: Duration,
     live_base: Option<Arc<Mutex<Option<BaseFrameSnapshot>>>>,
-    _origin: ui::RevealOrigin,
     phases: ui::MotionPhases,
 ) -> Effect {
     let panel_area = snapshot.area;

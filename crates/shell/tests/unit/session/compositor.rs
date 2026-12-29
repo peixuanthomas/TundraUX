@@ -373,7 +373,6 @@ fn settings_nested_dialogs_keep_parents_visible_when_opening_and_closing() {
     for deferred in [false, true] {
         let platform = platform::mock::UnsupportedPlatform;
         let mut state = animation_settings_session();
-        state.interaction.pointer_motion = true;
         let mut compositor = ScreenCompositor::default();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         let mut millis = 0;
@@ -744,7 +743,6 @@ fn status_details_capture_the_drawn_text_before_click_diagnostics_change() {
 #[test]
 fn status_details_keep_a_toast_visible_during_its_exit_animation() {
     let mut state = session();
-    state.interaction.pointer_motion = true;
     state.notify_toast("Read this disappearing toast 中文");
     let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
     let mut compositor = ScreenCompositor::default();
@@ -1042,7 +1040,6 @@ fn command_line_keyboard_render_and_pty_viewport_agree_and_restore() {
 fn live_keyboard_animation_keeps_aa_and_cli_content_above_visible_keys() {
     for aa in [false, true] {
         let mut state = session();
-        state.interaction.pointer_motion = true;
         if aa {
             let (tx, _rx) = mpsc::channel();
             state
@@ -1127,7 +1124,6 @@ fn live_keyboard_animation_keeps_aa_and_cli_content_above_visible_keys() {
 fn auto_admin_entry_and_exit_honor_motion_speed_without_hiding_text() {
     for (speed, reduced) in [(50, false), (100, false), (200, false), (100, true)] {
         let mut state = session();
-        state.interaction.pointer_motion = true;
         let mut compositor = ScreenCompositor::default();
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         let mut prepared = home_frame(&state, 0, reduced);
@@ -2279,7 +2275,6 @@ fn home_entry_single_click_shows_complete_page_immediately_and_returns_without_m
         );
         assert_eq!(state.active_screen(), ShellScreen::Launcher);
         assert!(state.pages.common.error_message.is_none());
-        assert_eq!(state.content_opening_button(), Some(area));
         let mut prepared = home_frame(&state, 1, false);
         prepared.page = Box::new(state.to_launcher_view_model());
         assert!(draw(&mut compositor, &mut terminal, &mut state, &prepared));

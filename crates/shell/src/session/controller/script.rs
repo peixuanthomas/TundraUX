@@ -88,7 +88,6 @@ impl ShellSession {
             return false;
         }
         let area = self.script_main_area();
-        let frame = self.interaction_motion_frame(frame);
         let phases = ui::MotionPhases::from_millis(self.animation_timings().dialog);
         let page = &mut self.pages.editor.script;
         let target = if matches!(page.detail, Pane::Source | Pane::Output) {

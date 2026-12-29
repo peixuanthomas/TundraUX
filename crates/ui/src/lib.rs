@@ -11,14 +11,10 @@ pub use terminal_images::{
 };
 mod motion;
 mod surface_motion;
-pub use surface_motion::{dim_modal_backdrop, fade_surface, light_surface, morph_surface};
-mod spring;
-pub use motion::{
-    MotionPhases, PanelMotion, RevealOrigin, ease_in_out_cruise, expand_trailing_pane, reveal_rect,
-};
+pub use motion::{MotionPhases, PanelMotion, ease_in_out_cruise, expand_trailing_pane};
+pub use surface_motion::{dim_modal_backdrop, fade_surface, light_surface};
 mod table_sort;
 mod theme;
-pub use spring::SpringValue;
 pub use table_sort::{
     TableSort, compare_table_cells, equal_table_widths, render_table_headers,
     right_aligned_actions, table_header_areas,

@@ -86,18 +86,17 @@ fn clock_dialog_motion_surface_preserves_input_and_button_hit_targets() {
 fn motion_dispatch_consumes_weather_wakeup_and_leaves_entering_surfaces_interactive() {
     fn login_exit_fixture(now: Instant) -> (ShellSession, ShellMotionEffects) {
         let full = Rect::new(0, 0, 120, 40);
-        let theme = ui::ThemeTokens::glacier_night();
         let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
         while state.notification_dismiss_active_modal_without_response() {}
         state.set_navigation_path(vec![ShellScreen::FirstRunSetup]);
         state.refresh_hit_map();
         let mut motion = ShellMotionEffects::default();
-        motion.update(&state, full, full, None, theme, false);
+        motion.update(&state, full, full, false);
         let mut buffer = Buffer::filled(full, Cell::new("N"));
         motion.test_frame(Duration::ZERO, &mut buffer, &state);
         state.enter_screen(ShellScreen::ExitConfirm);
         state.show_exit_confirmation_modal(&platform::mock::UnsupportedPlatform);
-        motion.update(&state, full, full, None, theme, false);
+        motion.update(&state, full, full, false);
         buffer = Buffer::filled(full, Cell::new("A"));
         motion.test_frame(Duration::ZERO, &mut buffer, &state);
         state.screen_saver.last_activity = now;
@@ -163,7 +162,6 @@ fn motion_dispatch_consumes_weather_wakeup_and_leaves_entering_surfaces_interact
 
     active_motion.deferred_close = None;
     active_motion.exiting = false;
-    active_motion.outgoing_block_remaining = Duration::from_millis(50);
     let previous_click = active.last_click.clone();
     let (_, motion_blocked) = dispatch_motion_aware_input(
         &mut active,
@@ -173,7 +171,7 @@ fn motion_dispatch_consumes_weather_wakeup_and_leaves_entering_surfaces_interact
         now + Duration::from_millis(1),
     );
     assert!(!motion_blocked);
-    assert_eq!(active_motion.outgoing_block_remaining, Duration::ZERO);
+    assert!(!active_motion.is_running());
     assert_eq!(active.last_click, previous_click);
 }
 
@@ -227,7 +225,6 @@ fn resumed_overlay_exit_keeps_the_original_speed_curve() {
         1.0 / 3.0,
         Duration::from_millis(120),
         None,
-        ui::RevealOrigin::Center,
         ui::MotionPhases::for_duration(ui::MotionTimings::DIALOG),
     );
     for (full_delta, resumed_delta) in [(60, 0), (30, 30), (45, 45), (45, 45)] {
@@ -240,44 +237,9 @@ fn resumed_overlay_exit_keeps_the_original_speed_curve() {
 }
 
 #[test]
-fn page_remembers_the_opening_button_after_other_clicks_and_keyboard_actions() {
-    let mut state = ShellSession::new_for_home_mode(
-        ShellLaunchConfig::default(),
-        (120, 40),
-        ShellHomeMode::User,
-    );
-    while state.notification_dismiss_active_modal_without_response() {}
-    let button = Rect::new(10, 8, 20, 7);
-    state.button_regions.push(ui::components::ButtonRegion {
-        id: "home.test".into(),
-        area: button,
-        disabled: false,
-    });
-    let now = Instant::now();
-    state.prepare_input(
-        InputEvent::mouse_down(PointerButton::Left, (15, 10)),
-        &platform::mock::UnsupportedPlatform,
-        now,
-    );
-    assert_eq!(state.interaction.motion_origin, Some(button));
-    state.enter_screen(ShellScreen::Clock);
-    assert_eq!(state.content_opening_button(), Some(button));
-    state.prepare_input(
-        InputEvent::from_key_label("Tab"),
-        &platform::mock::UnsupportedPlatform,
-        now,
-    );
-    assert_eq!(state.interaction.motion_origin, None);
-    assert_eq!(state.content_opening_button(), Some(button));
-    state.terminal_size = (140, 40);
-    assert_eq!(state.content_opening_button(), None);
-}
-
-#[test]
 fn exit_confirmation_preempts_underlying_page_motion() {
     let full = Rect::new(0, 0, 120, 40);
     let main = shell_main_area(full);
-    let theme = ui::ThemeTokens::glacier_night();
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
         (120, 40),
@@ -287,17 +249,14 @@ fn exit_confirmation_preempts_underlying_page_motion() {
     state.refresh_hit_map();
 
     let mut motion = ShellMotionEffects::default();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     let mut initial = Buffer::empty(full);
     motion.test_frame(Duration::ZERO, &mut initial, &state);
     motion.schedule(
         MotionEffectId::Page,
-        page_effect(
+        enter_effect(
             main,
-            None,
-            false,
             ui::MotionPhases::for_duration(ui::MotionTimings::PAGE),
-            ui::RevealOrigin::Right,
         ),
     );
     motion.test_frame(Duration::ZERO, &mut initial, &state);
@@ -307,13 +266,14 @@ fn exit_confirmation_preempts_underlying_page_motion() {
         &platform::mock::UnsupportedPlatform,
     );
     assert_eq!(state.active_screen(), ShellScreen::ExitConfirm);
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     assert_eq!(motion.overlay_gate, Duration::from_millis(180));
 
     let corner = Position::new(main.x, main.y);
     let exit_area = overlay_area(&state).expect("exit confirmation area");
     assert!(!exit_area.contains(corner), "{exit_area:?}");
     let mut exit_frame = Buffer::empty(full);
+    let theme = ui::ThemeTokens::glacier_night();
     exit_frame[corner].set_symbol("┌").set_fg(theme.border);
     motion.test_frame(Duration::ZERO, &mut exit_frame, &state);
     motion.test_frame(Duration::from_millis(60), &mut exit_frame, &state);
@@ -400,7 +360,6 @@ fn reduced_cleanup_invalidates_completed_exit_before_same_id_reopens() {
     }
 
     let full = Rect::new(0, 0, 120, 40);
-    let theme = ui::ThemeTokens::glacier_night();
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
         (120, 40),
@@ -428,13 +387,13 @@ fn reduced_cleanup_invalidates_completed_exit_before_same_id_reopens() {
     });
     state.refresh_hit_map();
     let mut motion = ShellMotionEffects::default();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     let mut buffer = Buffer::filled(full, Cell::new("N"));
     motion.test_frame(Duration::ZERO, &mut buffer, &state);
 
     state.pages.settings.settings_state.as_mut().unwrap().picker = Some(theme_picker());
     state.refresh_hit_map();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     let snapshot_area = Rect::new(20, 8, 30, 10);
     motion.overlay_snapshot = Some(CellSnapshot {
         area: snapshot_area,
@@ -463,7 +422,7 @@ fn reduced_cleanup_invalidates_completed_exit_before_same_id_reopens() {
         MotionInputDisposition::Defer
     );
 
-    motion.update(&state, full, full, None, theme, true);
+    motion.update(&state, full, full, true);
     let deferred = motion
         .take_deferred_close(&state)
         .expect("Reduced makes close flushable");
@@ -474,17 +433,17 @@ fn reduced_cleanup_invalidates_completed_exit_before_same_id_reopens() {
     );
     assert!(motion.take_deferred_close(&state).is_none());
     assert_eq!(motion.completed_exit.as_ref(), Some(&original));
-    motion.update(&state, full, full, None, theme, true);
+    motion.update(&state, full, full, true);
     assert!(motion.completed_exit.is_none());
     assert!(!motion.manager.is_running());
     assert_eq!(motion.overlay_gate, Duration::ZERO);
 
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     buffer = Buffer::filled(full, Cell::new("N"));
     motion.test_frame(Duration::ZERO, &mut buffer, &state);
     state.pages.settings.settings_state.as_mut().unwrap().picker = Some(theme_picker());
     state.refresh_hit_map();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     assert_eq!(current_overlay(&state).as_ref(), Some(&original));
     motion.overlay_snapshot = Some(CellSnapshot {
         area: snapshot_area,
@@ -507,11 +466,11 @@ fn reduced_cleanup_invalidates_completed_exit_before_same_id_reopens() {
 
     state.pages.settings.settings_state.as_mut().unwrap().picker = None;
     state.refresh_hit_map();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     assert!(motion.completed_exit.is_none());
     assert!(motion.manager.is_running());
     assert_eq!(
-        motion.outgoing_block_remaining,
+        motion.active_visual_outgoing.as_ref().unwrap().remaining,
         Duration::from_millis(POPOVER_MS.into())
     );
     assert_eq!(
@@ -698,8 +657,6 @@ fn critical_modal_preempts_then_restores_original_deferred_route() {
         &state,
         Rect::new(0, 0, 120, 40),
         Rect::new(0, 0, 120, 40),
-        Some(Rect::new(0, 37, 120, 3)),
-        ui::ThemeTokens::glacier_night(),
         false,
     );
     assert!(current_overlay(&state).unwrap().immediate);
@@ -721,8 +678,6 @@ fn critical_modal_preempts_then_restores_original_deferred_route() {
         &state,
         Rect::new(0, 0, 120, 40),
         Rect::new(0, 0, 120, 40),
-        Some(Rect::new(0, 37, 120, 3)),
-        ui::ThemeTokens::glacier_night(),
         false,
     );
     assert_eq!(motion.take_deferred_close(&state), Some(routed));
@@ -737,8 +692,6 @@ fn critical_modal_without_prior_overlay_is_immediate_and_ungated() {
         &state,
         Rect::new(0, 0, 120, 40),
         Rect::new(0, 0, 120, 40),
-        None,
-        ui::ThemeTokens::glacier_night(),
         false,
     );
     state.notify_critical_modal("Critical", "Natural", Vec::new());
@@ -746,8 +699,6 @@ fn critical_modal_without_prior_overlay_is_immediate_and_ungated() {
         &state,
         Rect::new(0, 0, 120, 40),
         Rect::new(0, 0, 120, 40),
-        None,
-        ui::ThemeTokens::glacier_night(),
         false,
     );
     assert!(motion.overlay.as_ref().unwrap().immediate);
@@ -766,19 +717,18 @@ fn critical_modal_without_prior_overlay_is_immediate_and_ungated() {
 #[test]
 fn completed_notification_exit_schedules_promoted_notification_enter() {
     let full = Rect::new(0, 0, 120, 40);
-    let theme = ui::ThemeTokens::glacier_night();
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
     while state.notification_dismiss_active_modal_without_response() {}
     state.refresh_hit_map();
     let mut motion = ShellMotionEffects::default();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     let mut natural = Buffer::filled(full, Cell::new("N"));
     motion.test_frame(Duration::ZERO, &mut natural, &state);
 
     state.notify_modal("A", "First", ui::NotificationTone::Info, Vec::new());
     state.notify_modal("B", "Second", ui::NotificationTone::Info, Vec::new());
     state.refresh_hit_map();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     let first = current_overlay(&state).expect("first notification");
     let mut first_frame = Buffer::filled(full, Cell::new("A"));
     motion.test_frame(Duration::ZERO, &mut first_frame, &state);
@@ -799,7 +749,7 @@ fn completed_notification_exit_schedules_promoted_notification_enter() {
     let second = current_overlay(&state).expect("promoted notification");
     assert_ne!(second, first);
 
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     assert!(motion.manager.is_running());
     assert_eq!(motion.overlay_gate, Duration::from_millis(180));
     assert!(motion.completed_exit.is_none());
@@ -825,23 +775,22 @@ fn completed_notification_exit_schedules_promoted_notification_enter() {
 #[test]
 fn asynchronous_overlay_preserves_remaining_visual_outgoing() {
     let full = Rect::new(0, 0, 120, 40);
-    let theme = ui::ThemeTokens::glacier_night();
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
     while state.notification_dismiss_active_modal_without_response() {}
     state.refresh_hit_map();
     let mut motion = ShellMotionEffects::default();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     let mut buffer = Buffer::filled(full, Cell::new("N"));
     motion.test_frame(Duration::ZERO, &mut buffer, &state);
 
     state.notify_modal("A", "Outgoing", ui::NotificationTone::Info, Vec::new());
     state.refresh_hit_map();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     buffer = Buffer::filled(full, Cell::new("A"));
     motion.test_frame(Duration::ZERO, &mut buffer, &state);
     assert!(state.notification_dismiss_active_modal_without_response());
     state.refresh_hit_map();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     assert_eq!(
         motion.active_visual_outgoing.as_ref().unwrap().remaining,
         Duration::from_millis(180)
@@ -855,18 +804,15 @@ fn asynchronous_overlay_preserves_remaining_visual_outgoing() {
 
     state.notify_modal("B", "Incoming", ui::NotificationTone::Info, Vec::new());
     state.refresh_hit_map();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     assert_eq!(
         motion.active_visual_outgoing.as_ref().unwrap().remaining,
         Duration::from_millis(120)
     );
-    assert_eq!(motion.outgoing_block_remaining, Duration::from_millis(120));
     assert_eq!(motion.overlay_gate, Duration::from_millis(300));
     motion.test_frame(Duration::from_secs(1), &mut buffer, &state);
-    assert_eq!(motion.outgoing_block_remaining, Duration::from_millis(120));
     motion.test_frame(Duration::from_millis(120), &mut buffer, &state);
     assert!(motion.active_visual_outgoing.is_none());
-    assert_eq!(motion.outgoing_block_remaining, Duration::ZERO);
     assert!(motion.manager.is_running());
     assert_eq!(motion.overlay_gate, Duration::from_millis(180));
 }
@@ -874,7 +820,6 @@ fn asynchronous_overlay_preserves_remaining_visual_outgoing() {
 #[test]
 fn generic_and_explorer_menus_keep_text_and_accept_input_during_entry() {
     let full = Rect::new(0, 0, 120, 40);
-    let theme = ui::ThemeTokens::glacier_night();
     let mut state = ShellSession::new_for_home_mode(
         ShellLaunchConfig::default(),
         (120, 40),
@@ -882,18 +827,17 @@ fn generic_and_explorer_menus_keep_text_and_accept_input_during_entry() {
     );
     while state.notification_dismiss_active_modal_without_response() {}
     let mut motion = ShellMotionEffects::default();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     let mut buffer = Buffer::filled(full, Cell::new("N"));
     let natural = buffer.clone();
     motion.capture_base(&buffer, &state);
-    state.interaction.motion_origin = Some(Rect::new(20, 10, 1, 1));
     state.pages.common.active_popup = Some(ShellPopup {
         owner: Some(ShellComponent::Home),
         anchor: (20, 10),
     });
     state.pages.common.focused_component = ShellComponent::ContextMenu;
     state.refresh_hit_map();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     let generic_input = state
         .clone()
         .route_input_at(InputEvent::from_key_label("Enter"), Instant::now());
@@ -916,7 +860,7 @@ fn generic_and_explorer_menus_keep_text_and_accept_input_during_entry() {
     state.pages.common.active_popup = None;
     state.pages.common.focused_component = ShellComponent::Home;
     state.refresh_hit_map();
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     assert!(motion.manager.is_running());
     motion.test_frame(Duration::ZERO, &mut buffer, &state);
     motion.test_frame(Duration::from_millis(120), &mut buffer, &state);
@@ -942,7 +886,7 @@ fn generic_and_explorer_menus_keep_text_and_accept_input_during_entry() {
         .expect("Explorer semantic overlay")
         .area;
     assert_eq!(overlay_area(&state), Some(expected));
-    motion.update(&state, full, full, None, theme, false);
+    motion.update(&state, full, full, false);
     assert!(motion.manager.is_running());
     assert_eq!(motion.overlay_gate, Duration::from_millis(120));
 }
@@ -961,8 +905,6 @@ fn identity_sync_accepts_confirm_before_first_render_and_keeps_modal_routing() {
         &state,
         Rect::new(0, 0, 120, 40),
         Rect::new(0, 0, 120, 40),
-        Some(Rect::new(0, 37, 120, 3)),
-        ui::ThemeTokens::glacier_night(),
         false,
     );
     state.apply_input(InputEvent::from_key_label("q"));
@@ -972,8 +914,6 @@ fn identity_sync_accepts_confirm_before_first_render_and_keeps_modal_routing() {
         &state,
         Rect::new(0, 0, 120, 40),
         Rect::new(0, 0, 120, 40),
-        Some(Rect::new(0, 37, 120, 3)),
-        ui::ThemeTokens::glacier_night(),
         false,
     );
     assert!(motion.overlay_gate > Duration::ZERO);
@@ -1011,12 +951,10 @@ fn replacement_missing_required_old_geometry_falls_back_without_gate() {
         &state,
         Rect::new(0, 0, 120, 40),
         Rect::new(0, 0, 120, 40),
-        Some(Rect::new(0, 37, 120, 3)),
-        ui::ThemeTokens::glacier_night(),
         false,
     );
     assert_eq!(motion.overlay_gate, Duration::ZERO);
-    assert_eq!(motion.outgoing_block_remaining, Duration::ZERO);
+    assert!(motion.active_visual_outgoing.is_none());
     let confirm = state
         .clone()
         .route_input_at(InputEvent::from_key_label("Enter"), Instant::now());
@@ -1171,12 +1109,10 @@ fn post_mutation_outgoing_does_not_lock_subsequent_navigation() {
         &state,
         Rect::new(0, 0, 120, 40),
         Rect::new(0, 0, 120, 40),
-        None,
-        ui::ThemeTokens::glacier_night(),
         false,
     );
     assert_eq!(
-        motion.outgoing_block_remaining,
+        motion.active_visual_outgoing.as_ref().unwrap().remaining,
         Duration::from_millis(POPOVER_MS.into())
     );
     let second_escape = state
@@ -1191,7 +1127,7 @@ fn post_mutation_outgoing_does_not_lock_subsequent_navigation() {
     motion.test_frame(Duration::from_secs(1), &mut natural, &state);
     assert_eq!(state.content_screen(), screen);
     assert_eq!(
-        motion.outgoing_block_remaining,
+        motion.active_visual_outgoing.as_ref().unwrap().remaining,
         Duration::from_millis(POPOVER_MS.into())
     );
     motion.test_frame(
@@ -1199,7 +1135,7 @@ fn post_mutation_outgoing_does_not_lock_subsequent_navigation() {
         &mut natural,
         &state,
     );
-    assert_eq!(motion.outgoing_block_remaining, Duration::ZERO);
+    assert!(motion.active_visual_outgoing.is_none());
     assert_eq!(
         motion.intercept_input(&second_escape),
         MotionInputDisposition::Apply
@@ -1229,8 +1165,6 @@ fn stale_base_screen_or_bounds_falls_back_to_immediate_close() {
         &state,
         Rect::new(0, 0, 120, 40),
         Rect::new(0, 0, 120, 40),
-        Some(Rect::new(0, 37, 120, 3)),
-        ui::ThemeTokens::glacier_night(),
         false,
     );
     assert!(motion.overlay_underlay_snapshot.is_none());
@@ -1251,7 +1185,6 @@ fn stale_base_screen_or_bounds_falls_back_to_immediate_close() {
 #[test]
 fn phased_capture_reveals_current_underlay_without_rewinding_chrome() {
     let full = Rect::new(0, 0, 120, 40);
-    let theme = ui::ThemeTokens::glacier_night();
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
     while state.notification_dismiss_active_modal_without_response() {}
     state.notify_modal("Live", "Dismiss me", ui::NotificationTone::Info, Vec::new());
@@ -1259,7 +1192,7 @@ fn phased_capture_reveals_current_underlay_without_rewinding_chrome() {
     let area = overlay_area(&state).unwrap();
     let mut motion = ShellMotionEffects::default();
     let layout = ui::ShellFrameLayout::new(full, None, &ui::RenderContext::default());
-    motion.update_layout(&state, &layout, theme, false);
+    motion.update_layout(&state, &layout, false);
     let mut frame = Buffer::filled(full, Cell::new("B"));
     motion.capture_base(&frame, &state);
     for position in area.positions() {
@@ -1331,14 +1264,13 @@ fn snapshot_exit_protects_wide_glyphs_overlapping_image_cells() {
 #[test]
 fn shell_modal_outgoing_keeps_its_capture_phase_until_finished() {
     let full = Rect::new(0, 0, 120, 40);
-    let theme = ui::ThemeTokens::glacier_night();
     let layout = ui::ShellFrameLayout::new(full, None, &ui::RenderContext::default());
     let mut state = ShellSession::new(ShellLaunchConfig::default(), (120, 40));
     while state.notification_dismiss_active_modal_without_response() {}
     state.notify_modal("Modal", "Outgoing", ui::NotificationTone::Info, Vec::new());
     state.refresh_hit_map();
     let mut motion = ShellMotionEffects::default();
-    motion.update_layout(&state, &layout, theme, false);
+    motion.update_layout(&state, &layout, false);
     let base = Buffer::filled(full, Cell::new("B"));
     motion.capture_base(&base, &state);
     let mut frame = Buffer::filled(full, Cell::new("D"));
@@ -1346,7 +1278,7 @@ fn shell_modal_outgoing_keeps_its_capture_phase_until_finished() {
     assert!(motion.needs_shell_modal_base());
     state.notification_dismiss_active_modal_without_response();
     state.refresh_hit_map();
-    motion.update_layout(&state, &layout, theme, false);
+    motion.update_layout(&state, &layout, false);
     assert!(current_overlay(&state).is_none());
     assert!(motion.needs_shell_modal_base());
     motion.process(Duration::ZERO, &mut frame, &state);
@@ -1384,8 +1316,7 @@ fn page_overlay_covered_by_shell_modal(
     }
     state.refresh_hit_map();
     let mut motion = ShellMotionEffects::default();
-    let theme = ui::ThemeTokens::glacier_night();
-    motion.update_layout(&state, &layout, theme, false);
+    motion.update_layout(&state, &layout, false);
     let mut frame = Buffer::filled(full, Cell::new("B"));
     motion.capture_base(&frame, &state);
     for position in overlay_area(&state).unwrap().positions() {
@@ -1401,7 +1332,7 @@ fn page_overlay_covered_by_shell_modal(
         Vec::new(),
     );
     state.refresh_hit_map();
-    motion.update_layout(&state, &layout, theme, false);
+    motion.update_layout(&state, &layout, false);
     assert_eq!(motion.overlay_gate, Duration::from_millis(180));
     assert!(
         motion.active_visual_outgoing.is_none(),
@@ -1422,7 +1353,7 @@ fn closing_shell_modal_only_reveals_its_existing_page_overlay() {
     let (mut state, mut motion, layout) = clock_overlay_covered_by_shell_modal();
     state.notification_dismiss_active_modal_without_response();
     state.refresh_hit_map();
-    motion.update_layout(&state, &layout, ui::ThemeTokens::glacier_night(), false);
+    motion.update_layout(&state, &layout, false);
     assert_eq!(motion.overlay_gate, Duration::from_millis(180));
     assert!(motion.needs_shell_modal_base());
     let mut frame = Buffer::filled(layout.bounds, Cell::new("P"));
@@ -1435,12 +1366,11 @@ fn closing_shell_modal_only_reveals_its_existing_page_overlay() {
 }
 
 #[test]
-fn keyboard_motion_cancellation_preserves_parent_overlay_origins() {
+fn reduced_motion_remembers_covered_overlays() {
     let (state, mut motion, layout) = clock_overlay_covered_by_shell_modal();
-    motion.overlay_frames[0].1 = ui::RevealOrigin::Button(Rect::new(8, 10, 12, 3));
-    let origins = motion.overlay_frames.clone();
-    motion.update_layout(&state, &layout, ui::ThemeTokens::glacier_night(), true);
-    assert_eq!(motion.overlay_frames, origins);
+    let overlays = motion.overlay_frames.clone();
+    motion.update_layout(&state, &layout, true);
+    assert_eq!(motion.overlay_frames, overlays);
     assert!(!motion.is_running());
 }
 
@@ -1460,7 +1390,7 @@ fn deferred_shell_modal_close_does_not_reenter_covered_page() {
     assert!(motion.take_deferred_close(&state).is_some());
     state.notification_dismiss_active_modal_without_response();
     state.refresh_hit_map();
-    motion.update_layout(&state, &layout, ui::ThemeTokens::glacier_night(), false);
+    motion.update_layout(&state, &layout, false);
     assert_eq!(motion.overlay_gate, Duration::ZERO);
     motion.process(Duration::ZERO, &mut frame, &state);
     assert!(!motion.is_running());
@@ -1473,7 +1403,7 @@ fn new_page_overlay_after_shell_close_still_enters() {
     state.pages.editor.editor_quick_menu_anchor = None;
     state.pages.editor.editor_open_menu = Some(ui::EditorMenu::Edit);
     state.refresh_hit_map();
-    motion.update_layout(&state, &layout, ui::ThemeTokens::glacier_night(), false);
+    motion.update_layout(&state, &layout, false);
     assert_eq!(motion.overlay_gate, Duration::from_millis(300));
     assert!(motion.active_visual_outgoing.is_some());
 }
@@ -1481,29 +1411,24 @@ fn new_page_overlay_after_shell_close_still_enters() {
 #[test]
 fn changing_pages_cancels_old_outgoing_cells_but_keeps_new_page_entry() {
     let (mut state, mut motion, layout) = clock_overlay_covered_by_shell_modal();
-    let theme = ui::ThemeTokens::glacier_night();
     state.notification_dismiss_active_modal_without_response();
     state.refresh_hit_map();
-    motion.update_layout(&state, &layout, theme, false);
+    motion.update_layout(&state, &layout, false);
     let mut old = Buffer::filled(layout.bounds, Cell::new("P"));
     motion.process(Duration::ZERO, &mut old, &state);
     assert!(motion.active_visual_outgoing.is_some());
     state.pages.clock.clock_create_state = None;
     state.set_navigation_path(vec![ShellScreen::Editor]);
     state.refresh_hit_map();
-    let old_base = motion.base_snapshot.clone();
-    motion.update_layout(&state, &layout, theme, false);
+    motion.update_layout(&state, &layout, false);
     assert!(motion.active_visual_outgoing.is_none());
     assert!(motion.base_snapshot.is_none());
     assert!(motion.overlay_snapshot.is_none());
     let mut actual = Buffer::filled(layout.bounds, Cell::new("N"));
     let mut expected = actual.clone();
-    page_effect(
+    enter_effect(
         layout.main,
-        old_base,
-        false,
         ui::MotionPhases::for_duration(ui::MotionTimings::PAGE),
-        ui::RevealOrigin::Right,
     )
     .process(Duration::ZERO, &mut expected, layout.bounds);
     motion.process(Duration::ZERO, &mut actual, &state);
@@ -1516,12 +1441,9 @@ fn hover_and_release_keep_the_transition_while_new_navigation_finishes_it() {
     let mut motion = ShellMotionEffects::default();
     motion.schedule(
         MotionEffectId::Page,
-        page_effect(
+        enter_effect(
             area,
-            None,
-            false,
             ui::MotionPhases::for_duration(ui::MotionTimings::PAGE),
-            ui::RevealOrigin::Center,
         ),
     );
     for input in [
@@ -1554,12 +1476,9 @@ fn host_effects_leave_child_terminal_text_and_images_exactly_unchanged() {
     let mut motion = ShellMotionEffects::default();
     motion.schedule(
         MotionEffectId::Page,
-        page_effect(
+        enter_effect(
             area,
-            None,
-            false,
             ui::MotionPhases::for_duration(ui::MotionTimings::PAGE),
-            ui::RevealOrigin::Center,
         ),
     );
     motion.process_host(Duration::ZERO, &mut buffer, &state, &[child]);

@@ -42,7 +42,7 @@ The [web view](src/screens/browser/page.rs) preserves a typed address during sta
 | [`list_detail/`](src/list_detail/) | Hosts the SDK list and detail template and converts input into SDK events. |
 | [`screens/`](src/screens/) | Page-specific view models, layouts, hit targets, and rendering; see the screen groups below. |
 | [`theme/`](src/theme/) | Palette tokens, terminal color capabilities, component states, syntax colors, render context, and motion frame/schedule types |
-| [`motion`](src/motion.rs), [`surface_motion`](src/surface_motion.rs), [`spring`](src/spring.rs) | Timing and interpolation, surface and panel geometry during transitions, and shared spring helpers |
+| [`motion`](src/motion.rs), [`surface_motion`](src/surface_motion.rs) | Timing curves, panel expansion and fixed-layout color transitions |
 | [`table_sort`](src/table_sort.rs) | Shared sort state, header geometry and drawing, and cell comparison |
 | [`automation`](src/automation.rs) | Captures control trees, bounds, sensitive masks, and visible text from actual rendered frames. |
 | [`workspace/`](src/workspace/) | `tree` stores splits. `layout` calculates pane geometry and `resize` handles divider positions and previews. `chrome`, `panel`, `split_menu`, and `taskbar` draw global window controls. `frame` translates and clips AppHost frame data. |
