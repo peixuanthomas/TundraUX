@@ -44,7 +44,7 @@ Asset roots are resolved in this order:
 2. `assets/` alongside the program;
 3. `/usr/share/tundraux/assets` on Linux.
 
-English and Chinese startup messages describe system identity, configuration files, temporary settings and locked controls. First-run setup and animation settings use the current wizard and settings labels. The editor reuses these messages to identify invalid TOML fields and commands. Settings explains when an edit was ignored. File operations report a selection that changed before an associated command could start.
+English and Chinese startup messages describe system identity, configuration files, temporary settings and locked controls. First-run setup and animation settings use the current wizard and settings labels. The Shell entry point handles reset and restart requests directly. The editor reuses these messages to identify invalid TOML fields and commands. Settings explains when an edit was ignored. File operations report a selection that changed before an associated command could start.
 
 Both language packs provide specific UI command argument messages with the required option, target syntax or accepted value range.
 

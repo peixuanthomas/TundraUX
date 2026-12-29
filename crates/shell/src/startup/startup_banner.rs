@@ -43,21 +43,12 @@ pub fn display_startup_banner_with_assets(
     output: &mut impl Write,
     ascii_assets: &ui::RuntimeAsciiAssets,
 ) -> io::Result<()> {
-    display_startup_banner_with_assets_colored(output, ascii_assets, Color::White)
-}
-
-/// Plays the supplied frost sequence using `color` for every logo frame.
-pub fn display_startup_banner_with_assets_colored(
-    output: &mut impl Write,
-    ascii_assets: &ui::RuntimeAsciiAssets,
-    color: Color,
-) -> io::Result<()> {
     let requirement = ShellTerminalSizeRequirement::from_assets(ascii_assets);
     display_startup_banner_with_timing_and_size_check(
         output,
         ascii_assets,
         StartupBannerTiming::PRODUCTION,
-        color,
+        Color::White,
         || checked_current_terminal_size(requirement),
     )
 }

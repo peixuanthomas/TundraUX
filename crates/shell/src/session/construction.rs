@@ -317,8 +317,6 @@ impl ShellSession {
             }
         } else if let Some(session) = startup.system_session {
             state.attach_system_session(session);
-        } else if let Some(restored_session) = startup.restored_session.as_ref() {
-            state.apply_restored_session(restored_session);
         }
         state.refresh_hit_map();
         state
@@ -336,36 +334,6 @@ impl ShellSession {
             && crate::session_services::SessionServicesClient::current().is_none()
         {
             self.load_clock_for_session(&session);
-        }
-    }
-
-    pub fn sanitized_session_state(&self) -> ShellRestoredSession {
-        let (focus_manager, focus_order) =
-            self.focus_manager(Some(self.pages.common.focused_component));
-        let focused_component = self
-            .focused_component_from_manager(&focus_manager, &focus_order)
-            .unwrap_or(ShellComponent::Home);
-
-        ShellRestoredSession {
-            active_screen: ShellScreen::Home,
-            focused_component,
-            display_mode: self.home_mode,
-            active_popup: None,
-        }
-    }
-
-    pub(in crate::session) fn legacy_default_home_mode(
-        launch_config: ShellLaunchConfig,
-    ) -> ShellHomeMode {
-        match launch_config.home_mode_override {
-            HomeModeOverride::Debug => ShellHomeMode::Debug,
-            HomeModeOverride::BuildDefault => {
-                if cfg!(debug_assertions) {
-                    ShellHomeMode::Debug
-                } else {
-                    ShellHomeMode::User
-                }
-            }
         }
     }
 

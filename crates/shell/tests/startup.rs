@@ -8,11 +8,7 @@ use platform::{
     build_macos_app_paths, build_windows_app_paths,
 };
 use shell::{ShellStartupError, prepare_shell_startup};
-use storage::{
-    BorderColor as StorageBorderColor, BorderShape as StorageBorderShape, StorageError,
-    StorageManager,
-};
-use ui::BorderShape as UiBorderShape;
+use storage::StorageError;
 
 #[test]
 fn prepare_shell_startup_uses_windows_mock_app_paths() {
@@ -34,45 +30,7 @@ fn prepare_shell_startup_uses_windows_mock_app_paths() {
     );
     assert_eq!(startup.storage_report.app_paths.as_ref(), Some(&app_paths));
     assert!(startup.storage_report.warnings.is_empty());
-    assert_eq!(startup.app_config.home_mode, None);
-    assert_eq!(startup.app_config.border_shape, UiBorderShape::Rounded);
-    assert_eq!(
-        startup.app_config.accent_color,
-        ui::TundraTheme::default_dark().accent_color
-    );
-    assert_eq!(startup.restored_session, None);
-}
-
-#[test]
-fn prepare_shell_startup_uses_default_theme_before_personalization() {
-    let fixture = FixtureRoot::new("square-border");
-    let base = fixture.path();
-    let app_paths =
-        build_windows_app_paths(base.join("roaming"), base.join("local"), base.join("temp"))
-            .expect("valid Windows app paths");
-    let manager = StorageManager::open(app_paths.clone())
-        .expect("storage should initialize")
-        .manager;
-    let mut config = manager.load_config().expect("config should load");
-    config.appearance.border_shape = StorageBorderShape::Square;
-    config.appearance.border_color = StorageBorderColor::Rgb(0x38, 0xBD, 0xF8);
-    config.appearance.accent_color = StorageBorderColor::LightMagenta;
-    manager.save_config(&config).expect("config should save");
-    let platform = MockPlatform::new(user_dirs(base), app_paths)
-        .with_kind(PlatformKind::Windows)
-        .with_capabilities(PlatformCapabilities::native_supported());
-
-    let startup = prepare_shell_startup(&platform).expect("startup state");
-
-    assert_eq!(startup.app_config.border_shape, UiBorderShape::Rounded);
-    assert_eq!(
-        startup.app_config.border_color,
-        ui::TundraTheme::default_dark().border_color
-    );
-    assert_eq!(
-        startup.app_config.accent_color,
-        ui::TundraTheme::default_dark().accent_color
-    );
+    assert!(startup.system_session.is_some());
 }
 
 #[test]

@@ -263,17 +263,6 @@ impl ShellSession {
         }
     }
 
-    pub(in crate::session) fn apply_restored_session(&mut self, session: &ShellRestoredSession) {
-        self.reset_navigation(ShellScreen::Home);
-        self.pages.common.active_popup = None;
-
-        let (focus_manager, focus_order) = self.focus_manager(Some(session.focused_component));
-        self.pages.common.focused_component = self
-            .focused_component_from_manager(&focus_manager, &focus_order)
-            .unwrap_or(ShellComponent::Home);
-        self.refresh_hit_map();
-    }
-
     pub(in crate::session) fn dismiss_power_menu(&mut self, now: Instant) {
         self.notification_dismiss_modal_by_key(EXIT_CONFIRM_NOTIFICATION_KEY);
         self.return_from_screen(ShellScreen::ExitConfirm);

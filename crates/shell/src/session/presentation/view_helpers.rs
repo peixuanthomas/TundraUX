@@ -316,20 +316,12 @@ pub(in crate::session) fn resolved_home_mode(
     launch_config: ShellLaunchConfig,
     startup: &ShellStartupState,
 ) -> ShellHomeMode {
-    let requested_mode = match launch_config.home_mode_override {
-        HomeModeOverride::Debug => ShellHomeMode::Debug,
-        HomeModeOverride::BuildDefault => startup
-            .restored_session
-            .as_ref()
-            .map(|session| session.display_mode)
-            .or(startup.app_config.home_mode)
-            .unwrap_or_else(|| ShellSession::legacy_default_home_mode(launch_config)),
-    };
-
-    if requested_mode == ShellHomeMode::Debug && !startup.debug_policy.allows_debug() {
-        ShellHomeMode::User
+    if startup.debug_policy.allows_debug()
+        && (launch_config.home_mode_override == HomeModeOverride::Debug || cfg!(debug_assertions))
+    {
+        ShellHomeMode::Debug
     } else {
-        requested_mode
+        ShellHomeMode::User
     }
 }
 

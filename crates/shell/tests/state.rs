@@ -7,9 +7,9 @@ use platform::{PlatformCapabilities, PlatformKind, build_windows_app_paths};
 use ratatui::layout::Rect;
 use shell::{
     ClickKind, HomeModeOverride, InputEvent, InputKey, InputModifiers, InputPhase, KeyInput,
-    PointerButton, ShellAction, ShellAppConfig, ShellCommand, ShellComponent, ShellHomeMode,
-    ShellLaunchConfig, ShellNotificationAction, ShellRestoredSession, ShellScreen, ShellSession,
-    ShellStartupState, ShellStorageReport, default_shell_shortcuts, detect_shortcut_conflicts,
+    PointerButton, ShellAction, ShellCommand, ShellComponent, ShellHomeMode, ShellLaunchConfig,
+    ShellNotificationAction, ShellScreen, ShellSession, ShellStartupState, ShellStorageReport,
+    default_shell_shortcuts, detect_shortcut_conflicts,
 };
 use storage::StorageManager;
 use ui::{NotificationLayout, NotificationTone};
@@ -95,17 +95,12 @@ fn release_policy_rejects_an_explicit_debug_home() {
 }
 
 #[test]
-fn release_policy_rejects_a_restored_debug_home() {
+fn release_policy_rejects_the_debug_build_default() {
     let mut startup = ShellStartupState::clean(
         PlatformKind::Windows,
         PlatformCapabilities::native_supported(),
     );
     startup.debug_policy = identity::DebugPolicy { debug_build: false };
-    startup.restored_session = Some(ShellRestoredSession::new(
-        ShellHomeMode::Debug,
-        ShellComponent::Home,
-    ));
-
     let state = ShellSession::new_with_startup(build_default_config(), (120, 40), startup);
 
     assert_eq!(state.home_mode(), ShellHomeMode::User);
@@ -1217,65 +1212,6 @@ fn new_with_startup_recovery_warning_surfaces_toast() {
         chrome.status.toast.as_deref(),
         Some("Storage recovered defaults")
     );
-}
-
-#[test]
-fn debug_override_wins_over_persisted_config_and_session() {
-    let startup = ShellStartupState {
-        app_config: ShellAppConfig {
-            home_mode: Some(ShellHomeMode::User),
-            ..ShellAppConfig::default()
-        },
-        storage_report: ShellStorageReport::default(),
-        platform_kind: PlatformKind::Windows,
-        platform_capabilities: PlatformCapabilities::native_supported(),
-        restored_session: Some(ShellRestoredSession::new(
-            ShellHomeMode::User,
-            ShellComponent::StatusBar,
-        )),
-        storage_manager: None,
-        system_session: None,
-        debug_policy: identity::DebugPolicy::default(),
-    };
-
-    let state = ShellSession::new_with_startup(debug_config(), (120, 40), startup);
-
-    assert_eq!(state.home_mode(), ShellHomeMode::Debug);
-}
-
-#[test]
-fn restored_session_is_sanitized_to_stable_home_state() {
-    let startup = ShellStartupState {
-        app_config: ShellAppConfig::default(),
-        storage_report: ShellStorageReport::default(),
-        platform_kind: PlatformKind::Windows,
-        platform_capabilities: PlatformCapabilities::native_supported(),
-        restored_session: Some(ShellRestoredSession {
-            active_screen: ShellScreen::ExitConfirm,
-            focused_component: ShellComponent::ExitDialog,
-            display_mode: ShellHomeMode::User,
-            active_popup: Some(shell::ShellPopup {
-                owner: Some(ShellComponent::Home),
-                anchor: (4, 4),
-            }),
-        }),
-        storage_manager: None,
-        system_session: None,
-        debug_policy: identity::DebugPolicy::default(),
-    };
-
-    let state = ShellSession::new_with_startup(build_default_config(), (120, 40), startup);
-    let saved = state.sanitized_session_state();
-
-    assert_eq!(state.home_mode(), ShellHomeMode::User);
-    assert_eq!(state.active_screen(), ShellScreen::Home);
-    assert_eq!(state.screen_stack(), &[ShellScreen::Home][..]);
-    assert_eq!(state.focused_component(), ShellComponent::Home);
-    assert_eq!(state.active_popup(), None);
-    assert_eq!(saved.active_screen, ShellScreen::Home);
-    assert_eq!(saved.focused_component, ShellComponent::Home);
-    assert_eq!(saved.display_mode, ShellHomeMode::User);
-    assert_eq!(saved.active_popup, None);
 }
 
 fn home_entry_coordinates(state: &ShellSession, index: usize) -> (u16, u16) {

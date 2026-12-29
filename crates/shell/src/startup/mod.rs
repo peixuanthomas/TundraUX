@@ -3,7 +3,6 @@ pub(crate) mod launch_args;
 pub(crate) mod linux_startup;
 pub(crate) mod startup_banner;
 pub(crate) mod terminal_size;
-use crate::{ShellComponent, ShellPopup};
 use identity::{AuthSession, DebugPolicy};
 use platform::{
     AppPaths, Platform, PlatformCapabilities, PlatformError, PlatformKind, StartupPermissionStatus,
@@ -66,26 +65,6 @@ pub enum ShellScreen {
     Editor,
     Settings,
     ExitConfirm,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ShellAppConfig {
-    pub home_mode: Option<ShellHomeMode>,
-    pub border_shape: ui::BorderShape,
-    pub border_color: ratatui::style::Color,
-    pub accent_color: ratatui::style::Color,
-}
-
-impl Default for ShellAppConfig {
-    fn default() -> Self {
-        let theme = ui::TundraTheme::default_dark();
-        Self {
-            home_mode: None,
-            border_shape: ui::BorderShape::Rounded,
-            border_color: theme.border_color,
-            accent_color: theme.accent_color,
-        }
-    }
 }
 
 pub(crate) fn appearance_theme(appearance: &storage::AppearanceConfig) -> ui::TundraTheme {
@@ -226,31 +205,10 @@ impl ShellStorageReport {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ShellRestoredSession {
-    pub active_screen: ShellScreen,
-    pub focused_component: ShellComponent,
-    pub display_mode: ShellHomeMode,
-    pub active_popup: Option<ShellPopup>,
-}
-
-impl ShellRestoredSession {
-    pub fn new(display_mode: ShellHomeMode, focused_component: ShellComponent) -> Self {
-        Self {
-            active_screen: ShellScreen::Home,
-            focused_component,
-            display_mode,
-            active_popup: None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShellStartupState {
-    pub app_config: ShellAppConfig,
     pub storage_report: ShellStorageReport,
     pub platform_kind: PlatformKind,
     pub platform_capabilities: PlatformCapabilities,
-    pub restored_session: Option<ShellRestoredSession>,
     pub storage_manager: Option<StorageManager>,
     pub system_session: Option<AuthSession>,
     pub debug_policy: DebugPolicy,
@@ -259,11 +217,9 @@ pub struct ShellStartupState {
 impl ShellStartupState {
     pub fn clean(platform_kind: PlatformKind, platform_capabilities: PlatformCapabilities) -> Self {
         Self {
-            app_config: ShellAppConfig::default(),
             storage_report: ShellStorageReport::default(),
             platform_kind,
             platform_capabilities,
-            restored_session: None,
             storage_manager: None,
             system_session: None,
             debug_policy: DebugPolicy::default(),
@@ -321,16 +277,13 @@ pub fn prepare_shell_startup(
         system_session.username.clone_from(user);
         system_session.user_id.clone_from(user);
     }
-    let sessions = storage_open.manager.load_sessions()?;
     let storage_report =
         ShellStorageReport::from_storage_load_report(Some(app_paths), storage_open.report);
     let debug_policy = DebugPolicy::current_build();
     Ok(ShellStartupState {
-        app_config: ShellAppConfig::default(),
         storage_report,
         platform_kind,
         platform_capabilities,
-        restored_session: restored_session_from_storage(&sessions),
         storage_manager: Some(storage_open.manager),
         system_session: Some(system_session),
         debug_policy,
@@ -378,10 +331,4 @@ pub(crate) fn app_paths_from_storage_layout(
         layout.temp_path.clone(),
     )
     .map_err(|error| ShellStartupError::Platform(PlatformError::PathResolution(error)))
-}
-
-fn restored_session_from_storage(
-    _sessions: &storage::SessionsDocument,
-) -> Option<ShellRestoredSession> {
-    None
 }
