@@ -1,8 +1,8 @@
 use ratatui::Frame;
 use ratatui::buffer::{Buffer, CellDiffOption, CellWidth};
-use ratatui::layout::Rect;
+use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color as RenderedColor, Modifier, Style};
-use ratatui::widgets::Clear;
+use ratatui::widgets::{Borders, Clear, Paragraph};
 use workspace_protocol::{
     Cell, Color, ControlNode, Cursor, LayoutGeneration, SessionId, Size, WindowFrame,
 };
@@ -144,9 +144,89 @@ pub fn render_workspace_frame(
     actionable: bool,
     session_id: SessionId,
 ) {
+    if let Some(visible) = paint_cells(frame, area, source, context) {
+        automation::import_workspace_controls(source, area, visible, actionable, session_id);
+    }
+}
+
+/// A moving window carries its text, but never registers a second set of controls.
+pub fn render_workspace_preview(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    window: Option<(SessionId, &str)>,
+    source: Option<&WindowFrame>,
+    context: &RenderContext,
+) {
+    let area = area.intersection(frame.area());
+    if area.is_empty() {
+        return;
+    }
+    let mut content = area;
+    if let Some((id, title)) = window {
+        // Leave no half-glyph where the preview crosses text in the pane behind it.
+        let buffer = frame.buffer_mut();
+        for y in area.y..area.bottom() {
+            if area.x > buffer.area.x && buffer[(area.x - 1, y)].cell_width() > 1 {
+                buffer[(area.x - 1, y)].set_char(' ');
+            }
+            if area.right() < buffer.area.right() && buffer[(area.right() - 1, y)].cell_width() > 1
+            {
+                buffer[(area.right(), y)]
+                    .set_char(' ')
+                    .set_diff_option(CellDiffOption::None);
+            }
+        }
+        let style = Style::default()
+            .fg(context.theme.accent)
+            .bg(context.theme.raised);
+        frame.render_widget(Clear, area);
+        if let Some(pane) = super::WorkspacePaneLayout::for_blocked_window(id, area) {
+            let _clip = automation::transform(0, 0, Rect::default());
+            super::render_workspace_pane_frame(
+                frame,
+                &pane,
+                title,
+                true,
+                Default::default(),
+                context,
+            );
+            content = pane.content;
+        } else if area.height < 3 {
+            frame.render_widget(
+                Paragraph::new(super::panel::one_line(title)).style(style),
+                area,
+            );
+            return;
+        } else {
+            frame.render_widget(
+                context
+                    .compatibility_theme()
+                    .block()
+                    .borders(Borders::ALL)
+                    .border_style(style)
+                    .title(super::panel::one_line(title)),
+                area,
+            );
+            content = area.inner(Margin::new(1, 1));
+        }
+    }
+    if let Some(source) = source {
+        paint_cells(frame, content, source, context);
+        if !source.masks.is_empty() {
+            automation::mask(content);
+        }
+    }
+}
+
+fn paint_cells(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    source: &WindowFrame,
+    context: &RenderContext,
+) -> Option<Rect> {
     let target = area.intersection(frame.area());
     if target.is_empty() || source.cells.len() != source.size.area() {
-        return;
+        return None;
     }
     frame.render_widget(Clear, target);
     frame.buffer_mut().set_style(
@@ -191,7 +271,7 @@ pub fn render_workspace_frame(
             }
         }
     }
-    automation::import_workspace_controls(source, area, visible, actionable, session_id);
+    Some(visible)
 }
 
 pub(crate) fn capture_color(color: RenderedColor) -> Color {

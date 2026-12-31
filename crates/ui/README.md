@@ -102,7 +102,7 @@ In split layouts, window titles expose click and drag actions. During a drag, th
 
 [Workspace dividers](src/workspace/resize.rs) use the gaps between pane frames for pointer input, hover and automation. The outline preview and committed layout share the same minimum sizes and one-cell snap distance. Grid segments move independently along one axis until they line up again. Split proportions belong to slots and survive a title swap or a temporary reduction in terminal size.
 
-The window bar uses the full bottom row except for the width of the screen-keyboard button when it is visible. Click an entry's title to restore its window or its × button to close it. Right-click opens the window menu. Arrows scroll the bar when its titles cannot all fit.
+The window bar uses the full bottom row except for the width of the screen-keyboard button when it is visible. Click the title to minimize the focused window, focus another visible pane, or restore a minimized window. The separate × button closes the window. Right-click opens the window menu. Arrows scroll the bar when its titles cannot all fit.
 
 `WorkspaceTree` stores up to three panes in a row or four in a 2×2 grid. A second left/right split divides the whole row evenly, inserting the new pane to the right of the source. A perpendicular split preserves the untouched pane in a T layout. A resize keeps the focused pane visible and restores hidden panes when space returns.
 
@@ -263,6 +263,7 @@ Shared animations include:
 - `ease_in_out_cruise` and `MotionPhases`: three phase durations and a continuous velocity curve.
 - Pages, dialogs, and menus keep their final layout and readable body from the first frame, using short color transitions.
 - `PanelMotion`, `expand_trailing_pane`: clipped details and on-screen keyboard expansion, with a single expansion value for drawing and hit testing, including during reversal.
+- During minimization and restore, the window frame moves between its pane and its title in the scrolled window bar. The preview clips the last displayed text to fit, masks sensitive content in snapshots, and keeps the moving controls out of hit testing. Native images resume when the window settles.
 - Active UI transitions and rainbow effects target 144 FPS. Weather retains its 30 FPS cadence.
 - [`RollText`](src/components/roll_text.rs) starts each printable ASCII position at a random character and advances it every 20 ms until it matches. Keep one instance and draw `frame(elapsed)` until `duration()`. A line containing non-ASCII text is ready immediately. The `color` field applies to every frame and the final line. It starts with the default theme accent. Set it to the active theme's accent or a chosen foreground when rendering in another theme.
 - `RainbowText`: continuous rainbow text colored by terminal character width. `into_text()` exposes each styled grapheme for inline terminal output. Use `TerminalColors::nearest_ansi` to match the terminal palette in classic mode.

@@ -72,6 +72,7 @@ impl Workspace {
         // Terminal scrolling moves whole rows, including any pane alongside this one.
         if pane.content.width.checked_add(2)? != self.width
             || self.has_overlay()
+            || self.window_motion.is_some()
             || self.dragged_divider().is_some()
         {
             return None;

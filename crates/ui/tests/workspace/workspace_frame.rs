@@ -132,6 +132,28 @@ fn frame_dto_keeps_pane_snapshot_ids_and_password_masks() {
         .unwrap();
     assert!(!inactive.actionable && !inactive.focused);
     assert!(!snapshot.lines.join("\n").contains("secret"));
+
+    terminal
+        .draw(|target| {
+            let capture = automation::FrameCapture::begin(target.area(), "Home");
+            let buffer = target.buffer_mut();
+            buffer.set_string(3, 2, "中", Style::default());
+            buffer.set_string(15, 2, "文", Style::default());
+            ui::render_workspace_preview(
+                target,
+                Rect::new(4, 1, 12, 4),
+                Some((SessionId(8), "编辑器")),
+                Some(&frame),
+                &RenderContext::default(),
+            );
+            let preview = capture.finish(target.buffer_mut());
+            assert!(preview.lines[1].contains("编辑器"));
+            assert_eq!(target.buffer_mut()[(3, 2)].symbol(), " ");
+            assert_eq!(target.buffer_mut()[(16, 2)].symbol(), " ");
+            assert!(!preview.lines.join("").contains("secret"));
+            assert!(!preview.nodes.iter().any(|node| node.actionable));
+        })
+        .unwrap();
 }
 
 #[test]

@@ -8,6 +8,67 @@ pub(super) struct TaskbarMenu {
 }
 
 impl Workspace {
+    pub(super) fn minimize_window(&mut self, id: SessionId) {
+        if let Some(pane) = self.layout.panes.iter().find(|pane| pane.id == id) {
+            self.start_window_motion(id, WindowOrigin::Pane(pane.area));
+        }
+        self.selection.minimize(id);
+    }
+
+    pub(super) fn activate_window(&mut self, id: SessionId) {
+        if self.selection.includes(id) {
+            self.window_motion = None;
+        } else {
+            self.start_window_motion(
+                id,
+                WindowOrigin::Taskbar {
+                    behind: self.layout.panes.clone(),
+                },
+            );
+        }
+        self.selection.activate(id, &self.layout);
+    }
+
+    fn start_window_motion(&mut self, id: SessionId, from: WindowOrigin) {
+        let initial = match from {
+            WindowOrigin::Pane(_) => 1_000,
+            WindowOrigin::Taskbar { .. } => 0,
+        };
+        let expansion = self
+            .window_motion
+            .take()
+            .filter(|motion| motion.id == id)
+            .map_or(ui::PanelMotion::new(initial), |motion| motion.expansion);
+        self.window_motion = Some(WindowMotion {
+            id,
+            expansion,
+            from,
+        });
+    }
+
+    pub(in crate::session) fn advance_window_motion(
+        &mut self,
+        frame: ui::MotionFrame,
+        state: &ShellSession,
+        blocked: bool,
+    ) -> Option<Duration> {
+        let motion = self.window_motion.as_mut()?;
+        let restoring = matches!(motion.from, WindowOrigin::Taskbar { .. });
+        let visible = self.layout.panes.iter().any(|pane| pane.id == motion.id);
+        let target = if restoring { 1_000 } else { 0 };
+        let phases = ui::MotionPhases::from_millis(state.animation_timings().page);
+        if blocked
+            || self.layout.blocked
+            || !self.windows.contains_key(&motion.id)
+            || visible != restoring
+            || !motion.expansion.update_with_phases(target, frame, phases)
+        {
+            self.window_motion = None;
+            return None;
+        }
+        motion.expansion.next_redraw_in(frame)
+    }
+
     pub(super) fn open_taskbar_menu(
         &mut self,
         id: SessionId,

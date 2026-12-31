@@ -136,6 +136,10 @@ impl User {
     }
 
     fn start(&self, config: Option<&Path>) -> Terminal {
+        self.start_with_motion(config, "reduced")
+    }
+
+    fn start_with_motion(&self, config: Option<&Path>, motion: &str) -> Terminal {
         let shell = Path::new(CLI);
         let mut cmd = CommandBuilder::new(shell);
         #[cfg(target_os = "macos")]
@@ -148,7 +152,7 @@ impl User {
             "--set",
             "language=en-US",
             "--set",
-            "appearance.motion_preference=reduced",
+            &format!("appearance.motion_preference={motion}"),
         ]);
         if let Some(path) = config {
             cmd.cwd(path.parent().unwrap());
@@ -679,6 +683,38 @@ fn browser_settings_open_with_pending_status_and_return_to_the_browser() {
     user.until("Settings while Browser is minimized", |frame| {
         frame["page"] == "Settings" && frame["lines"].to_string().contains("Application settings")
     });
+}
+
+#[test]
+fn taskbar_title_toggles_the_same_window_with_both_motion_settings() {
+    for motion in ["full", "reduced"] {
+        let user = User::new("taskbar");
+        let _terminal = user.start_with_motion(None, motion);
+        user.home();
+        user.open("Settings", false);
+        let ready = |frame: &Value| {
+            frame["page"] == "Settings" && actionable_id(frame, "Minimize").is_some()
+        };
+        let frame = user.until("Settings window", ready);
+        let title = frame["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find_map(|node| {
+                let id = node["id"].as_str()?;
+                (id.contains("workspace.taskbar.") && !id.ends_with(".close")).then_some(id)
+            })
+            .unwrap();
+        let toggle = || assert_eq!(user.ui(&["click", "--id", title])["ok"], true);
+        user.open("Minimize", false);
+        user.home();
+        toggle();
+        user.until("restored Settings", ready);
+        toggle();
+        user.home();
+        toggle();
+        user.until("Settings after second restore", ready);
+    }
 }
 
 #[test]

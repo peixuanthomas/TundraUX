@@ -151,6 +151,17 @@ struct PointerCapture {
     button: PointerButton,
 }
 
+struct WindowMotion {
+    id: SessionId,
+    expansion: ui::PanelMotion,
+    from: WindowOrigin,
+}
+
+enum WindowOrigin {
+    Pane(Rect),
+    Taskbar { behind: Vec<WorkspacePaneLayout> },
+}
+
 pub(super) struct Workspace {
     pub(super) image_workers: Option<ManagedTaskGroup>,
     pub(super) inline_jpeg: bool,
@@ -187,6 +198,7 @@ pub(super) struct Workspace {
     split_model: WorkspaceSplitMenuViewModel,
     split_menu: Option<WorkspaceSplitMenu>,
     taskbar: Option<WorkspaceTaskbar>,
+    window_motion: Option<WindowMotion>,
     taskbar_scroll: usize,
     taskbar_focus: Option<SessionId>,
     taskbar_order: Vec<SessionId>,
@@ -247,6 +259,7 @@ impl Workspace {
             split_model: Default::default(),
             split_menu: None,
             taskbar: None,
+            window_motion: None,
             taskbar_scroll: 0,
             taskbar_focus: None,
             taskbar_order: Vec::new(),
@@ -397,6 +410,7 @@ impl Workspace {
         self.chrome_layout = None;
         self.toast_area = None;
         self.taskbar = None;
+        self.window_motion = None;
         self.close_split_menu();
         self.taskbar_menu = None;
         self.input_focus = None;
@@ -594,6 +608,7 @@ impl Workspace {
             || self.height != bounds.height
             || self.layout.available != available;
         if dimensions_changed {
+            self.window_motion = None;
             self.prefix.clear();
             if let Some(chooser) = &mut self.chooser {
                 chooser.list.cancel_pointer();

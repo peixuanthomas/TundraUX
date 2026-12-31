@@ -1,3 +1,4 @@
+use animate::Interpolate;
 use ratatui::{Frame, layout::Rect, style::Style};
 use workspace_protocol::SessionId;
 
@@ -159,6 +160,20 @@ impl WorkspaceTaskbar {
             .iter()
             .find(|(_, area)| area.contains(point.into()))
             .map(|(action, _)| *action)
+    }
+
+    pub fn title_area(&self, id: SessionId) -> Option<Rect> {
+        self.hits.iter().find_map(|&(action, area)| {
+            (action == WorkspaceTaskbarAction::Activate(id)).then_some(area)
+        })
+    }
+
+    /// Move from the title to the pane without painting over the bottom bar.
+    pub fn window_preview_area(&self, id: SessionId, pane: Rect, expansion: u16) -> Option<Rect> {
+        let title = self.title_area(id)?;
+        let mut area = Rect::lerp(&title, &pane, f32::from(expansion) / 1_000.0);
+        area.height = area.height.min(self.area.y.saturating_sub(area.y));
+        (!area.is_empty()).then_some(area)
     }
 }
 

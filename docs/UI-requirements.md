@@ -83,6 +83,7 @@ Use restrained transitions to explain state changes without delaying work. Layou
 | Transition | Default duration | Presentation |
 | --- | --- | --- |
 | Page | 160ms | Fixed final layout; background and color transition |
+| Minimize and restore | 160ms | Move the window between its pane and the matching title in the bottom bar using page timings. A second click reverses direction from the displayed size. |
 | Dialog | 180ms | Fixed final layout; background and color transition |
 | Menu | 120ms | Fixed final layout; background and color transition |
 | Details | 180ms | Clipped expansion or collapse |

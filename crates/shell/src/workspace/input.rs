@@ -20,6 +20,11 @@ impl Workspace {
         input: &InputEvent,
         state: &mut ShellSession,
     ) -> io::Result<bool> {
+        if matches!(input, InputEvent::Key(key) if key.phase == InputPhase::Press)
+            || matches!(input, InputEvent::Paste(_) | InputEvent::FocusLost)
+        {
+            self.window_motion = None;
+        }
         if matches!(input, InputEvent::FocusGained | InputEvent::FocusLost) {
             self.terminal_focused = matches!(input, InputEvent::FocusGained);
             self.cancel_capture();
@@ -289,7 +294,7 @@ impl Workspace {
             }
             WindowShortcut::Background => {
                 if let Some(id) = focused {
-                    self.selection.minimize(id);
+                    self.minimize_window(id);
                     self.close_split_menu();
                     self.cancel_capture();
                 }
@@ -605,6 +610,15 @@ impl Workspace {
             return Ok(true);
         }
         let hit = self.target(point);
+        if matches!(mouse.kind, ui::MouseEventKind::Scroll(_))
+            || matches!(mouse.kind, ui::MouseEventKind::Down(_))
+                && !matches!(
+                    hit,
+                    Some(PointerTarget::Taskbar(WorkspaceTaskbarAction::Activate(_)))
+                )
+        {
+            self.window_motion = None;
+        }
         let back = matches!(hit, Some(PointerTarget::Chrome(ChromeAction::Back(_))));
         match mouse.kind {
             ui::MouseEventKind::Down(button) => {
@@ -803,7 +817,7 @@ impl Workspace {
                 self.selection.focus(id)
             }
             PointerTarget::WindowButton(id, action) => match action {
-                WorkspaceWindowAction::Minimize => self.selection.minimize(id),
+                WorkspaceWindowAction::Minimize => self.minimize_window(id),
                 WorkspaceWindowAction::SplitMenu => {
                     self.selection.focus(id);
                     self.panel_key_focus = true;
@@ -855,9 +869,9 @@ impl Workspace {
         match action {
             WorkspaceTaskbarAction::Activate(id) => {
                 if self.selection.focused() == Some(id) {
-                    self.selection.minimize(id);
+                    self.minimize_window(id);
                 } else if self.windows.contains_key(&id) {
-                    self.selection.activate(id, &self.layout);
+                    self.activate_window(id);
                 }
             }
             WorkspaceTaskbarAction::Close(id) => self.request_close(id),
@@ -1071,11 +1085,11 @@ impl Workspace {
                 self.panel = None;
             }
             Action::Show(id) if self.windows.contains_key(&id) => {
-                self.selection.activate(id, &self.layout);
+                self.activate_window(id);
                 self.panel = None;
             }
             Action::Background(id) => {
-                self.selection.minimize(id);
+                self.minimize_window(id);
                 self.panel = None;
             }
             Action::Maximize(id) if self.windows.contains_key(&id) => {

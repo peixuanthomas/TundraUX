@@ -14,7 +14,10 @@ pub use chrome::{
     render_workspace_drop_target, render_workspace_pane_frame,
 };
 pub(crate) use frame::{FrameColors, capture_color};
-pub use frame::{capture_workspace_controls, capture_workspace_frame, render_workspace_frame};
+pub use frame::{
+    capture_workspace_controls, capture_workspace_frame, render_workspace_frame,
+    render_workspace_preview,
+};
 pub use layout::{WorkspaceLayout, WorkspacePaneLayout, WorkspaceSplitMode};
 pub use panel::{
     WorkspaceAction, WorkspaceCloseWait, WorkspacePanePlaceholder, WorkspacePanel,

@@ -361,6 +361,13 @@ impl ScreenCompositor {
         let workspace_overlay = workspace
             .as_ref()
             .is_some_and(|windows| windows.has_overlay());
+        let window_redraw = workspace.as_deref_mut().and_then(|windows| {
+            windows.advance_window_motion(
+                prepared.context.motion,
+                state,
+                layout.workspace_taskbar.is_none() || workspace_overlay || !overlays.is_empty(),
+            )
+        });
         if state.app.storage_config().top_bar.show_esc
             && overlays.is_empty()
             && let Some(windows) = workspace.as_ref()
@@ -535,6 +542,7 @@ impl ScreenCompositor {
         ui::components::Surface::new().render_frame(frame, bounds, context);
         let icons = icons.filter(|_| state.graphical_icons_enabled());
         let native_images_allowed = overlays.is_empty()
+            && window_redraw.is_none()
             && !keyboard_animating
             && !details_animating
             && !script_animating
@@ -870,6 +878,7 @@ impl ScreenCompositor {
         );
         state.button_regions = buttons.regions();
         self.next_redraw_in = [
+            window_redraw,
             prepared
                 .progress_running
                 .then(|| self.progress.next_redraw_in(context.motion))

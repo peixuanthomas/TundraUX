@@ -143,15 +143,7 @@ fn taskbar_focuses_then_minimizes_and_restores_the_same_split() {
                 )
             })
             .unwrap();
-        let entry = ws
-            .taskbar
-            .as_ref()
-            .unwrap()
-            .hits
-            .iter()
-            .find(|(action, _)| *action == WorkspaceTaskbarAction::Activate(id))
-            .unwrap()
-            .1;
+        let entry = ws.taskbar.as_ref().unwrap().title_area(id).unwrap();
         let point = (entry.x, entry.y);
         let before = ws.selection.focused();
         ws.input(
@@ -512,6 +504,102 @@ fn app_frame(workspace: &Workspace, id: SessionId, label: &str) -> WindowFrame {
         actions: vec!["click".into()],
     });
     frame
+}
+
+#[test]
+fn minimize_and_restore_follow_the_taskbar_button_and_motion_preference() {
+    let (mut ws, id) = workspace(108, 20);
+    let mut state = shell_state();
+    while state.notification_dismiss_active_modal_without_response() {}
+    let mut home = window(workspace_protocol::MIN_CONTENT_SIZE);
+    home.launch = WindowLaunch::Home;
+    let desktop = SessionId(2);
+    ws.windows.insert(desktop, home);
+    ws.windows
+        .insert(SessionId(3), window(workspace_protocol::MIN_CONTENT_SIZE));
+    ws.taskbar_order = vec![SessionId(3), id];
+    let app = app_frame(&ws, id, "DOCUMENT");
+    ws.windows.get_mut(&id).unwrap().frame = Some(Arc::new(app));
+    let mut terminal = Terminal::new(TestBackend::new(108, 20)).unwrap();
+    let mut compositor = ScreenCompositor::default();
+    compositor.capture_enabled = true;
+    let host = CommandLineHost::new(default_editor_watchdog().unwrap());
+    let mut draw = |ws: &mut Workspace, state: &mut ShellSession, ms, reduced| {
+        let mut context = ui::RenderContext::default();
+        context.motion.now = Duration::from_millis(ms);
+        context.motion.reduced_motion = reduced;
+        let prepared = compositor.prepare(
+            state,
+            &host,
+            Instant::now(),
+            Default::default(),
+            context,
+            None,
+        );
+        terminal
+            .draw(|frame| {
+                compositor.render(frame, state, &prepared, None, Some(ws));
+            })
+            .unwrap();
+        ws.did_present(state, 0);
+        let snapshot = compositor.snapshot.take().unwrap();
+        assert_eq!(
+            snapshot.animation_running,
+            compositor.next_redraw_in().is_some()
+        );
+        snapshot
+    };
+    let click = |ws: &mut Workspace, state: &mut ShellSession, area: Rect| {
+        let point = (area.x, area.y);
+        for event in [
+            InputEvent::mouse_down(PointerButton::Left, point),
+            InputEvent::mouse_up(PointerButton::Left, point),
+        ] {
+            assert!(ws.input(&event, state).unwrap());
+        }
+    };
+    let first = draw(&mut ws, &mut state, 0, false);
+    assert!(first.lines[2].contains("DOCUMENT"));
+    let pane = ws.layout.panes[0];
+    let bar = ws.taskbar.as_ref().unwrap();
+    let title = bar.title_area(id).unwrap();
+    let middle = bar.window_preview_area(id, pane.area, 500).unwrap();
+    click(&mut ws, &mut state, pane.controls.minimize);
+    assert_eq!(ws.foreground(), Some(desktop));
+    assert!(draw(&mut ws, &mut state, 10, false).animation_running);
+    let home_frame = app_frame(&ws, desktop, "DESKTOP");
+    ws.windows.get_mut(&desktop).unwrap().frame = Some(Arc::new(home_frame));
+    let half = draw(&mut ws, &mut state, 90, false);
+    let row = usize::from(middle.y + 1);
+    assert_eq!(
+        half.lines[row]
+            .find("DOCUMENT")
+            .map(|i| half.lines[row][..i].chars().count()),
+        Some(usize::from(middle.x + 1))
+    );
+    assert!(half.lines[1].contains("DESKTOP"));
+    assert!(
+        half.nodes
+            .iter()
+            .all(|node| node.name != "DOCUMENT" || !node.actionable)
+    );
+    click(&mut ws, &mut state, title);
+    let reverse = draw(&mut ws, &mut state, 95, false);
+    assert!(reverse.lines[1].contains("DESKTOP"));
+    assert_eq!(reverse.lines[row], half.lines[row]);
+    let full = draw(&mut ws, &mut state, 255, false);
+    assert!(!full.animation_running);
+    assert!(full.lines[2].contains("DOCUMENT"));
+    click(&mut ws, &mut state, title);
+    assert!(draw(&mut ws, &mut state, 260, false).animation_running);
+    let minimized = draw(&mut ws, &mut state, 300, true);
+    assert!(!minimized.animation_running);
+    assert!(!minimized.lines.join("").contains("DOCUMENT"));
+    click(&mut ws, &mut state, title);
+    let restored = draw(&mut ws, &mut state, 310, true);
+    assert!(!restored.animation_running);
+    assert!(restored.lines[2].contains("DOCUMENT"));
+    assert!(ws.window_motion.is_none());
 }
 
 #[test]

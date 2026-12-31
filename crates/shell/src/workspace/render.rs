@@ -38,7 +38,29 @@ impl Workspace {
                 context,
             );
         }
-        let panes = if let Some(divider) = self.dragged_divider()
+        let panes = if let Some(WindowMotion {
+            from: WindowOrigin::Taskbar { behind },
+            ..
+        }) = &self.window_motion
+        {
+            // Keep the previous desktop visible behind the growing window.
+            for pane in behind {
+                if let Some(window) = self.windows.get(&pane.id) {
+                    if pane.title.is_some() {
+                        let _clip = ui::automation::transform(0, 0, Rect::default());
+                        self.render_pane_frame(frame, pane, context, true);
+                    }
+                    ui::render_workspace_preview(
+                        frame,
+                        pane.content,
+                        None,
+                        window.presented.as_deref(),
+                        context,
+                    );
+                }
+            }
+            &[][..]
+        } else if let Some(divider) = self.dragged_divider()
             && let Some(point) = self.last_pointer
         {
             divider.render_preview(frame, &self.layout, point, context);
@@ -250,16 +272,18 @@ impl Workspace {
         let items = self.taskbar_items(self.taskbar_order.iter().copied());
         let focused = self.selection.focused();
         let mut taskbar = WorkspaceTaskbar::new(area, &items, self.taskbar_scroll);
-        if (self.taskbar_focus != focused
+        let focus_changed = self.taskbar_focus != focused
             || self
                 .taskbar
                 .as_ref()
-                .is_none_or(|previous| previous.area != area))
-            && let Some(id) = focused
-            && !taskbar
-                .hits
-                .iter()
-                .any(|(action, _)| *action == WorkspaceTaskbarAction::Activate(id))
+                .is_none_or(|previous| previous.area != area);
+        let reveal = self
+            .window_motion
+            .as_ref()
+            .map(|motion| motion.id)
+            .or(focused.filter(|_| focus_changed));
+        if let Some(id) = reveal
+            && taskbar.title_area(id).is_none()
             && let Some(index) = items.iter().position(|item| item.id == id)
         {
             taskbar = WorkspaceTaskbar::new(area, &items, index);
@@ -276,6 +300,30 @@ impl Workspace {
         }
         self.taskbar_focus = focused;
         self.taskbar_scroll = taskbar.scroll;
+        if let Some(motion) = &self.window_motion
+            && let Some(window) = self.windows.get(&motion.id)
+        {
+            let pane = match motion.from {
+                WindowOrigin::Pane(area) => Some(area),
+                WindowOrigin::Taskbar { .. } => self
+                    .layout
+                    .panes
+                    .iter()
+                    .find(|pane| pane.id == motion.id)
+                    .map(|pane| pane.area),
+            };
+            if let Some(preview) = pane.and_then(|area| {
+                taskbar.window_preview_area(motion.id, area, motion.expansion.value())
+            }) {
+                ui::render_workspace_preview(
+                    frame,
+                    preview,
+                    Some((motion.id, &window.launch.title())),
+                    window.presented.as_deref(),
+                    context,
+                );
+            }
+        }
         if let Some(capture) = capture {
             capture.set_group("workspace-taskbar", "toolbar", area, controls_blocked);
         }

@@ -167,6 +167,31 @@ fn windows(count: u64) -> Vec<WorkspaceTaskbarItem> {
 }
 
 #[test]
+fn window_motion_follows_the_scrolled_title_and_stays_above_the_bar() {
+    let windows = windows(20);
+    for (width, height) in [(108, 20), (120, 36), (180, 50)] {
+        let area = Rect::new(0, height - 1, width - 12, 1);
+        let id = SessionId(20);
+        assert!(
+            WorkspaceTaskbar::new(area, &windows, 0)
+                .title_area(id)
+                .is_none()
+        );
+        let bar = WorkspaceTaskbar::new(area, &windows, usize::MAX);
+        let title = bar.title_area(id).unwrap();
+        let pane = Rect::new(0, 1, width / 2, height - 2);
+        assert_eq!(bar.window_preview_area(id, pane, 0), None);
+        assert_eq!(bar.window_preview_area(id, pane, 1_000), Some(pane));
+        let half = bar.window_preview_area(id, pane, 500).unwrap();
+        assert!(half.x.abs_diff(title.x / 2) <= 1);
+        assert!(half.y.abs_diff(height / 2) <= 1);
+        assert!(half.width.abs_diff((title.width + pane.width) / 2) <= 1);
+        assert!(half.height.abs_diff((title.height + pane.height) / 2) <= 1);
+        assert!(half.bottom() <= area.y);
+    }
+}
+
+#[test]
 fn taskbar_keeps_minimized_windows_reachable_and_leaves_neighboring_status_cells() {
     let windows = windows(10);
     let area = Rect::new(0, 4, 40, 1);
