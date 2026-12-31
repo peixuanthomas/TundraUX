@@ -1498,9 +1498,7 @@ pub(super) fn run_fullscreen_shell_session<W: Write>(
                         state.screen_keyboard.physical.observe(*key, received_at);
                     }
                     let input = crossterm_event_to_input(terminal_event);
-                    if !state.screen_saver_active()
-                        && let Some(windows) = workspace.as_mut()
-                    {
+                    if let Some(windows) = workspace.as_mut() {
                         let same_pane_hover = windows.is_same_pane_hover(&input);
                         if windows.input(&input, &mut state)? {
                             let (rejected, notice) = windows.take_input_rejection();

@@ -32,6 +32,10 @@ impl Workspace {
             self.hovered_pane = None;
             return Ok(false);
         }
+        // Track terminal focus during idle weather, but leave the wake gesture to Shell.
+        if state.screen_saver_active() {
+            return Ok(false);
+        }
         let moved =
             matches!(input, InputEvent::Mouse(mouse) if mouse.kind == ui::MouseEventKind::Moved);
         if let InputEvent::Mouse(mouse) = input {
