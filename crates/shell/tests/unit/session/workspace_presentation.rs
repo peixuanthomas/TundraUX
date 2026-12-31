@@ -124,6 +124,61 @@ fn three_windows(second: WorkspaceSplitMode) -> Workspace {
 }
 
 #[test]
+fn taskbar_focuses_then_minimizes_and_restores_the_same_split() {
+    let mut ws = three_windows(WorkspaceSplitMode::TopBottom);
+    let mut state = shell_state();
+    let original = ws.layout.panes.clone();
+    let id = original[0].id;
+    ws.taskbar_order = ws.selection.visible();
+    let mut terminal = Terminal::new(TestBackend::new(146, 48)).unwrap();
+    let mut click = |ws: &mut Workspace| {
+        terminal
+            .draw(|frame| {
+                ws.render_taskbar(
+                    frame,
+                    Some(Rect::new(0, 47, 146, 1)),
+                    &ui::RenderContext::default(),
+                    None,
+                    false,
+                )
+            })
+            .unwrap();
+        let entry = ws
+            .taskbar
+            .as_ref()
+            .unwrap()
+            .hits
+            .iter()
+            .find(|(action, _)| *action == WorkspaceTaskbarAction::Activate(id))
+            .unwrap()
+            .1;
+        let point = (entry.x, entry.y);
+        let before = ws.selection.focused();
+        ws.input(
+            &InputEvent::mouse_down(PointerButton::Left, point),
+            &mut state,
+        )
+        .unwrap();
+        assert_eq!(ws.selection.focused(), before);
+        ws.input(
+            &InputEvent::mouse_up(PointerButton::Left, point),
+            &mut state,
+        )
+        .unwrap();
+        relayout(ws, 146, 48);
+    };
+    click(&mut ws);
+    assert_eq!(ws.selection.focused(), Some(id));
+    assert_eq!(ws.layout.panes, original);
+    click(&mut ws);
+    assert!(!ws.selection.includes(id));
+    assert_eq!(ws.layout.panes.len(), 2);
+    click(&mut ws);
+    assert_eq!(ws.selection.focused(), Some(id));
+    assert_eq!(ws.layout.panes, original);
+}
+
+#[test]
 fn divider_drag_only_previews_frames_until_release_and_never_activates_the_drop() {
     let mut state = shell_state();
     let left = PointerButton::Left;

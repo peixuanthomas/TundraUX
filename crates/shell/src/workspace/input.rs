@@ -854,7 +854,9 @@ impl Workspace {
     fn apply_taskbar_action(&mut self, action: WorkspaceTaskbarAction) {
         match action {
             WorkspaceTaskbarAction::Activate(id) => {
-                if self.windows.contains_key(&id) {
+                if self.selection.focused() == Some(id) {
+                    self.selection.minimize(id);
+                } else if self.windows.contains_key(&id) {
                     self.selection.activate(id, &self.layout);
                 }
             }
